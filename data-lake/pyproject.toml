@@ -1,0 +1,41 @@
+[project]
+name = "dsc-datalake"
+version = "0.1.0"
+description = "Ask for data; get it from storage if it's there, otherwise fetch it, store it and return it."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=3,<4",
+    "pyarrow>=21",
+    "yfinance>=1.7,<2",
+    "curl_cffi>=0.15",
+    "filelock>=3.16",
+    "tzdata",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.14",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dsc_datalake"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Live tests talk to the real Yahoo Finance website, so they only run when asked for: `pytest -m live`.
+addopts = "-m 'not live'"
+markers = ["live: talks to the real Yahoo Finance website"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# The formatter keeps code within the line length; docstrings and comments may run a little longer.
+ignore = ["E501"]

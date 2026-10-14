@@ -1,0 +1,308 @@
+# data-lake (`dsc_datalake`)
+
+A Python library that gives you data without making you think about where it comes from.
+
+You ask for data. If it's already stored, you get it straight from storage. If it isn't, the library logs a
+cache miss, fetches only the missing part from the data source, stores it, and returns it.
+
+v1 stores data on this computer and comes with daily prices and corporate actions for Indian
+stocks (NSE and BSE) from Yahoo Finance. Any other kind of data can be added: mutual fund NAVs,
+transactions, reference lists, and so on.
+
+For the full guide, see [`docs/usage.md`](docs/usage.md). To change the library, start with
+[`docs/implementation.md`](docs/implementation.md), which explains how it's built and why.
+
+## Setup
+
+The library is developed in WSL (Ubuntu) with [uv](https://docs.astral.sh/uv/). From this folder:
+
+```bash
+uv sync          # creates .venv and installs everything
+uv run pytest    # runs the tests
+```
+
+To use it from another project in this repo, add it as a path dependency, e.g.
+`uv add --editable ../data-lake`.
+
+## Quick start
+
+```python
+import logging
+from dsc_datalake import DataLake, to_wide
+
+logging.basicConfig(level=logging.INFO)  # see cache misses and saves
+
+lake = DataLake()  # stores data in ~/lake-data unless DSC_DATALAKE_ROOT says otherwise
+
+prices = lake.get_stock_prices(["RELIANCE", "TCS", "INFY"], start="2024-01-01", end="2024-12-31")
+closes = to_wide(prices, "close")  # one column per stock
+```
+
+The first time, the lake fetches from Yahoo Finance and logs it:
+
+```text
+INFO:dsc_datalake:cache_miss: stock_daily_prices NSE:RELIANCE (yahoo_finance): need 2024-01-01 to 2024-12-31
+INFO:dsc_datalake:cache_saved: stock_daily_prices NSE:RELIANCE (yahoo_finance): saved 246 rows for 2024-01-01 to 2024-12-31 in 1.4s
+```
+
+The second time, nothing is fetched (`cache_hit` lines are logged at DEBUG level), and the answer
+comes back in a few hundredths of a second.
+
+`examples/quickstart.py` shows this end to end: `uv run python examples/quickstart.py`.
+
+### More things you can do
+
+```python
+# The general form works for every dataset.
+prices = lake.get(
+    "stock_daily_prices", keys=["RELIANCE", "BSE:INFY"], start="2015-01-01", end="2025-12-31"
+)
+
+# Prices adjusted for dividends as well (they always include splits and bonus issues).
+prices = lake.get_stock_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
+
+# Dividends and splits.
+actions = lake.get("stock_corporate_actions", keys="RELIANCE", start="2015-01-01", end="2025-12-31")
+
+# Never fetch: only use what's stored (good for repeatable backtests).
+prices = lake.get_stock_prices(["TCS"], start="2024-01-01", end="2024-12-31", cache="offline")
+
+# Many stocks at once, carrying on if some fail.
+symbols = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "M&M", "BAJAJ-AUTO"]
+prices = lake.get_stock_prices(symbols, start="2024-01-01", end="2024-12-31", on_error="skip")
+
+lake.refresh("stock_daily_prices", keys="INFY")  # fetch again what's stored for INFY
+lake.delete("stock_daily_prices", keys="INFY")  # remove what's stored for INFY
+lake.summary("stock_daily_prices")  # a table of what's stored
+lake.list_datasets()  # every dataset and its source
+```
+
+## Main ideas
+
+| Idea | What it means |
+| --- | --- |
+| **Dataset** | A kind of data, such as daily stock prices. Described once with a `Dataset`: its columns, its key, which columns make a row unique, and how it's cached. |
+| **Key** | What one stored item is about, e.g. a stock symbol like `NSE:RELIANCE`. Each key is stored and fetched on its own. |
+| **Source** | Where a dataset's data comes from, e.g. `YahooFinanceSource`. |
+| **Storage** | Where the data is kept. v1 has `LocalStorage` (a folder on this computer). |
+| **Cache entry** | A small `_cache_entry.json` next to each stored item, saying which days are stored, when they were fetched, and which files hold them. |
+
+A dataset is cached in one of two ways:
+
+- `CacheMode.DATE_RANGE` is for data over time (prices, NAVs, transactions). The lake remembers
+  which days are stored and fetches only the days that are missing.
+- `CacheMode.SNAPSHOT` is for data without dates (a list of mutual fund schemes, say). The whole
+  thing is stored and fetched again once it's older than `snapshot_max_age`.
+
+## How caching works
+
+```mermaid
+flowchart TD
+    Caller["Your code or an agent"] --> Get["lake.get(dataset, keys, start, end)"]
+    Get --> Entry["Read the cache entry for each key"]
+    Entry --> Check{"Anything missing or out of date?"}
+    Check -->|"no: log cache_hit"| Read["Read the stored files"]
+    Check -->|"yes: log cache_miss"| Lock["Lock this item and check again"]
+    Lock --> Fetch["Fetch only the missing part from the source"]
+    Fetch -->|"fails"| Fail["Log fetch_failed, raise an error, store nothing"]
+    Fetch --> Quality["Check the data"]
+    Quality -->|"serious problem"| Fail
+    Quality --> Save["Save new files, then update the cache entry, log cache_saved"]
+    Save --> Read
+    Read --> Adjust["Optional dataset step, e.g. dividend adjustment"]
+    Adjust --> Caller
+```
+
+**Options on every call**
+
+- `cache="normal"` (the default) uses what's stored and fetches what's missing.
+  `cache="refresh"` always fetches again. `cache="offline"` never fetches and raises
+  `CacheMissError` if something isn't stored.
+- `on_error="raise"` (the default) raises `FetchFailedError` listing the keys that failed. Keys that
+  worked are still saved, so trying again only fetches the ones that failed. `on_error="skip"`
+  returns what worked and logs what was skipped.
+
+**Freshness**
+
+- A day is only fetched once it is complete. For Indian stocks that's after 18:30 India time
+  (NSE closes at 15:30). Before then, a request stops at yesterday.
+- Sources sometimes correct the last day or two. A day fetched less than `settle_days` (2) days
+  after it happened is provisional, and is fetched once more after the next day completes.
+  After that it's final.
+
+**Safety rules** (each one has tests)
+
+1. **Failures are never stored.** Rate limits, network errors and unknown symbols raise an error
+   and change nothing.
+2. **Incomplete answers are never returned silently** (with `on_error="raise"`).
+3. **Saves are crash-safe.** A new data file is written first, then the cache entry is replaced in
+   one step. Files the entry doesn't list are ignored and cleaned up later.
+4. **Old and new prices are never mixed.** Yahoo rewrites a stock's whole price history after a
+   split or bonus issue. So each stock's stored days form one unbroken stretch, every fetch also
+   re-fetches a few stored days, and if those don't match, everything for that stock is fetched again.
+   If the source suddenly returns nothing for days that were stored, the stored data is kept and an
+   error is raised instead.
+5. **Parallel requests are safe.** Each item is locked while it's being filled, so two programs
+   (or agents) asking for the same data cause one fetch.
+6. **Column types are enforced.** Data is converted to the dataset's exact column types before it
+   is saved.
+7. **Data is checked.** Serious problems (duplicate rows, missing keys, prices at or below zero,
+   a high below the low) reject the fetch, and the bad rows are saved under `_rejected/` so you can
+   look at them. Smaller oddities (zero volume, a close outside the day's range, a jump of more than
+   40%) are logged as warnings and the data is kept.
+
+**Logs**
+
+Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
+`cache_hit` (DEBUG), `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`
+(INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`
+(WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
+`dataset`, `key` and `source`, so the logs can be sent somewhere as JSON later without code changes.
+
+## Where the data is stored
+
+```text
+~/lake-data/
+  stock_daily_prices/yahoo_finance/NSE%3ARELIANCE/
+    _cache_entry.json       what's stored, and which file holds it
+    data-<id>.parquet       the rows
+  stock_corporate_actions/yahoo_finance/NSE%3ARELIANCE/...
+  _locks/                   lock files used while fetching
+  _rejected/                rows that failed the data checks
+```
+
+Keys become folder names by escaping every character except `A-Z`, `0-9` and `-` (so `NSE:M&M`
+becomes `NSE%3AM%26M`). That keeps folder names safe on every system, including Windows, which
+ignores letter case. If you use the lake from Windows, keep the data folder outside OneDrive,
+because syncing locks files while they are being written.
+
+## Settings
+
+| Environment variable | Default | What it does |
+| --- | --- | --- |
+| `DSC_DATALAKE_ROOT` | `~/lake-data` | Folder where all data is stored |
+| `DSC_DATALAKE_MAX_PARALLEL_FETCHES` | `4` | How many keys are fetched at the same time |
+| `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait for another process's fetch |
+
+You can also set them in code: `DataLake(root="/data/lake")`, or
+`DataLake(settings=Settings(max_parallel_fetches=8))` with `from dsc_datalake import Settings`.
+
+## The Indian stock datasets
+
+| Dataset | Columns |
+| --- | --- |
+| `stock_daily_prices` | `symbol, date, open, high, low, close, volume, fetched_at` |
+| `stock_corporate_actions` | `symbol, date, dividend, split_ratio, fetched_at` |
+
+- Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
+  Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
+- Prices are Yahoo's, adjusted for splits and bonus issues but not for dividends. Ask for
+  `adjust="total_return"` to adjust for dividends as well. Adjusted prices are pinned to the last
+  day you asked for, so the price levels depend on the window, but the returns don't.
+- In corporate actions, a 1:1 bonus issue shows up as a split ratio of 2. `split_ratio` is 1.0 on
+  days without a split, and `dividend` is 0.0 on days without a dividend.
+- Both datasets come from the same Yahoo call, so they're always fetched, saved and deleted together.
+- `date` comes back as a pandas timestamp at midnight (no time zone); `fetched_at` is in UTC.
+
+## Adding a new dataset or source
+
+Describe the dataset, write a source, and add both to the lake:
+
+```python
+from datetime import time
+
+import pandas as pd
+import pyarrow as pa
+from dsc_datalake import (
+    CacheMode,
+    DataLake,
+    Dataset,
+    FetchRequest,
+    FetchResult,
+    Source,
+    TemporarySourceError,
+)
+
+mutual_fund_nav = Dataset(
+    name="mutual_fund_nav",
+    columns=pa.schema([("scheme_code", pa.string()), ("date", pa.date32()), ("nav", pa.float64())]),
+    key_columns=["scheme_code"],
+    unique_columns=["scheme_code", "date"],
+    cache_mode=CacheMode.DATE_RANGE,
+    date_column="date",
+    day_complete_at=time(23, 0),  # NAVs are published late in the evening
+)
+
+
+class MutualFundNavSource(Source):
+    name = "my_nav_provider"
+
+    def fetch(self, request: FetchRequest) -> FetchResult:
+        scheme_code = request.key["scheme_code"]
+        try:
+            rows = download_navs(scheme_code, request.start, request.end)  # your code
+        except ConnectionError as error:
+            raise TemporarySourceError(str(error)) from error
+        frame = pd.DataFrame(rows, columns=["scheme_code", "date", "nav"])
+        return FetchResult({"mutual_fund_nav": frame})
+
+
+lake = DataLake()
+lake.add_dataset(mutual_fund_nav, MutualFundNavSource())
+navs = lake.get("mutual_fund_nav", keys=["119551"], start="2024-01-01", end="2024-12-31")
+```
+
+The rules a source must follow are at the top of `src/dsc_datalake/sources/source.py`. The most
+important one: raise a `SourceError` when something goes wrong, and return an empty table only when
+the source really has no data for those days.
+
+## Running the tests
+
+```bash
+uv run pytest              # unit tests; they never touch the network
+uv run pytest -m live      # also checks real Yahoo Finance data (needs the internet)
+uv run ruff check . && uv run ruff format --check .
+```
+
+## Files
+
+```text
+src/dsc_datalake/
+  data_lake.py        DataLake, the one class you use
+  cache.py            the read-through logic shown above
+  dataset.py          Dataset and CacheMode
+  cache_entry.py      CacheEntry, the record of what's stored
+  date_ranges.py      joining date ranges and finding gaps
+  checks.py           data checks (errors and warnings)
+  settings.py         settings from environment variables
+  storage/            the Storage interface, LocalStorage, safe folder names
+  sources/            the Source interface and YahooFinanceSource
+  datasets/           the Indian stock datasets and dividend adjustment
+tests/                unit tests, plus live tests marked "live"
+examples/quickstart.py
+docs/                 usage guide and implementation notes
+.agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
+AGENTS.md             where agents should start
+```
+
+## Known limits
+
+- **Licensing.** Yahoo Finance's terms allow personal use only, and yfinance is unofficial. That's
+  fine for building and research, but switch to a licensed source before trading real money.
+  That means writing a new `Source` class, not changing the lake.
+- **Survivorship bias.** Yahoo has little data for delisted Indian stocks, so backtests over
+  Yahoo data look better than reality.
+- **Corporate events.** Name changes and mergers aren't tracked.
+- **Data quality.** Data for small companies can be patchy. The warning checks point it out but
+  can't fix it.
+
+## What's next
+
+These are planned as separate pieces of work:
+
+- An S3 storage backend (an `S3Storage` class behind the same `Storage` interface).
+- An API layer on top of the library.
+- More datasets: mutual fund NAV history, the mutual fund scheme list, broker transactions, and
+  NSE bhavcopy files (official daily files that include delisted stocks, which fixes the
+  survivorship bias above).
+- Scheduled daily updates, and an MCP server so AI agents can query the lake.
