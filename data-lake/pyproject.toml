@@ -37,3 +37,5 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+# The formatter keeps code within the line length; docstrings and comments may run a little longer.
+ignore = ["E501"]
