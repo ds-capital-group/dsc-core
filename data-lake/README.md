@@ -9,6 +9,9 @@ v1 stores data on this computer and comes with daily prices and corporate action
 stocks (NSE and BSE) from Yahoo Finance. Any other kind of data can be added: mutual fund NAVs,
 transactions, reference lists, and so on.
 
+For the full guide, see [`docs/usage.md`](docs/usage.md). To change the library, start with
+[`docs/implementation.md`](docs/implementation.md), which explains how it's built and why.
+
 ## Setup
 
 The library is developed in WSL (Ubuntu) with [uv](https://docs.astral.sh/uv/). From this folder:
@@ -277,6 +280,9 @@ src/dsc_datalake/
   datasets/           the Indian stock datasets and dividend adjustment
 tests/                unit tests, plus live tests marked "live"
 examples/quickstart.py
+docs/                 usage guide and implementation notes
+.agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
+AGENTS.md             where agents should start
 ```
 
 ## Known limits
