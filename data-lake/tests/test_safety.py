@@ -1,0 +1,150 @@
+"""Tests for the safety rules: no mixing of old and new data, crash safety and parallel requests."""
+
+import logging
+import threading
+from dataclasses import replace
+
+import pytest
+from fake_source import (
+    ALL_TEST_DATASETS,
+    DAILY_VALUES,
+    PAIRED_EVENTS,
+    PAIRED_VALUES,
+    FakeSource,
+    days,
+    expected_values,
+)
+
+from dsc_datalake.storage.folder_names import to_folder_name
+
+
+@pytest.fixture
+def source():
+    return FakeSource()
+
+
+@pytest.fixture
+def lake(make_lake, source):
+    lake = make_lake()
+    for dataset in ALL_TEST_DATASETS:
+        lake.add_dataset(dataset, source)
+    return lake
+
+
+def get_apples(lake, dataset="daily_values", start="2025-01-01", end="2025-01-05", **options):
+    return lake.get(dataset, keys="apple", start=start, end=end, **options)
+
+
+def test_a_new_dataset_version_counts_as_a_miss(make_lake, source, caplog):
+    old_lake = make_lake()
+    old_lake.add_dataset(DAILY_VALUES, source)
+    get_apples(old_lake)
+
+    new_lake = make_lake()
+    new_lake.add_dataset(replace(DAILY_VALUES, version=2), source)
+    with caplog.at_level(logging.INFO, logger="dsc_datalake"):
+        frame = get_apples(new_lake)
+    assert "cache_outdated" in caplog.text
+    assert len(source.calls) == 2
+    assert len(frame) == 5
+
+
+def test_changed_source_settings_count_as_a_miss(lake, source):
+    get_apples(lake)
+    source.mode = "adjusted"
+    get_apples(lake)
+    assert len(source.calls) == 2
+
+
+def test_rewritten_history_is_fetched_again_in_full(lake, source, caplog):
+    get_apples(lake, "continuous_values", "2024-12-01", "2024-12-20")
+    source.multiplier = 2.0  # the source rewrote its history, as Yahoo does after a split
+    with caplog.at_level(logging.WARNING, logger="dsc_datalake"):
+        frame = get_apples(lake, "continuous_values", "2024-12-01", "2024-12-31")
+    assert "history_rewritten" in caplog.text
+    assert source.fetched_ranges()[1:] == [
+        days("2024-12-18", "2024-12-31"),  # the normal fetch, which spotted the change
+        days("2024-12-01", "2024-12-31"),  # everything again
+    ]
+    assert frame["value"].tolist() == expected_values(frame, multiplier=2.0)
+
+
+def test_unchanged_history_is_not_fetched_again(lake, source):
+    get_apples(lake, "continuous_values", "2024-12-01", "2024-12-20")
+    get_apples(lake, "continuous_values", "2024-12-01", "2024-12-31")
+    assert len(source.calls) == 2
+
+
+def test_a_crash_while_saving_keeps_the_old_data(make_lake, source, lake_folder, monkeypatch):
+    lake = make_lake()
+    lake.add_dataset(DAILY_VALUES, source)
+    get_apples(lake)
+
+    def power_cut(path, data):
+        raise RuntimeError("the power went out")
+
+    # The new data file gets written, but the cache entry pointing to it never does.
+    monkeypatch.setattr(lake.storage, "write_json", power_cut)
+    with pytest.raises(RuntimeError):
+        get_apples(lake, end="2025-01-10")
+    monkeypatch.undo()
+
+    after_restart = make_lake()
+    after_restart.add_dataset(DAILY_VALUES, source)
+    assert len(get_apples(after_restart, cache="offline")) == 5
+
+    folder = lake_folder / "daily_values" / "fake" / to_folder_name("apple")
+    assert len(list(folder.glob("data-*.parquet"))) == 2  # the old file, and the unused new one
+    get_apples(after_restart, end="2025-01-10")
+    assert len(list(folder.glob("data-*.parquet"))) == 1  # the next save tidies up
+
+
+def test_two_lakes_asking_at_once_cause_one_fetch(make_lake, source):
+    source.delay_seconds = 0.3
+    lakes = []
+    for _ in range(2):
+        lake = make_lake()
+        lake.add_dataset(DAILY_VALUES, source)
+        lakes.append(lake)
+
+    results = []
+    threads = [
+        threading.Thread(target=lambda lake=lake: results.append(get_apples(lake)))
+        for lake in lakes
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(source.calls) == 1
+    assert [len(frame) for frame in results] == [5, 5]
+
+
+def test_datasets_fetched_together_are_saved_together(lake, source):
+    get_apples(lake, "paired_values")
+    assert source.calls[0].datasets == ("paired_values", "paired_events")
+    assert len(get_apples(lake, "paired_events")) == 5
+    assert len(source.calls) == 1  # one fetch filled both
+
+    lake.delete("paired_values", keys="apple")
+    assert lake.summary("paired_events").empty  # deleted together too
+
+
+def test_datasets_out_of_step_are_fetched_afresh(lake, source, lake_folder, caplog):
+    get_apples(lake, "paired_values")
+    # Pretend the program stopped after saving one dataset but before saving the other.
+    entry = lake_folder / "paired_events" / "fake" / to_folder_name("apple") / "_cache_entry.json"
+    entry.unlink()
+    with caplog.at_level(logging.WARNING, logger="dsc_datalake"):
+        get_apples(lake, "paired_values")
+    assert "cache_out_of_step" in caplog.text
+    assert len(source.calls) == 2
+    assert len(get_apples(lake, "paired_events", cache="offline")) == 5
+
+
+def test_datasets_fetched_together_need_the_same_source(make_lake, source):
+    lake = make_lake()
+    lake.add_dataset(PAIRED_VALUES, source)
+    lake.add_dataset(PAIRED_EVENTS, FakeSource())
+    with pytest.raises(ValueError, match="same source"):
+        get_apples(lake, "paired_values")

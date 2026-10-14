@@ -1,3 +1,36 @@
 """dsc_datalake: ask for data and get it from storage, fetching only what's missing."""
 
+from dsc_datalake.cache import CacheMissError, FetchFailedError
+from dsc_datalake.checks import DataCheckError, Problem
+from dsc_datalake.data_lake import DataLake, to_wide
+from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
+from dsc_datalake.settings import Settings
+from dsc_datalake.sources.source import (
+    FetchRequest,
+    FetchResult,
+    Source,
+    SourceError,
+    TemporarySourceError,
+    UnknownKeyError,
+)
+
 __version__ = "0.1.0"
+
+__all__ = [
+    "CacheMissError",
+    "CacheMode",
+    "DataCheckError",
+    "DataLake",
+    "Dataset",
+    "FetchFailedError",
+    "FetchRequest",
+    "FetchResult",
+    "Problem",
+    "ReadRequest",
+    "Settings",
+    "Source",
+    "SourceError",
+    "TemporarySourceError",
+    "UnknownKeyError",
+    "to_wide",
+]
