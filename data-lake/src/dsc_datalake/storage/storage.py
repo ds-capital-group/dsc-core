@@ -1,0 +1,56 @@
+"""Storage: what every place that holds the lake's files must be able to do.
+
+The lake only talks to storage through this interface, so adding S3 later means writing one
+new class (S3Storage) and nothing else.
+
+Paths are relative to the storage's root and always use "/" between parts, for example
+"stock_daily_prices/yahoo_finance/NSE%3ARELIANCE/_cache_entry.json".
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from contextlib import AbstractContextManager
+from typing import Any
+
+import pyarrow as pa
+
+
+class Storage(ABC):
+    """A place that stores the lake's files."""
+
+    @abstractmethod
+    def read_table(self, path: str) -> pa.Table:
+        """Read a Parquet file."""
+
+    @abstractmethod
+    def write_table(self, path: str, table: pa.Table) -> None:
+        """Write a Parquet file. Readers must never see a half-written file."""
+
+    @abstractmethod
+    def read_json(self, path: str) -> dict[str, Any] | None:
+        """Read a JSON file, or return None if it doesn't exist."""
+
+    @abstractmethod
+    def write_json(self, path: str, data: dict[str, Any]) -> None:
+        """Write a JSON file, replacing any old one in a single step."""
+
+    @abstractmethod
+    def list_files(self, folder: str) -> list[str]:
+        """Names of the files directly inside `folder` (empty if the folder doesn't exist)."""
+
+    @abstractmethod
+    def list_folders(self, folder: str) -> list[str]:
+        """Names of the folders directly inside `folder` (empty if the folder doesn't exist)."""
+
+    @abstractmethod
+    def delete_file(self, path: str) -> None:
+        """Delete a file. Does nothing if it doesn't exist."""
+
+    @abstractmethod
+    def delete_folder(self, folder: str) -> None:
+        """Delete a folder and everything in it. Does nothing if it doesn't exist."""
+
+    @abstractmethod
+    def lock(self, name: str) -> AbstractContextManager[Any]:
+        """A lock shared by every process using this storage. Use it as `with storage.lock(name):`."""
