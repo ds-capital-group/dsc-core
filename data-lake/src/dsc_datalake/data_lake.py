@@ -22,6 +22,8 @@ import pandas as pd
 
 from dsc_datalake.cache import Cache
 from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest
+from dsc_datalake.datasets import STOCK_DAILY_PRICES
+from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
 from dsc_datalake.settings import Settings
 from dsc_datalake.sources.source import Source
 from dsc_datalake.storage.local_storage import LocalStorage
@@ -60,9 +62,6 @@ class DataLake:
         self._cache = Cache(self.storage, settings, clock or _utc_now)
         self._datasets: dict[str, tuple[Dataset, Source]] = {}
         if add_built_in_datasets:
-            # Imported here so the core of the lake doesn't depend on any particular data source.
-            from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
-
             add_built_ins(self)
 
     def __repr__(self) -> str:
@@ -135,6 +134,35 @@ class DataLake:
         if found.after_read is not None:
             frame = found.after_read(frame, ReadRequest(lake=self, cache=cache, options=options))
         return frame
+
+    def get_stock_prices(
+        self,
+        symbols: Keys,
+        start: str | date,
+        end: str | date,
+        *,
+        adjust: str = "none",
+        cache: str = "normal",
+        on_error: str = "raise",
+    ) -> pd.DataFrame:
+        """Daily prices for Indian stocks: a shortcut for `get("stock_daily_prices", ...)`.
+
+        Args:
+            symbols: e.g. ["RELIANCE", "TCS", "BSE:INFY"]. Without an exchange, NSE is used.
+            start, end: First and last day wanted, both included.
+            adjust: "none" gives Yahoo's prices, which already include splits and bonus issues.
+                "total_return" also adjusts for dividends.
+            cache, on_error: As for `get`.
+        """
+        return self.get(
+            STOCK_DAILY_PRICES,
+            keys=symbols,
+            start=start,
+            end=end,
+            cache=cache,
+            on_error=on_error,
+            adjust=adjust,
+        )
 
     def refresh(self, dataset: str, keys: Keys = None) -> None:
         """Fetch everything stored for `keys` again, ignoring what's stored."""
