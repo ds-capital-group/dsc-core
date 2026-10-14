@@ -137,6 +137,8 @@ flowchart TD
 4. **Old and new prices are never mixed.** Yahoo rewrites a stock's whole price history after a
    split or bonus issue. So each stock's stored days form one unbroken stretch, every fetch also
    re-fetches a few stored days, and if those don't match, everything for that stock is fetched again.
+   If the source suddenly returns nothing for days that were stored, the stored data is kept and an
+   error is raised instead.
 5. **Parallel requests are safe.** Each item is locked while it's being filled, so two programs
    (or agents) asking for the same data cause one fetch.
 6. **Column types are enforced.** Data is converted to the dataset's exact column types before it

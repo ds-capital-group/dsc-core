@@ -15,6 +15,7 @@ from fake_source import (
     expected_values,
 )
 
+from dsc_datalake import FetchFailedError
 from dsc_datalake.storage.folder_names import to_folder_name
 
 
@@ -67,6 +68,17 @@ def test_rewritten_history_is_fetched_again_in_full(lake, source, caplog):
         days("2024-12-01", "2024-12-31"),  # everything again
     ]
     assert frame["value"].tolist() == expected_values(frame, multiplier=2.0)
+
+
+def test_a_source_that_suddenly_returns_nothing_does_not_wipe_stored_history(lake, source):
+    stored = get_apples(lake, "continuous_values", "2024-12-01", "2024-12-20")
+    source.only_days = set()  # the source breaks and starts returning no rows at all
+    with pytest.raises(FetchFailedError, match="keeping the stored data"):
+        get_apples(lake, "continuous_values", "2024-12-01", "2024-12-31")
+    still_stored = get_apples(
+        lake, "continuous_values", "2024-12-01", "2024-12-20", cache="offline"
+    )
+    assert still_stored["value"].tolist() == stored["value"].tolist()
 
 
 def test_unchanged_history_is_not_fetched_again(lake, source):

@@ -438,6 +438,13 @@ class Cache:
                     f"so fetching {everything} again",
                 )
                 tables = self._fetch(group, source, key, everything)
+                if tables[guide.name].empty:
+                    # A source that suddenly has nothing for days we had stored is more likely
+                    # broken than right, so keep what's stored instead of replacing it with nothing.
+                    raise SourceError(
+                        f"{source.name} returned no rows for {everything}, although rows were "
+                        "stored for those days before; keeping the stored data"
+                    )
                 self._save(group, source, key, tables, everything, items=None)
                 _log_saved(group[0], key, source, len(tables[group[0].name]), everything, started)
                 return

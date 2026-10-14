@@ -387,6 +387,14 @@ def test_total_return_prices_use_the_stored_dividends(stock_lake, stock_source):
     )
 
 
+def test_refreshing_adjusted_prices_fetches_once(stock_lake, stock_source):
+    stock_lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-10")
+    stock_lake.get_stock_prices(
+        ["TCS"], start="2025-01-01", end="2025-01-10", adjust="total_return", cache="refresh"
+    )
+    assert len(stock_source.calls) == 2  # the refresh fetched prices and dividends in one call
+
+
 def test_unknown_adjust_options_are_refused(stock_lake):
     with pytest.raises(ValueError, match="adjust must be"):
         stock_lake.get_stock_prices(

@@ -96,13 +96,14 @@ def adjust_prices_after_read(prices: pd.DataFrame, request: ReadRequest) -> pd.D
     if adjust == "none" or prices.empty:
         return prices
 
-    # Corporate actions are saved together with prices, so this is normally a cache hit.
+    # Corporate actions are saved together with prices, so this is normally a cache hit. With
+    # cache="refresh" they were just fetched along with the prices, so don't fetch them again.
     actions = request.lake.get(
         STOCK_CORPORATE_ACTIONS,
         keys=prices["symbol"].unique().tolist(),
         start=prices["date"].min(),
         end=prices["date"].max(),
-        cache=request.cache,
+        cache="normal" if request.cache == "refresh" else request.cache,
     )
     return adjust_for_dividends(prices, actions)
 
