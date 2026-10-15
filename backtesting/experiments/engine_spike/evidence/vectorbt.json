@@ -1,0 +1,986 @@
+{
+  "cold_jit_cache": true,
+  "cpu": "",
+  "engine": "vectorbt",
+  "fixture_sha256": "4a80369a5087fe2869bf941d9ecc49f098f3f9fa88a59c7c0e318e2b4fbb0014",
+  "import_seconds": 2.531755581003381,
+  "license_hashes": {
+    "vectorbt-1.1.2.dist-info/licenses/LICENSE.md": "2ef5fa19bf599ac38ba0ac2b10fff7c200b665ac40136072e8e4bfd9c550305e"
+  },
+  "limitations": [
+    "Fixed known-close order intents, not a forecast implementation.",
+    "Synthetic prices; no historical India data or as-of certification.",
+    "Immediate cash settlement in these accounting probes.",
+    "Split/dividend probes intentionally expose unhandled native actions.",
+    "Partial probe tests remainder behavior, not calibrated market liquidity."
+  ],
+  "logical_cpus": 14,
+  "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "process_peak_rss_kib": 568720,
+  "python": "3.12.14",
+  "results": {
+    "buy_hold": {
+      "first_seconds": 9.487450800999795,
+      "input_sha256": "4cdbf2333df457f3725368d73b5db401827ea26cde902b9f8513d959e94a1bd1",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 5.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1050.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1100.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1125.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1150.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [],
+      "oracle_passed": true,
+      "repeat_identical": true,
+      "result_sha256": "519f6ce689106903c9fb7c05f97cebf7c23ec938691aa5171830e742a0bb172b",
+      "warm_seconds": 0.016655985000397777
+    },
+    "cash_reservation": {
+      "first_seconds": 0.02340853900022921,
+      "input_sha256": "ac5f7cc9c8727edb74a6dfc4c2f09165a93e13d924bc6ef3b9e01b3047c4f3b8",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 4.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 1,
+            "price": 50.0,
+            "quantity": 8.0,
+            "session": "2024-01-03",
+            "symbol": "B"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 2,
+            "price": 120.0,
+            "quantity": -3.0,
+            "session": "2024-01-04",
+            "symbol": "A"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 3,
+            "price": 40.0,
+            "quantity": 5.0,
+            "session": "2024-01-04",
+            "symbol": "B"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          },
+          {
+            "detail": "",
+            "order_id": 1,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "B"
+          },
+          {
+            "detail": "",
+            "order_id": 2,
+            "session": "2024-01-04",
+            "status": "Filled",
+            "symbol": "A"
+          },
+          {
+            "detail": "",
+            "order_id": 3,
+            "session": "2024-01-04",
+            "status": "Filled",
+            "symbol": "B"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0,
+              "B": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 200.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 4.0,
+              "B": 8.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 360.0,
+            "equity": 1026.0,
+            "positions": {
+              "A": 1.0,
+              "B": 13.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 360.0,
+            "equity": 1057.0,
+            "positions": {
+              "A": 1.0,
+              "B": 13.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 360.0,
+            "equity": 1075.0,
+            "positions": {
+              "A": 1.0,
+              "B": 13.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [
+        "cash: expected 560.0, got 360.0",
+        "equity: expected 1050.0, got 1075.0",
+        "B: expected 8.0, got 13.0"
+      ],
+      "oracle_passed": false,
+      "repeat_identical": true,
+      "result_sha256": "cdf9da544e2d4b4c1677d9ac540d2ad7ccc07f820ece809fa31555c52eb0e099",
+      "warm_seconds": 0.019900703999155667
+    },
+    "dividend_unhandled": {
+      "first_seconds": 0.01974217899987707,
+      "input_sha256": "5ca4322165069c1bbd425e1a2ae7db82c97ea198b324582418a581bfa1445768",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 5.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 500.0,
+            "equity": 990.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 500.0,
+            "equity": 990.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 500.0,
+            "equity": 990.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [
+        "cash: expected 510.0, got 500.0",
+        "equity: expected 1000.0, got 990.0",
+        "2024-01-04 cash/fills: expected 510.0, got 500.0",
+        "2024-01-05 cash/fills: expected 510.0, got 500.0",
+        "2024-01-08 cash/fills: expected 510.0, got 500.0"
+      ],
+      "oracle_passed": false,
+      "repeat_identical": true,
+      "result_sha256": "3b2113d8d3862f5ff4b045d5508d5a1c69103555c4a27423a59edf4a7065641b",
+      "warm_seconds": 0.017969920998439193
+    },
+    "fees": {
+      "first_seconds": 0.017366840998874977,
+      "input_sha256": "6d9088c0485bc9ac2173b99fda94f243a42a0d61db4ded567b49560918c8a930",
+      "observed": {
+        "fills": [
+          {
+            "fee": 5.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 5.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          },
+          {
+            "fee": 6.0,
+            "order_id": 1,
+            "price": 120.0,
+            "quantity": -5.0,
+            "session": "2024-01-04",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          },
+          {
+            "detail": "",
+            "order_id": 1,
+            "session": "2024-01-04",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 495.0,
+            "equity": 1045.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 1089.0,
+            "equity": 1089.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 1089.0,
+            "equity": 1089.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 1089.0,
+            "equity": 1089.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [],
+      "oracle_passed": true,
+      "repeat_identical": true,
+      "result_sha256": "08a2e3c534c15ed2617ccfe200b21f47f76e7ed83c21ee6c8666a2382af21671",
+      "warm_seconds": 0.01730877099907957
+    },
+    "missing_session": {
+      "first_seconds": 1.3984264099999564,
+      "input_sha256": "b6364b0584e68a4aac055ed3546ca887506c4ccaf1822fdc88be0f04ed192040",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 5.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 1,
+            "price": 125.0,
+            "quantity": -5.0,
+            "session": "2024-01-05",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          },
+          {
+            "detail": "",
+            "order_id": 1,
+            "session": "2024-01-05",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0,
+              "B": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1050.0,
+            "positions": {
+              "A": 5.0,
+              "B": 0.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1050.0,
+            "positions": {
+              "A": 5.0,
+              "B": 0.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 1125.0,
+            "equity": 1125.0,
+            "positions": {
+              "A": 0.0,
+              "B": 0.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 1125.0,
+            "equity": 1125.0,
+            "positions": {
+              "A": 0.0,
+              "B": 0.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [],
+      "oracle_passed": true,
+      "repeat_identical": true,
+      "result_sha256": "8b6c9db842bd5e186da76f266bfdb18cd2ae7eb6b922ad35c99cf5899d339a83",
+      "warm_seconds": 0.019237995002185926
+    },
+    "opening_gap": {
+      "first_seconds": 0.01634333800029708,
+      "input_sha256": "aff7c0eff313038000ee4e0108107fb09df437c87c8b2cad6adcd1f4a5da93e0",
+      "observed": {
+        "fills": [],
+        "orders": [
+          {
+            "detail": "PartialFill",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Rejected",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [],
+      "oracle_passed": true,
+      "repeat_identical": true,
+      "result_sha256": "99ff6dcc5876c325ecf84f01cd2a7152bf527416feda5ca5e88fcdca064e1a6a",
+      "warm_seconds": 0.017298218997893855
+    },
+    "partial": {
+      "first_seconds": 0.8763405829995463,
+      "input_sha256": "8e60d6b68ee314a5e5e52240ef9553045a0f34f621ac2c369ea1673ddf466275",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 2.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 800.0,
+            "equity": 1020.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 800.0,
+            "equity": 1040.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 800.0,
+            "equity": 1050.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 800.0,
+            "equity": 1060.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [
+        "cash: expected 435.0, got 800.0",
+        "equity: expected 1085.0, got 1060.0",
+        "A: expected 5.0, got 2.0"
+      ],
+      "oracle_passed": false,
+      "repeat_identical": true,
+      "result_sha256": "3d497e1f27cf10935db521284a0217aa013fd9309eeb6ab2668a7cf41f5fa449",
+      "warm_seconds": 0.018056073000479955
+    },
+    "partial_fees": {
+      "first_seconds": 0.02507773799879942,
+      "input_sha256": "4e1c94f02fcd129438c9858c8cb1ae8983b8ac2573cfa5b046dfd45d5a8b47d6",
+      "observed": {
+        "fills": [
+          {
+            "fee": 2.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 2.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 798.0,
+            "equity": 1018.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 798.0,
+            "equity": 1038.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 798.0,
+            "equity": 1048.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 798.0,
+            "equity": 1058.0,
+            "positions": {
+              "A": 2.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [
+        "cash: expected 429.35, got 798.0",
+        "equity: expected 1079.35, got 1058.0",
+        "A: expected 5.0, got 2.0"
+      ],
+      "oracle_passed": false,
+      "repeat_identical": true,
+      "result_sha256": "090c7c3ca69c69742a0a6b4463523e8cae312e6bfe39656a22713f533078cc0d",
+      "warm_seconds": 0.017708561001199996
+    },
+    "rebalance": {
+      "first_seconds": 2.1147745510024833,
+      "input_sha256": "abe55e73708d7a96ac69dcf6179c10e2cea396411d9310dd9963e8d282f21dbb",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 4.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 1,
+            "price": 50.0,
+            "quantity": 8.0,
+            "session": "2024-01-03",
+            "symbol": "B"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 2,
+            "price": 120.0,
+            "quantity": -3.0,
+            "session": "2024-01-04",
+            "symbol": "A"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 3,
+            "price": 40.0,
+            "quantity": 3.0,
+            "session": "2024-01-04",
+            "symbol": "B"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          },
+          {
+            "detail": "",
+            "order_id": 1,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "B"
+          },
+          {
+            "detail": "",
+            "order_id": 2,
+            "session": "2024-01-04",
+            "status": "Filled",
+            "symbol": "A"
+          },
+          {
+            "detail": "",
+            "order_id": 3,
+            "session": "2024-01-04",
+            "status": "Filled",
+            "symbol": "B"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0,
+              "B": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 200.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 4.0,
+              "B": 8.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 440.0,
+            "equity": 1022.0,
+            "positions": {
+              "A": 1.0,
+              "B": 11.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 440.0,
+            "equity": 1049.0,
+            "positions": {
+              "A": 1.0,
+              "B": 11.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 440.0,
+            "equity": 1065.0,
+            "positions": {
+              "A": 1.0,
+              "B": 11.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [],
+      "oracle_passed": true,
+      "repeat_identical": true,
+      "result_sha256": "2e6df6350f6c3da9bf6356d4d2bd2027cc8c84582aa8fc9d6c7a26bce919e9a3",
+      "warm_seconds": 0.01677704299800098
+    },
+    "round_trip": {
+      "first_seconds": 0.1607071869984793,
+      "input_sha256": "03bffca79404ddb2426e1df825b7b5170e7776e57684ba111ca7b865c5edd3ac",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 5.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          },
+          {
+            "fee": 0.0,
+            "order_id": 1,
+            "price": 120.0,
+            "quantity": -5.0,
+            "session": "2024-01-04",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          },
+          {
+            "detail": "",
+            "order_id": 1,
+            "session": "2024-01-04",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1050.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 1100.0,
+            "equity": 1100.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 1100.0,
+            "equity": 1100.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 1100.0,
+            "equity": 1100.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [],
+      "oracle_passed": true,
+      "repeat_identical": true,
+      "result_sha256": "9b7f73b39d0782cca4e6f1634a845eb251cc51723ee7a99a7da7607e423cd9d3",
+      "warm_seconds": 0.016472498999064555
+    },
+    "split_unhandled": {
+      "first_seconds": 0.01718014699872583,
+      "input_sha256": "6aaf5f683586c54a65371138696d17920c562f63e0907f37e526ddd14ca78138",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0.0,
+            "order_id": 0,
+            "price": 100.0,
+            "quantity": 5.0,
+            "session": "2024-01-03",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "detail": "",
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "Filled",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0.0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 500.0,
+            "equity": 750.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 500.0,
+            "equity": 775.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 500.0,
+            "equity": 800.0,
+            "positions": {
+              "A": 5.0
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [
+        "equity: expected 1100.0, got 800.0",
+        "A: expected 10.0, got 5.0",
+        "2024-01-04 A/fills: expected 10.0, got 5.0",
+        "2024-01-05 A/fills: expected 10.0, got 5.0",
+        "2024-01-08 A/fills: expected 10.0, got 5.0"
+      ],
+      "oracle_passed": false,
+      "repeat_identical": true,
+      "result_sha256": "af921afc303e5bca03b2520fde9ce571262a24d2c183b7e268e4ab1249205c28",
+      "warm_seconds": 0.016925239000556758
+    }
+  },
+  "version": "1.1.2",
+  "versions": {
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "pyarrow": "26.0.0"
+  }
+}

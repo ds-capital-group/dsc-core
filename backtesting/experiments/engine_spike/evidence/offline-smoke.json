@@ -1,0 +1,96 @@
+{
+  "bridge_source_sha256": "9f3b0f4f1f68424890ea61a2d910a820cb1e1f53f31511d7c4ab689865d99f70",
+  "commit": "154e50720c430c14c83669d2ba7f9b715f0e76d2",
+  "engine": "LEAN",
+  "engine_dependency_sha256": "ee5fce0271d30525cd2263e0fb967fb5a89ec05da99af5d6d7c06734ae466dea",
+  "limitations": [
+    "Synthetic US-equity subscription format in USD, not Indian data certification.",
+    "Only two minute observations per session, not intraday market data.",
+    "Immediate settlement for cross-engine cash oracles.",
+    "Corporate-action probes use locally generated LEAN factor-file events.",
+    "Native bridge uses a supported synthetic daily-cap fill model."
+  ],
+  "mode": "native",
+  "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "process_peak_rss_kib": 291492,
+  "python": "3.12.14 (main, Sep  1 2026, 14:16:52) [Clang 22.1.3 ]",
+  "results": {
+    "buy_hold": {
+      "first_seconds": 2.120745636999345,
+      "input_sha256": "4cdbf2333df457f3725368d73b5db401827ea26cde902b9f8513d959e94a1bd1",
+      "observed": {
+        "fills": [
+          {
+            "fee": 0,
+            "order_id": 0,
+            "price": 100,
+            "quantity": 5,
+            "session": "2024-01-03",
+            "symbol": "A"
+          }
+        ],
+        "orders": [
+          {
+            "order_id": 0,
+            "session": "2024-01-02",
+            "status": "SUBMITTED",
+            "symbol": "A"
+          },
+          {
+            "order_id": 0,
+            "session": "2024-01-03",
+            "status": "FILLED",
+            "symbol": "A"
+          }
+        ],
+        "valuations": [
+          {
+            "cash": 1000.0,
+            "equity": 1000.0,
+            "positions": {
+              "A": 0
+            },
+            "session": "2024-01-02"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1050.0,
+            "positions": {
+              "A": 5
+            },
+            "session": "2024-01-03"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1100.0,
+            "positions": {
+              "A": 5
+            },
+            "session": "2024-01-04"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1125.0,
+            "positions": {
+              "A": 5
+            },
+            "session": "2024-01-05"
+          },
+          {
+            "cash": 500.0,
+            "equity": 1150.0,
+            "positions": {
+              "A": 5
+            },
+            "session": "2024-01-08"
+          }
+        ]
+      },
+      "oracle_errors": [],
+      "oracle_passed": true,
+      "repeat_identical": true,
+      "result_sha256": "78eacbbf8518f98ddb1bbea4ceb8eb283c2d8a3aa4e896c1b9b789199f0b7183",
+      "warm_seconds": 1.9215062709990889
+    }
+  }
+}
