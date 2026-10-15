@@ -1,0 +1,5 @@
+[project]
+name = "dsc-spike-backtrader"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["backtrader==1.9.78.123", "pandas>=3,<4", "pyarrow>=21"]

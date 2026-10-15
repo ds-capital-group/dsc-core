@@ -1,0 +1,92 @@
+{
+  "embedded_python": [
+    "/home/devesh/.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu",
+    "3.12",
+    "/home/devesh/project/dsc-core/backtesting/experiments/engine_spike/environments/backtrader/.venv"
+  ],
+  "engine": "LEAN",
+  "log_tail": [
+    "20261015 18:00:12.753 TRACE:: LeanEngineSystemHandlers.Dispose(): start...",
+    "20261015 18:00:12.753 TRACE:: LeanEngineSystemHandlers.Dispose(): Disposed of system handlers.",
+    "20261015 18:00:12.753 TRACE:: LeanEngineAlgorithmHandlers.Dispose(): start...",
+    "20261015 18:00:12.753 TRACE:: LocalObjectStore.Dispose(): start...",
+    "20261015 18:00:12.754 TRACE:: LocalObjectStore.Dispose(): end",
+    "20261015 18:00:12.754 TRACE:: LeanEngineAlgorithmHandlers.Dispose(): Disposed of algorithm handlers.",
+    "20261015 18:00:12.754 TRACE:: StopSafely(): Waiting for 'CpuPerformance' thread to stop...",
+    "20261015 18:00:12.754 TRACE:: PythonInitializer.Shutdown(): start",
+    "20261015 18:00:12.754 TRACE:: PythonInitializer.Shutdown(): calling engine shutdown...",
+    "Unhandled exception. System.InvalidOperationException: GIL must always be released, and it must be released from the same thread that acquired it.",
+    "   at Python.Runtime.Py.GILState.Finalize()",
+    "   at System.GC.RunFinalizers()"
+  ],
+  "mode": "python",
+  "observed": {
+    "fills": [
+      {
+        "fee": 0.0,
+        "order_id": 0,
+        "price": 100.0,
+        "quantity": 5.0,
+        "session": "2024-01-03",
+        "symbol": "A"
+      }
+    ],
+    "orders": [
+      {
+        "order_id": 0,
+        "session": "2024-01-02",
+        "status": "SUBMITTED",
+        "symbol": "A"
+      },
+      {
+        "order_id": 0,
+        "session": "2024-01-03",
+        "status": "FILLED",
+        "symbol": "A"
+      }
+    ],
+    "valuations": [
+      {
+        "cash": 1000.0,
+        "equity": 1000.0,
+        "positions": {
+          "A": 0.0
+        },
+        "session": "2024-01-02"
+      },
+      {
+        "cash": 500.0,
+        "equity": 1050.0,
+        "positions": {
+          "A": 5.0
+        },
+        "session": "2024-01-03"
+      },
+      {
+        "cash": 500.0,
+        "equity": 1100.0,
+        "positions": {
+          "A": 5.0
+        },
+        "session": "2024-01-04"
+      },
+      {
+        "cash": 500.0,
+        "equity": 1125.0,
+        "positions": {
+          "A": 5.0
+        },
+        "session": "2024-01-05"
+      },
+      {
+        "cash": 500.0,
+        "equity": 1150.0,
+        "positions": {
+          "A": 5.0
+        },
+        "session": "2024-01-08"
+      }
+    ]
+  },
+  "returncode": -6
+}

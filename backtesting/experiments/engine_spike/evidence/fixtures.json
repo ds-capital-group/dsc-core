@@ -1,0 +1,925 @@
+{
+  "buy_hold": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 500.0,
+      "equity": 1150.0,
+      "positions": {
+        "A": 5.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": null
+  },
+  "cash_reservation": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 48,
+        "open": 49,
+        "session": "2024-01-02",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 45,
+        "high": 51,
+        "low": 44,
+        "open": 50,
+        "session": "2024-01-03",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 42,
+        "high": 43,
+        "low": 39,
+        "open": 40,
+        "session": "2024-01-04",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 44,
+        "high": 45,
+        "low": 42,
+        "open": 43,
+        "session": "2024-01-05",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 45,
+        "high": 46,
+        "low": 43,
+        "open": 44,
+        "session": "2024-01-08",
+        "symbol": "B",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 560.0,
+      "equity": 1050.0,
+      "positions": {
+        "A": 1.0,
+        "B": 8.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 4,
+        "symbol": "A"
+      },
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 8,
+        "symbol": "B"
+      },
+      {
+        "decision_session": "2024-01-03",
+        "quantity": -3,
+        "symbol": "A"
+      },
+      {
+        "decision_session": "2024-01-03",
+        "quantity": 5,
+        "symbol": "B"
+      }
+    ],
+    "max_fill": null
+  },
+  "dividend_unhandled": {
+    "actions": [
+      {
+        "amount_per_share": 2,
+        "kind": "dividend",
+        "session": "2024-01-04"
+      }
+    ],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 100,
+        "high": 101,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 98,
+        "high": 99,
+        "low": 97,
+        "open": 98,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 98,
+        "high": 99,
+        "low": 97,
+        "open": 98,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 98,
+        "high": 99,
+        "low": 97,
+        "open": 98,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 510.0,
+      "equity": 1000.0,
+      "positions": {
+        "A": 5.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": null
+  },
+  "fees": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 1089.0,
+      "equity": 1089.0,
+      "positions": {
+        "A": 0.0
+      }
+    },
+    "fee_rate": 0.01,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      },
+      {
+        "decision_session": "2024-01-03",
+        "quantity": -5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": null
+  },
+  "missing_session": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 49,
+        "open": 50,
+        "session": "2024-01-02",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 49,
+        "open": 50,
+        "session": "2024-01-03",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 49,
+        "open": 50,
+        "session": "2024-01-04",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 49,
+        "open": 50,
+        "session": "2024-01-05",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 49,
+        "open": 50,
+        "session": "2024-01-08",
+        "symbol": "B",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 1125.0,
+      "equity": 1125.0,
+      "positions": {
+        "A": 0.0,
+        "B": 0.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      },
+      {
+        "decision_session": "2024-01-03",
+        "quantity": -5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": null
+  },
+  "opening_gap": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 160,
+        "high": 161,
+        "low": 149,
+        "open": 150,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 1000.0,
+      "equity": 1000.0,
+      "positions": {
+        "A": 0.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 10,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": null
+  },
+  "partial": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 435.0,
+      "equity": 1085.0,
+      "positions": {
+        "A": 5.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": 2
+  },
+  "partial_fees": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 429.35,
+      "equity": 1079.35,
+      "positions": {
+        "A": 5.0
+      }
+    },
+    "fee_rate": 0.01,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": 2
+  },
+  "rebalance": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 48,
+        "open": 49,
+        "session": "2024-01-02",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 45,
+        "high": 51,
+        "low": 44,
+        "open": 50,
+        "session": "2024-01-03",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 42,
+        "high": 43,
+        "low": 39,
+        "open": 40,
+        "session": "2024-01-04",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 44,
+        "high": 45,
+        "low": 42,
+        "open": 43,
+        "session": "2024-01-05",
+        "symbol": "B",
+        "volume": 1000
+      },
+      {
+        "close": 45,
+        "high": 46,
+        "low": 43,
+        "open": 44,
+        "session": "2024-01-08",
+        "symbol": "B",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 440.0,
+      "equity": 1065.0,
+      "positions": {
+        "A": 1.0,
+        "B": 11.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 4,
+        "symbol": "A"
+      },
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 8,
+        "symbol": "B"
+      },
+      {
+        "decision_session": "2024-01-03",
+        "quantity": -3,
+        "symbol": "A"
+      },
+      {
+        "decision_session": "2024-01-03",
+        "quantity": 3,
+        "symbol": "B"
+      }
+    ],
+    "max_fill": null
+  },
+  "round_trip": {
+    "actions": [],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 98,
+        "open": 99,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 110,
+        "high": 111,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 120,
+        "high": 121,
+        "low": 119,
+        "open": 120,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 125,
+        "high": 126,
+        "low": 124,
+        "open": 125,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 130,
+        "high": 131,
+        "low": 129,
+        "open": 130,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 1100.0,
+      "equity": 1100.0,
+      "positions": {
+        "A": 0.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      },
+      {
+        "decision_session": "2024-01-03",
+        "quantity": -5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": null
+  },
+  "split_unhandled": {
+    "actions": [
+      {
+        "kind": "split",
+        "ratio": 2,
+        "session": "2024-01-04"
+      }
+    ],
+    "bars": [
+      {
+        "close": 100,
+        "high": 101,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-02",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 100,
+        "high": 101,
+        "low": 99,
+        "open": 100,
+        "session": "2024-01-03",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 50,
+        "high": 51,
+        "low": 49,
+        "open": 50,
+        "session": "2024-01-04",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 55,
+        "high": 56,
+        "low": 54,
+        "open": 55,
+        "session": "2024-01-05",
+        "symbol": "A",
+        "volume": 1000
+      },
+      {
+        "close": 60,
+        "high": 61,
+        "low": 59,
+        "open": 60,
+        "session": "2024-01-08",
+        "symbol": "A",
+        "volume": 1000
+      }
+    ],
+    "expected": {
+      "cash": 500.0,
+      "equity": 1100.0,
+      "positions": {
+        "A": 10.0
+      }
+    },
+    "fee_rate": 0.0,
+    "initial_cash": 1000.0,
+    "instructions": [
+      {
+        "decision_session": "2024-01-02",
+        "quantity": 5,
+        "symbol": "A"
+      }
+    ],
+    "max_fill": null
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "decision": "DSC-19",
+  "engine": "LEAN",
+  "source_repository": "https://github.com/QuantConnect/Lean",
+  "commit": "154e50720c430c14c83669d2ba7f9b715f0e76d2",
+  "dotnet_sdk": "10.0.402",
+  "license": "Apache-2.0",
+  "transport": "out-of-process native C# algorithm with Python JSON orchestration",
+  "qualification": "synthetic cash-equity execution/accounting only",
+  "embedded_python_strategies": "unqualified: reproduced shutdown crash",
+  "production_wrapper": "not implemented; DSC-20 and DSC-21",
+  "indian_real_data": "not yet certified; DSC-18 and onboarding dependencies"
+}
