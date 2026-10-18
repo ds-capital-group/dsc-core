@@ -1,8 +1,7 @@
-"""The cache entry: a small JSON file kept next to each stored item.
+"""Coverage, partition references and schema/source compatibility for one dataset/key.
 
-It says what's stored for one key of one dataset: which days, when each part was fetched,
-which data files hold the rows, and which dataset version and source settings were used.
-The entry is the single source of truth. Data files that it doesn't list are ignored.
+Entries live inside immutable group manifests. Legacy per-item JSON entries are read only
+when no shared group head exists; the group head is the current publication point.
 """
 
 from __future__ import annotations
@@ -63,6 +62,10 @@ class CacheEntry:
     snapshot_fetched_at: datetime | None = None
     """For SNAPSHOT datasets: when the snapshot was fetched."""
 
+    storage_folder: str | None = None
+    file_periods: dict[str, str] = field(default_factory=dict)
+    file_hashes: dict[str, str] = field(default_factory=dict)
+
     def stored_days(self) -> list[DateRange]:
         """All stored days, joined into as few ranges as possible."""
         return merge_ranges(piece.days for piece in self.stored_ranges)
@@ -111,6 +114,9 @@ class CacheEntry:
             "source_settings": self.source_settings,
             "key": self.key,
             "files": self.files,
+            "storage_folder": self.storage_folder,
+            "file_periods": self.file_periods,
+            "file_hashes": self.file_hashes,
             "row_count": self.row_count,
             "updated_at": self.updated_at.isoformat(),
             "stored_ranges": [
@@ -139,6 +145,9 @@ class CacheEntry:
             source_settings=data["source_settings"],
             key=data["key"],
             files=list(data["files"]),
+            storage_folder=data.get("storage_folder"),
+            file_periods=dict(data.get("file_periods", {})),
+            file_hashes=dict(data.get("file_hashes", {})),
             row_count=data["row_count"],
             updated_at=datetime.fromisoformat(data["updated_at"]),
             stored_ranges=[

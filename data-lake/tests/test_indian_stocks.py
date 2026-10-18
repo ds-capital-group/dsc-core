@@ -426,3 +426,46 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
     lake = DataLake(root=tmp_path)
     assert lake.list_datasets()["dataset"].tolist() == [STOCK_DAILY_PRICES, STOCK_CORPORATE_ACTIONS]
     assert set(lake.list_datasets()["source"]) == {"yahoo_finance"}
+
+
+def test_total_return_uses_the_pinned_actions_not_current_actions(make_lake, monkeypatch, clock):
+    source = YahooFinanceSource(seconds_between_calls=0)
+    history = yahoo_history(
+        ["2025-01-01", "2025-01-02", "2025-01-03"],
+        [100.0, 100.0, 100.0],
+        [0.0, 0.0, 2.0],
+        [0.0, 0.0, 0.0],
+    )
+    monkeypatch.setattr(source, "_download", lambda *args: history)
+    lake = make_lake()
+    lake.add_dataset(stock_daily_prices, source)
+    lake.add_dataset(stock_corporate_actions, source)
+    before = lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", adjust="total_return")
+    pin = lake.snapshot("stock_daily_prices", keys="TCS")
+    clock.advance(hours=1)
+    history.loc[:, "Dividends"] = [0.0, 0.0, 10.0]
+    lake.refresh("stock_daily_prices", keys="TCS")
+    pd.testing.assert_frame_equal(
+        before,
+        lake.get_stock_prices(
+            "TCS", "2025-01-01", "2025-01-03", adjust="total_return", snapshot_id=pin
+        ),
+    )
+    assert (
+        lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", adjust="total_return").close.iloc[
+            0
+        ]
+        == 90.0
+    )
+
+
+def test_direct_after_read_fallback_preserves_offline_policy(stock_lake, stock_source):
+    from dsc_datalake import CacheMissError, ReadRequest
+    from dsc_datalake.datasets.indian_stocks import adjust_prices_after_read
+
+    with pytest.raises(CacheMissError):
+        adjust_prices_after_read(
+            five_days_of_prices(),
+            ReadRequest(lake=stock_lake, cache="offline", options={"adjust": "total_return"}),
+        )
+    assert stock_source.calls == []

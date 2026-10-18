@@ -30,6 +30,12 @@ class LocalStorage(Storage):
     def __repr__(self) -> str:
         return f"LocalStorage({str(self.root)!r})"
 
+    def read_bytes(self, path: str) -> bytes:
+        return self._full_path(path).read_bytes()
+
+    def write_bytes(self, path: str, data: bytes) -> None:
+        self._write_safely(path, lambda file: file.write(data))
+
     def read_table(self, path: str) -> pa.Table:
         return pq.read_table(self._full_path(path))
 

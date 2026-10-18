@@ -55,9 +55,22 @@ class FetchRequest:
 
 @dataclass
 class FetchResult:
-    """What a source returns: one table per requested dataset."""
+    """One table per requested dataset, plus optional original payload and provenance.
+
+    complete=False rejects the response without publishing coverage. True preserves the
+    successful-response contract, not proof of exchange completeness. Keep evidence unknown
+    when unavailable. published_at must be an aware ISO timestamp verified by the provider;
+    receipt time is assigned independently by the lake. Raw payloads follow two-version retention.
+    """
 
     tables: dict[str, pd.DataFrame]
+    raw_payload: bytes | None = None
+    raw_media_type: str | None = None
+    source_uri: str | None = None
+    complete: bool = True
+    completeness_evidence: str | None = None
+    published_at: str | None = None
+    """Verified provider publication timestamp, if actually supplied; never inferred."""
 
 
 class Source(ABC):
@@ -65,6 +78,8 @@ class Source(ABC):
 
     name: str = ""
     """Short name made of lowercase letters, digits and _. Also used as a folder name."""
+
+    parser_version: str = "1"
 
     def settings(self) -> dict[str, Any]:
         """Settings that change the values this source returns.

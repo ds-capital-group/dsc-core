@@ -49,6 +49,8 @@ class ReadRequest:
     lake: DataLake
     cache: str
     options: dict[str, Any]
+    read_related: Callable[..., pd.DataFrame] | None = None
+    """Read a related dataset using the exact group revisions that produced this result."""
 
 
 @dataclass(frozen=True)

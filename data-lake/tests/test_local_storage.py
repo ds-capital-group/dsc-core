@@ -78,3 +78,11 @@ def test_lock_lets_only_one_thread_in_at_a_time(storage):
     for thread in threads:
         thread.join()
     assert overlaps == []
+
+
+def test_binary_payload_roundtrip_and_path_safety(storage):
+    payload = b"original response\x00\xff"
+    storage.write_bytes("receipts/original.bin", payload)
+    assert storage.read_bytes("receipts/original.bin") == payload
+    with pytest.raises(ValueError):
+        storage.write_bytes("../outside.bin", payload)

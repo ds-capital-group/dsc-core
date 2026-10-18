@@ -82,7 +82,25 @@ lake.list_datasets()  # every dataset and its source
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
 Only the two Yahoo datasets are currently callable; both remain Limited. Unknown fields are null.
-Immutable snapshot/as-of reads still need implementation before any dataset can become Ready.
+Snapshot pins and historical reads are supported with current-plus-one-previous retention.
+Provider reconciliation and verified rights/coverage are still required before any dataset is Ready.
+
+## Repeatable reads
+
+```python
+# After fetching the desired keys/range, pin what is stored and read the pin for research.
+pin = lake.snapshot("stock_daily_prices", keys="TCS")
+prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
+lake.history("stock_daily_prices", keys="TCS")  # current and previous revisions
+lake.receipts("stock_daily_prices", keys="TCS")  # provenance and payload availability
+```
+
+`as_of="2026-10-19T00:00:00+05:30"` selects the retained revision recorded by that time.
+It cannot reconstruct historical provider knowledge from a download obtained later. Yahoo has
+no verified publication timestamps here, so the lake uses its own receipt/commit time.
+Monthly files avoid rewriting unaffected months; only current plus one previous group version
+is kept. Older data and raw payloads are pruned after publication, even when a pin refers to them.
+Receipt/manifest/pin metadata remains for audit. If cleanup is interrupted, retry `lake.prune`.
 
 ## Main ideas
 
@@ -141,11 +159,12 @@ flowchart TD
 
 **Safety rules** (each one has tests)
 
-1. **Failures are never stored.** Rate limits, network errors and unknown symbols raise an error
-   and change nothing.
+1. **Failures never publish coverage.** Rate limits, network errors, unknown symbols and explicitly
+   incomplete responses raise errors. Receipt metadata and rejected diagnostics can still be recorded.
 2. **Incomplete answers are never returned silently** (with `on_error="raise"`).
-3. **Saves are crash-safe.** A new data file is written first, then the cache entry is replaced in
-   one step. Files the entry doesn't list are ignored and cleaned up later.
+3. **Related datasets publish together.** New period files and one group manifest are staged,
+   then a shared pointer commits prices/actions in one atomic step. Interrupted staging leaves
+   the previous complete version visible.
 4. **Old and new prices are never mixed.** Yahoo rewrites a stock's whole price history after a
    split or bonus issue. So each stock's stored days form one unbroken stretch, every fetch also
    re-fetches a few stored days, and if those don't match, everything for that stock is fetched again.
@@ -160,6 +179,10 @@ flowchart TD
    look at them. Smaller oddities (zero volume, a close outside the day's range, a jump of more than
    40%) are logged as warnings and the data is kept.
 
+8. **Historical reads never substitute new data.** Pins and `as_of` reads use retained versions
+   without downloading. Only current and one previous version per source/key/group are retained;
+   older pins fail with `HistoryUnavailableError`. Pins do not extend retention.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
@@ -173,11 +196,17 @@ Everything is logged with Python's `logging`, under the logger name `dsc_datalak
 ```text
 ~/lake-data/
   stock_daily_prices/yahoo_finance/NSE%3ARELIANCE/
-    _cache_entry.json       what's stored, and which file holds it
-    data-<id>.parquet       the rows
+    _key.json                         key discovery metadata
+    data-2024-01-<id>.parquet           immutable monthly partitions
   stock_corporate_actions/yahoo_finance/NSE%3ARELIANCE/...
-  _locks/                   lock files used while fetching
-  _rejected/                rows that failed the data checks
+  _revisions/<group>/yahoo_finance/NSE%3ARELIANCE/
+    _head.json                        current and previous group commit IDs
+    <id>.json                         immutable version metadata
+    receipts/<id>/receipt.json         provenance, hashes, completeness claim
+    receipts/<id>/original.bin         optional original adapter payload
+  _snapshots/<id>.json                 pins; metadata only, no data copies
+  _locks/                             lock files used while fetching
+  _rejected/                          rows that failed data checks
 ```
 
 Keys become folder names by escaping every character except `A-Z`, `0-9` and `-` (so `NSE:M&M`
@@ -282,7 +311,8 @@ src/dsc_datalake/
   dataset.py          Dataset and CacheMode
   registry.py         validated onboarding catalogue loader
   catalogue.json      metadata and acceptance checks for every onboarding dataset
-  cache_entry.py      CacheEntry, the record of what's stored
+  cache_entry.py      CacheEntry, coverage and partition references
+  revisions.py        atomic group versions, receipts and two-version retention
   date_ranges.py      joining date ranges and finding gaps
   checks.py           data checks (errors and warnings)
   settings.py         settings from environment variables

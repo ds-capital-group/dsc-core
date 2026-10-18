@@ -1,5 +1,6 @@
 """Tests for the safety rules: no mixing of old and new data, crash safety and parallel requests."""
 
+import json
 import logging
 import threading
 from dataclasses import replace
@@ -92,10 +93,14 @@ def test_a_crash_while_saving_keeps_the_old_data(make_lake, source, lake_folder,
     lake.add_dataset(DAILY_VALUES, source)
     get_apples(lake)
 
-    def power_cut(path, data):
-        raise RuntimeError("the power went out")
+    write_json = lake.storage.write_json
 
-    # The new data file gets written, but the cache entry pointing to it never does.
+    def power_cut(path, data):
+        if path.endswith("/_head.json"):
+            raise RuntimeError("the power went out")
+        return write_json(path, data)
+
+    # The manifest is staged, but its atomic group pointer never commits.
     monkeypatch.setattr(lake.storage, "write_json", power_cut)
     with pytest.raises(RuntimeError):
         get_apples(lake, end="2025-01-10")
@@ -108,7 +113,7 @@ def test_a_crash_while_saving_keeps_the_old_data(make_lake, source, lake_folder,
     folder = lake_folder / "daily_values" / "fake" / to_folder_name("apple")
     assert len(list(folder.glob("data-*.parquet"))) == 2  # the old file, and the unused new one
     get_apples(after_restart, end="2025-01-10")
-    assert len(list(folder.glob("data-*.parquet"))) == 1  # the next save tidies up
+    assert len(list(folder.glob("data-*.parquet"))) == 2  # current + one previous; orphan removed
 
 
 def test_two_lakes_asking_at_once_cause_one_fetch(make_lake, source):
@@ -144,9 +149,17 @@ def test_datasets_fetched_together_are_saved_together(lake, source):
 
 def test_datasets_out_of_step_are_fetched_afresh(lake, source, lake_folder, caplog):
     get_apples(lake, "paired_values")
-    # Pretend the program stopped after saving one dataset but before saving the other.
-    entry = lake_folder / "paired_events" / "fake" / to_folder_name("apple") / "_cache_entry.json"
-    entry.unlink()
+    # Emulate a pre-manifest cache with one legacy dataset entry missing.
+    from dsc_datalake.revisions import revision_folder
+
+    folder = revision_folder(PAIRED_VALUES, source, {"item": "apple"})
+    head = lake.storage.read_json(f"{folder}/_head.json")
+    manifest = lake.storage.read_json(f"{folder}/{head['current']}.json")
+    legacy_folder = lake_folder / "paired_values" / "fake" / to_folder_name("apple")
+    (legacy_folder / "_cache_entry.json").write_text(
+        json.dumps(manifest["entries"]["paired_values"])
+    )
+    lake.storage.delete_file(f"{folder}/_head.json")
     with caplog.at_level(logging.WARNING, logger="dsc_datalake"):
         get_apples(lake, "paired_values")
     assert "cache_out_of_step" in caplog.text
@@ -160,3 +173,39 @@ def test_datasets_fetched_together_need_the_same_source(make_lake, source):
     lake.add_dataset(PAIRED_EVENTS, FakeSource())
     with pytest.raises(ValueError, match="same source"):
         get_apples(lake, "paired_values")
+
+
+def test_paired_publication_keeps_both_old_members_after_staging_failure(lake, source, monkeypatch):
+    before = get_apples(lake, "paired_values")
+    pin = lake.snapshot("paired_values", keys="apple")
+    source.multiplier = 2
+    write = lake.storage.write_table
+
+    def interrupted(path, table):
+        if path.startswith("paired_events/"):
+            raise RuntimeError("interrupted between group members")
+        return write(path, table)
+
+    monkeypatch.setattr(lake.storage, "write_table", interrupted)
+    with pytest.raises(RuntimeError, match="between group"):
+        get_apples(lake, "paired_values", cache="refresh")
+    monkeypatch.undo()
+    after = get_apples(lake, "paired_values", cache="offline")
+    events = get_apples(lake, "paired_events", cache="offline")
+    assert after.value.tolist() == events.value.tolist() == before.value.tolist()
+    assert (
+        get_apples(lake, "paired_values", snapshot_id=pin).value.tolist() == before.value.tolist()
+    )
+
+
+def test_pinned_read_expires_instead_of_returning_a_new_version(lake, source, clock):
+    from dsc_datalake import HistoryUnavailableError
+
+    get_apples(lake)
+    pin = lake.snapshot("daily_values", keys="apple")
+    for multiplier in (2, 3):
+        clock.advance(hours=1)
+        source.multiplier = multiplier
+        get_apples(lake, cache="refresh")
+    with pytest.raises(HistoryUnavailableError):
+        get_apples(lake, snapshot_id=pin)

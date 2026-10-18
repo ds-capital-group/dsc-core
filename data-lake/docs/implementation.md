@@ -31,6 +31,7 @@ flowchart TD
 | `cache.py` | `Cache`: everything about deciding what to fetch, fetching it, checking it and saving it. The heart of the library. |
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
 | `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate; separate from runtime cache coverage. |
+| `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
@@ -62,49 +63,97 @@ For each key, in a thread pool of `max_parallel_fetches` workers (`Cache._for_ea
    days, then `find_problems`. Any error raises before anything is written.
 6. **History check.** Compare the re-fetched overlap rows with the stored ones. If they differ,
    fetch and replace everything for that key (see [Rewritten history](#rewritten-history)).
-7. **Save.** Merge kept rows with new rows, write a new data file, then the entry.
+7. **Save.** Merge kept rows with new rows, stage changed monthly files, publish one group
+   manifest through the atomic head pointer, then prune to current plus previous.
 8. **Read** what's stored and return the rows for `wanted`. Then `DataLake` runs `after_read`.
 
 Only `SourceError`, `DataCheckError` and `CacheMissError` are treated as "this key failed" and
 collected per key. Any other exception is a bug and propagates straight out. Keep it that way:
 catching broadly would turn bugs into silently skipped keys.
 
-## The cache entry is the single source of truth
+## Group manifests are the commit point
 
-Each stored item (one dataset, one source, one key) is a folder:
+`RevisionStore` stages immutable monthly files and `CacheEntry` metadata for every member of
+the source/key/fetched-together group. One JSON document lists every member's files, coverage,
+dataset version, source settings, partition periods and SHA-256 file hashes. It also references
+the ingestion receipt. A new manifest is written before replacing a single `_head.json` with
+the current and previous revision IDs. Only that pointer publishes the group. An orphan manifest
+from interrupted staging is not part of history and cannot be selected by `as_of`.
 
-```text
-<dataset>/<source>/<key folder>/_cache_entry.json
-<dataset>/<source>/<key folder>/data-<uuid>.parquet
-```
+Current readers resolve one manifest for the whole group. No data files are overwritten. A
+reader racing two commits can lose a version to retention; unlocked live reads retry when the
+head changes. Historical/related reads take the key lock and either read the requested retained
+revision or raise `HistoryUnavailableError`. They never silently substitute the latest revision.
+Hash mismatches raise `DataIntegrityError`. Snapshot capture locks all keys in sorted folder-name
+order, then writes one immutable pin referencing their group revisions. It does not copy data.
 
-The entry lists the data files that hold the rows, which days are stored and when each stretch
-was fetched, the `dataset_version` and the `source_settings`. **A data file the entry doesn't list
-does not exist** as far as the lake is concerned.
+`CacheEntry` still describes each item but its JSON now lives inside the group manifest.
+`_key.json` only makes empty items discoverable by summary; it does not publish data. Existing
+`_cache_entry.json` files are a legacy fallback only while no group head exists. A pin or next
+write adopts consistent legacy entries at the current time, hashes their files and then uses
+the shared manifest. Adoption does not invent earlier historical versions or receipts. A legacy
+pair with mismatched coverage is fetched together, preserving the prior recovery behavior.
 
-That gives a simple, crash-safe save (`Cache._write_item`):
+Entries with a different dataset version or source settings are misses for current reads.
+Historical reads deliberately ignore today's source settings but reject incompatible dataset
+versions. `Dataset.version` covers schema, keys and after-read transformation semantics; callers
+must bump it for incompatible changes. Cache entry JSON retains format version 1 with optional
+partition/hash fields so legacy metadata remains readable. The new manifest/pin format is version 1. Restart all old clients during upgrade: old
+writers do not understand the manifest layout and can delete files the new versions retain.
 
-1. Write all rows for the item to a **new** file `data-<uuid>.parquet`.
-2. Replace `_cache_entry.json` in one atomic step. This is the commit point.
-3. Delete files the entry doesn't list. If deleting fails (a reader on Windows has it open),
-   leave it; the next save cleans it up.
+## Retention and partitioning
 
-A crash before step 2 leaves the old entry pointing at the old file, so readers see old data.
-`LocalStorage._write_safely` makes each file write atomic with a temporary file, `fsync` and
-`os.replace`.
+Retention is fixed at **current plus exactly one previous group revision per source/key**.
+Every successful fill, refresh and tombstone is a commit. A previous pin has no exemption;
+when its revision falls outside the two-version window, reads raise `HistoryUnavailableError`.
+Snapshot/manifest/receipt metadata is kept for audit, but older data files and raw response
+payloads are pruned after the new head commits. A file referenced by either retained version
+stays; unchanged monthly partitions are shared. Rejected-row diagnostics are separate from
+accepted data versions and follow the existing diagnostic policy.
 
-Readers can race with a writer that deletes the old file between reading the entry and reading
-the file. `_load_item` handles that by re-reading the entry, up to three times.
+Pruning runs while the writer holds the source/key lock. It also removes abandoned staging
+files it can discover in known item folders. Metadata from orphan manifests is used only for
+cleanup discovery, never for historical selection. OS cleanup failures after publication log a
+warning without reversing a committed update; the next write or explicit `DataLake.prune`
+retries. Crashes may leave extra physical files temporarily, while the API's readable history
+remains capped at two. There is no background refresh or cleanup scheduler.
 
-Each save rewrites the whole item into one file. That is simple and fine for daily data (a few
-thousand rows per stock). It would not be fine for intraday data; a dataset like that would need
-files per period, and the entry already allows several `files`.
+Stage only the months intersecting the changed range. Reuse references and hashes for other
+months; remove affected partition references when a refresh returns no rows for that month.
+Legacy whole-history files are rewritten into months on the first changed write. Standalone
+snapshot datasets use one `snapshot` partition. Reads/merge validation still load the whole
+item: this change reduces writes, not read-memory usage or intraday support.
 
-**Invalidation.** An entry whose `dataset_version` or `source_settings` don't match the current
-ones is treated as not stored (`cache_outdated`) and gets replaced on the next fetch. That's how
-you change the meaning of stored data safely: bump `Dataset.version`, or put the setting in
-`Source.settings()`. `ENTRY_FORMAT_VERSION` is the version of the JSON layout itself; an unknown
-one raises rather than guessing.
+Deletion publishes an empty group manifest (a tombstone), preserving the prior revision under
+the same retention rule. It is a cache removal, not an immediate physical privacy erasure.
+
+## Receipts and knowledge time
+
+After a successful source call and before normalization/checks, archive its adapter tables,
+optional original payload, request/key/range, source settings, parser version, received time,
+verified publication time and completeness claim/evidence. SHA-256 hashes identify stored bytes.
+URLs lose credentials, query and fragment before persistence. Sources must never put secrets
+in settings or payload metadata. Yahoo additionally serializes its yfinance history DataFrame;
+that is an adapter representation, not a claim to have retained the original HTTP wire response.
+
+`complete=False` raises `SourceError` without publishing coverage. True preserves the legacy
+successful-response contract, including no-data answers, while missing completeness evidence
+stays null. A receipt is not acceptance evidence by itself. Rejected responses may have receipt
+metadata; their uncommitted raw payloads are removed on failure cleanup or the next prune.
+
+`as_of` selects the newest retained commit at or before an aware UTC-normalized timestamp.
+Commit time is at least receipt time and any supplied verified provider publication time.
+It increases strictly along the parent chain, even if an injected clock repeats or moves backward.
+Provider publication time is never inferred from a session date or from `fetched_at`.
+This is conservative local knowledge, not reconstructed provider history: a bar downloaded now
+cannot appear in a query predating its ingestion. Missing/expired history fails without fetching.
+Coverage is checked against the requested historical range, without today's completeness clipping.
+
+`Cache` carries transient revision selections through its internal DataFrame attributes. The
+public `DataLake.get` removes these attributes and hands a `ReadRequest.read_related` callback
+to hooks. Dividend adjustment uses that callback to read the actions from the same revisions as
+the price rows; it never reads today's actions for older prices. Custom hooks that read related
+datasets should use the callback too. The input selections include successful empty responses.
 
 ## Days: stored, provisional and final
 
@@ -125,24 +174,12 @@ only when **all** their days are final. Provisional ranges are kept separate bec
 
 ## Datasets fetched together
 
-`stock_daily_prices` and `stock_corporate_actions` both come from one Yahoo call, so they list
-each other in `fetched_with`. `DataLake._group` builds the group (the asked dataset first), and
-the cache treats it as one unit:
-
-- One `source.fetch` fills every dataset in the group (`FetchRequest.datasets`).
-- They are always saved for the same days, so their entries always hold the same days.
-- The lock is per **source and key**, not per dataset, so the group shares one lock.
-- If their stored days differ anyway (the program stopped between two saves),
-  `_load_group` logs `cache_out_of_step` and treats the whole key as empty, so it's fetched afresh.
-- When everything is replaced, every entry in the group is deleted **before** anything is written
-  (`_save` with `items=None`). A crash part-way then looks like "nothing stored", never like new
-  prices next to old corporate actions.
-- Group members must share a source, `key_columns` and `keep_one_continuous_range`; `_group`
-  checks this on every call.
-
-The **guide dataset** (`_guide_dataset`) is the member with `history_check_columns`, so it's the
-one whose stored rows plan the fetch and get compared. For stocks that's prices: corporate
-actions are sparse, so they can't show that history changed.
+`stock_daily_prices` and `stock_corporate_actions` declare the same full `fetched_with` group.
+`DataLake._group` verifies symmetric membership, a shared source, key columns, cache mode and
+continuity policy. One source call fills them; one manifest publishes them; one source/key lock
+serializes writes. The guide dataset with history-check columns plans overlap comparisons.
+Version retention and snapshot pins apply to the complete group, including sparse actions.
+Atomicity is per group/key, not a global transaction over unrelated datasets or instruments.
 
 ## Rewritten history
 
@@ -243,9 +280,9 @@ The formula: for a dividend D with ex-date t, every price before t is multiplied
 `1 - D / close on the trading day before t`. A dividend on the first day of the window, after the
 last day, or bigger than the previous close moves nothing (the last one is logged).
 
-When the price call used `cache="refresh"`, the corporate actions it needs were just fetched with
-the prices, so `adjust_prices_after_read` reads them with `cache="normal"` instead of fetching
-them twice.
+The price hook reads corporate actions through `ReadRequest.read_related`, selecting the exact
+group revisions already used for prices. This preserves consistency on refresh and historical
+reads, with no second fetch.
 
 ## Storage
 
@@ -253,7 +290,7 @@ The cache only talks to the `Storage` interface. Paths are relative and use `/`.
 writing one class with the same methods; nothing else should change. Things a new backend must
 keep true:
 
-- `write_table` and `write_json` must never let a reader see a half-written file, and
+- `write_bytes`, `write_table` and `write_json` must never let a reader see a half-written file, and
   `write_json` must replace in one step (the commit point above).
 - `read_json` returns `None` for a missing file; `delete_*` never fail on missing things.
 - `lock(name)` must work across every process that shares the storage. `LocalStorage` uses
@@ -303,7 +340,7 @@ you make a choice a future reader might otherwise undo.
 
 1. **Read-through cache, one item per key.** Each key is stored, locked and fetched on its own, so
    one failing symbol never blocks the others and parallel fetches are simple.
-2. **The cache entry is the commit point.** Data files are immutable and uniquely named; only the
+2. **The cache entry is the commit point (replaced by decision 13).** Data files are immutable and uniquely named; only the
    entry is replaced. This gives crash safety without a database.
 3. **No trading calendar.** Empty answers are stored as real "no data". See
    [Freshness and time](#freshness-and-time).
@@ -334,9 +371,22 @@ you make a choice a future reader might otherwise undo.
     Runtime cache coverage and successful empty responses are not acceptance evidence. The
     registry never claims snapshots exist merely because Parquet files have unique names.
 
+13. **One atomic head per source/key/group.** Replaces decision 2's per-item publication.
+    Prices/actions stage independently but become visible together. Receipts record original
+    adapter responses and explicit completeness claims before validation; only valid responses
+    enter a committed manifest.
+14. **Current plus one previous, even for pinned data.** Pins preserve references, not unlimited
+    history. Expiration raises; it never downloads a stand-in. Metadata remains auditable while
+    accepted data and raw payloads outside the two-version window are removed.
+15. **Local knowledge time is conservative.** Historical availability starts at commit/receipt
+    time, or a later verified publication time. Legacy adoption cannot reconstruct earlier
+    knowledge. Related-read callbacks pin actions to the prices' exact group revisions.
+16. **Monthly immutable partitions.** Reuse unaffected files between versions. This bounds
+    write amplification without pretending reads are predicate-pushed or intraday-aware.
+
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
-broker transactions, NSE bhavcopy); immutable receipts/manifests and snapshot/as-of reads;
+broker transactions, NSE bhavcopy);
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

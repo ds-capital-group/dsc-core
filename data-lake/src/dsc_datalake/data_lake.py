@@ -106,6 +106,8 @@ class DataLake:
         *,
         cache: str = "normal",
         on_error: str = "raise",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
         **options: Any,
     ) -> pd.DataFrame:
         """Return rows of `dataset`, fetching and storing whatever isn't stored yet.
@@ -118,6 +120,9 @@ class DataLake:
                 fetches again. "offline" never fetches and raises CacheMissError instead.
             on_error: "raise" raises FetchFailedError if any key fails. "skip" returns the
                 keys that worked and logs the ones that didn't.
+            snapshot_id: Pin currently retained group revisions; never fetches missing history.
+            as_of: Select the retained version recorded by an aware timestamp. Mutually
+                exclusive with snapshot_id. Only current and previous versions are readable.
             **options: Extra options for the dataset's after-read step, e.g. adjust="total_return".
 
         Returns:
@@ -128,11 +133,46 @@ class DataLake:
         if options and found.after_read is None:
             raise TypeError(f"{found.name} doesn't take extra options: {sorted(options)}")
         group = self._group(found, source)
-        frame = self._cache.get(
-            group, source, self._make_keys(found, keys), start, end, cache=cache, on_error=on_error
-        )
+        made_keys = self._make_keys(found, keys)
+        if snapshot_id is not None and as_of is not None:
+            raise ValueError("Use snapshot_id or as_of, not both")
+        if snapshot_id is not None or as_of is not None:
+            if cache not in ("normal", "offline"):
+                raise ValueError("Historical reads never refresh or fetch")
+            frame = self._cache.historical(
+                found,
+                source,
+                made_keys,
+                start,
+                end,
+                snapshot_id=snapshot_id,
+                as_of=as_of,
+                on_error=on_error,
+            )
+        else:
+            frame = self._cache.get(
+                group, source, made_keys, start, end, cache=cache, on_error=on_error
+            )
+        selection = frame.attrs.pop("_dsc_selection", [])
         if found.after_read is not None:
-            frame = found.after_read(frame, ReadRequest(lake=self, cache=cache, options=options))
+
+            def read_related(name, *, keys, start, end):
+                related, related_source = self._find(name)
+                return self._cache.read_selection(
+                    related,
+                    related_source,
+                    self._make_keys(related, keys),
+                    start,
+                    end,
+                    selection,
+                    on_error=on_error,
+                )
+
+            frame = found.after_read(
+                frame,
+                ReadRequest(lake=self, cache=cache, options=options, read_related=read_related),
+            )
+        frame.attrs.pop("_dsc_selection", None)
         return frame
 
     def get_stock_prices(
@@ -144,6 +184,8 @@ class DataLake:
         adjust: str = "none",
         cache: str = "normal",
         on_error: str = "raise",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
     ) -> pd.DataFrame:
         """Daily prices for Indian stocks: a shortcut for `get("stock_daily_prices", ...)`.
 
@@ -162,7 +204,38 @@ class DataLake:
             cache=cache,
             on_error=on_error,
             adjust=adjust,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
         )
+
+    def snapshot(self, dataset: str, keys: Keys = None) -> str:
+        """Pin currently stored keys, including their fetched-together partners. Never fetches.
+
+        Each pinned key expires when its group revision leaves the current-plus-previous window.
+        """
+        found, source = self._find(dataset)
+        return self._cache.snapshot(
+            self._group(found, source), source, self._make_keys(found, keys)
+        )
+
+    def snapshot_info(self, snapshot_id: str) -> dict:
+        """Return the immutable pin metadata; data availability follows retention, not pin age."""
+        return self._cache.snapshot_info(snapshot_id)
+
+    def history(self, dataset: str, keys: Keys = None) -> pd.DataFrame:
+        """List the current and previous committed revision for each key."""
+        found, source = self._find(dataset)
+        return self._cache.history(found, source, self._make_keys(found, keys))
+
+    def receipts(self, dataset: str, keys: Keys = None) -> list[dict]:
+        """List response receipts, including whether original payloads are still retained."""
+        found, source = self._find(dataset)
+        return self._cache.receipts(found, source, self._make_keys(found, keys))
+
+    def prune(self, dataset: str, keys: Keys = None) -> None:
+        """Retry cleanup: keep only current and previous data/payloads. Pins do not extend retention."""
+        found, source = self._find(dataset)
+        self._cache.prune(found, source, self._make_keys(found, keys))
 
     def refresh(self, dataset: str, keys: Keys = None) -> None:
         """Fetch everything stored for `keys` again, ignoring what's stored."""
@@ -209,6 +282,12 @@ class DataLake:
                     f"{dataset.name} and {name} are fetched together, so they need the same "
                     "key_columns and keep_one_continuous_range"
                 )
+            if set([partner.name, *partner.fetched_with]) != set(
+                [dataset.name, *dataset.fetched_with]
+            ):
+                raise ValueError("Fetched-together datasets must declare the same complete group")
+            if partner.cache_mode != dataset.cache_mode:
+                raise ValueError("Fetched-together datasets must use the same cache mode")
             group.append(partner)
         return group
 
