@@ -327,7 +327,7 @@ class Cache:
         for dataset in group:
             entry = items[dataset.name].entry
             needed += find_missing_ranges(wanted, entry.stored_days() if entry else [])
-            if entry is not None:
+            if entry is not None and dataset.revalidate_cached:
                 for stale in entry.stale_days(dataset, now):
                     part = overlap(stale, wanted)
                     if part is not None:

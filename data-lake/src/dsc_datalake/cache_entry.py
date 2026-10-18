@@ -90,6 +90,8 @@ class CacheEntry:
         """True if the stored snapshot is older than the dataset allows."""
         if self.snapshot_fetched_at is None:
             return True
+        if not dataset.revalidate_cached:
+            return False
         return now - self.snapshot_fetched_at > dataset.snapshot_max_age
 
     def last_fetched_at(self) -> datetime | None:

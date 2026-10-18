@@ -56,7 +56,8 @@ prices = lake.get(
 - `start`, `end`: the first and last day, **both included**. Strings like `"2024-01-31"`, `date`,
   `datetime` and pandas timestamps all work. Snapshot datasets don't take dates.
 - `cache`:
-  - `"normal"` uses what's stored and fetches what's missing.
+  - `"normal"` uses what's stored and fetches what's missing. Cached age does not expire coverage
+    unless the dataset explicitly opts into `revalidate_cached=True`. There is no daily refresh job.
   - `"refresh"` fetches everything asked for again.
   - `"offline"` never fetches. It raises `CacheMissError` if a day asked for isn't stored. Use it
     for backtests that must give the same answer every time.
@@ -136,12 +137,41 @@ ratio of 2.
 from the same Yahoo call. Asking for one stores both.
 
 **Stock splits and bonus issues.** After a split, Yahoo rewrites a stock's whole price history.
-The lake notices this and fetches everything stored for that stock again, logging a
+When a missing range or explicit refresh triggers a source call, the lake compares overlapping
+history and can fetch everything stored for that stock again, logging a
 `history_rewritten` warning. You don't need to do anything, but a later call can be slower than
 expected.
 
 **Terms of use.** Yahoo Finance allows personal use only. Use it for building and research, and
 switch to a licensed source before trading real money.
+
+## Onboarding registry
+
+```python
+from dsc_datalake import RegistryEntry, load_registry
+
+entries = load_registry()  # bundled metadata; no network or ingestion
+prices_entry = entries["stock_daily_prices"]
+assert prices_entry.metadata["fetch_policy"] == "on_demand"
+# load_registry("/path/to/catalogue.json") also supports a custom catalogue.
+```
+
+The result maps dataset IDs to `RegistryEntry` objects with `title`, `issue`, `status`,
+`metadata`, `acceptance`, `evidence` and `prohibited_uses`. Unknown metadata is `None`.
+Unsupported formats, duplicate IDs, invalid states and failed acceptance gates raise `ValueError`.
+The loader requires nonempty evidence references and resolved metadata for Ready. Reviewers
+must verify those references; loading does not run quality checks or prove the evidence true.
+See [the catalogue](catalogue.md) for the common checklist and dataset-specific requirements.
+Entries describe planned datasets as well as implemented ones; `lake.list_datasets()` lists
+only callable datasets. Registry metadata does not modify runtime `Dataset` or source settings.
+
+The default cache persists coverage across processes and only downloads on demand. Snapshot
+datasets also reuse cached data indefinitely; request explicit refresh to receive corrections.
+For independent-range datasets only requested missing intervals are fetched. Yahoo datasets
+also fill continuity gaps and compare overlap on a miss, and prices/actions share one fetch.
+Cache version/source-setting changes invalidate coverage. Empty successful answers follow the
+source's no-data contract; errors do not establish coverage. Neither proves onboarding completeness.
+Offline reads use current cache contents; they are not pinned historical snapshot/as-of reads.
 
 ## Errors
 
@@ -216,8 +246,9 @@ example for mutual fund NAVs. The fields of `Dataset` that matter most:
 | `cache_mode` | `CacheMode.DATE_RANGE` for data over time, `CacheMode.SNAPSHOT` for data without dates. |
 | `date_column` | DATE_RANGE only. Must be `pa.date32()`. |
 | `market_timezone`, `day_complete_at` | When a day counts as complete. Defaults: India, 18:30. |
+| `revalidate_cached` | Default False: only fetch missing data. True opts into age revalidation on reads. |
 | `settle_days` | How many days a source may still correct recent data (default 2). |
-| `snapshot_max_age` | SNAPSHOT only: how long a stored snapshot is used (default 1 day). |
+| `snapshot_max_age` | SNAPSHOT age limit when revalidate_cached=True (default 1 day). |
 | `version` | Bump it when the meaning of stored data changes; old data is then fetched again. |
 | `checks` | Extra data checks; see `dsc_datalake.checks`. |
 

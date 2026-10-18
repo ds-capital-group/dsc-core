@@ -4,6 +4,7 @@ from dsc_datalake.cache import CacheMissError, FetchFailedError
 from dsc_datalake.checks import DataCheckError, Problem
 from dsc_datalake.data_lake import DataLake, to_wide
 from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
+from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.settings import Settings
 from dsc_datalake.sources.source import (
     FetchRequest,
@@ -27,6 +28,8 @@ __all__ = [
     "FetchResult",
     "Problem",
     "ReadRequest",
+    "RegistryEntry",
+    "load_registry",
     "Settings",
     "Source",
     "SourceError",

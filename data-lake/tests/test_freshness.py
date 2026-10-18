@@ -3,6 +3,7 @@
 The tests use DAILY_VALUES, whose days are complete at 18:30 India time and settle after 2 days.
 """
 
+from dataclasses import replace
 from datetime import date
 
 import pandas as pd
@@ -19,7 +20,7 @@ def source():
 def lake(make_lake, source):
     lake = make_lake()
     for dataset in ALL_TEST_DATASETS:
-        lake.add_dataset(dataset, source)
+        lake.add_dataset(replace(dataset, revalidate_cached=True), source)
     return lake
 
 

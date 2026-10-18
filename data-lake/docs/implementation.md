@@ -30,6 +30,7 @@ flowchart TD
 | `data_lake.py` | `DataLake`: holds the dataset registry, turns user input into standard keys, builds the "fetched together" group, and runs a dataset's `after_read` step. No caching logic. |
 | `cache.py` | `Cache`: everything about deciding what to fetch, fetching it, checking it and saving it. The heart of the library. |
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
+| `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate; separate from runtime cache coverage. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
@@ -49,7 +50,7 @@ For each key, in a thread pool of `max_parallel_fetches` workers (`Cache._for_ea
    complete after `day_complete_at` in `market_timezone`. This is what stops a half-finished day
    from ever being stored as if it were final.
 2. **Look without a lock.** Load the cache entries of every dataset in the group and work out the
-   needed days: days not stored, plus stored days that are provisional and due a re-check
+   needed days: days not stored, plus (only with `revalidate_cached=True`) provisional days due a re-check
    (`_needed_days`). If nothing is needed, it's a `cache_hit`.
 3. **Lock and look again.** Take the lock for this source and key, reload, and recompute what's
    needed. Another process may have filled it while we waited. This double check is what makes
@@ -111,7 +112,7 @@ one raises rather than guessing.
 fetched at least `settle_days` days after it happened (in market time). Otherwise it is
 **provisional**, because sources often correct the last day or two.
 
-A provisional day is due for a re-check (`CacheEntry.stale_days`) once a newer day has completed
+Only when `revalidate_cached=True`, a provisional day is due for a re-check (`CacheEntry.stale_days`) once a newer day has completed
 since it was fetched. So data fetched this evening is not fetched again this evening, but is
 fetched once more tomorrow evening, and after `settle_days` it's final.
 
@@ -306,7 +307,7 @@ you make a choice a future reader might otherwise undo.
    entry is replaced. This gives crash safety without a database.
 3. **No trading calendar.** Empty answers are stored as real "no data". See
    [Freshness and time](#freshness-and-time).
-4. **Settle days instead of trusting the latest day.** Sources correct recent days, so they're
+4. **Settle days instead of trusting the latest day (default replaced by decision 11).** Sources correct recent days, so they're
    provisional and re-checked once.
 5. **Split-adjusted prices are stored; dividend adjustment is computed on read.** See
    [Dividend adjustment](#dividend-adjustment-is-done-when-reading).
@@ -320,8 +321,22 @@ you make a choice a future reader might otherwise undo.
 10. **Yahoo Finance for v1, knowingly.** It's personal-use only and has survivorship bias. It's
     behind the `Source` interface so it can be swapped for a licensed source or NSE bhavcopy files.
 
+11. **Just-in-time by default.** `Dataset.revalidate_cached=False` prevents `_needed_days` from
+    including stale ranges and prevents snapshot age expiry. Only a missing request, explicit
+    refresh or incompatible version/settings causes ingestion. The opt-in flag keeps prior
+    revalidation behavior available on reads. Daily completeness clipping and Yahoo continuity/
+    history comparisons still protect stored price semantics. No scheduler is part of ingestion.
+12. **Onboarding metadata is separate from executable datasets.** `load_registry` loads packaged
+    JSON via importlib resources, checks format/uniqueness and validates `RegistryEntry` gates.
+    Proposed entries cannot trigger ingestion. Nulls expose unknowns; Ready requires resolved
+    metadata plus references for owner, rights, coverage, reconciliation, quality, snapshot
+    reproduction and as-of queries. This is a structural gate, with evidence reviewed separately.
+    Runtime cache coverage and successful empty responses are not acceptance evidence. The
+    registry never claims snapshots exist merely because Parquet files have unique names.
+
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
-broker transactions, NSE bhavcopy); scheduled daily updates; an MCP server for agents. When one of
+broker transactions, NSE bhavcopy); immutable receipts/manifests and snapshot/as-of reads;
+an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

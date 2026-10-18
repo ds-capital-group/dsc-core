@@ -39,7 +39,7 @@ class CacheMode(Enum):
 
     SNAPSHOT = "snapshot"
     """Data without dates, such as a list of mutual fund schemes.
-    The whole thing is stored, and fetched again once it is older than `snapshot_max_age`."""
+    The whole thing is stored and reused. Age expiry requires `revalidate_cached=True`."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +77,10 @@ class Dataset:
 
     description: str = ""
 
+    revalidate_cached: bool = field(default=False, kw_only=True)
+    """Opt in to age-based revalidation on reads. By default only missing data is fetched;
+    settle_days and snapshot_max_age do not expire existing coverage."""
+
     # ----- For DATE_RANGE datasets -----
 
     date_column: str | None = None
@@ -91,12 +95,13 @@ class Dataset:
 
     settle_days: int = 2
     """Sources sometimes correct the last day or two. A day fetched less than this many days
-    after it happened is treated as provisional and fetched once more after the next day completes."""
+    after it happened is provisional. With revalidate_cached=True it is fetched again after
+    the next day completes; otherwise coverage is reused until an explicit refresh."""
 
     # ----- For SNAPSHOT datasets -----
 
     snapshot_max_age: timedelta = timedelta(days=1)
-    """How long a stored snapshot is used before it is fetched again."""
+    """Snapshot age limit, used only when revalidate_cached=True."""
 
     # ----- Protection against a source rewriting history -----
 

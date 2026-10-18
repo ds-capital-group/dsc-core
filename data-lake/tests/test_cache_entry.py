@@ -1,5 +1,6 @@
 """Tests for cache entries: saving to JSON, recording fetched days, and telling final from provisional days."""
 
+from dataclasses import replace
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -88,5 +89,9 @@ def test_neighbouring_final_ranges_are_joined():
 def test_snapshot_staleness():
     entry = make_entry([])
     entry.snapshot_fetched_at = india(2025, 1, 10, hour=8)
-    assert not entry.is_snapshot_stale(DATASET, india(2025, 1, 10, hour=20))
-    assert entry.is_snapshot_stale(DATASET, india(2025, 1, 11, hour=9))
+    assert not entry.is_snapshot_stale(
+        replace(DATASET, revalidate_cached=True), india(2025, 1, 10, hour=20)
+    )
+    assert entry.is_snapshot_stale(
+        replace(DATASET, revalidate_cached=True), india(2025, 1, 11, hour=9)
+    )
