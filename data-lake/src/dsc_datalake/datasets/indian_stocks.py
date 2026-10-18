@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from datetime import time
+from functools import partial
 
 import pandas as pd
 import pyarrow as pa
@@ -96,14 +97,15 @@ def adjust_prices_after_read(prices: pd.DataFrame, request: ReadRequest) -> pd.D
     if adjust == "none" or prices.empty:
         return prices
 
-    # Corporate actions are saved together with prices, so this is normally a cache hit. With
-    # cache="refresh" they were just fetched along with the prices, so don't fetch them again.
-    actions = request.lake.get(
+    # The hook must not read today's actions alongside prices from another revision.
+    reader = request.read_related or partial(
+        request.lake.get, cache="normal" if request.cache == "refresh" else request.cache
+    )
+    actions = reader(
         STOCK_CORPORATE_ACTIONS,
         keys=prices["symbol"].unique().tolist(),
         start=prices["date"].min(),
         end=prices["date"].max(),
-        cache="normal" if request.cache == "refresh" else request.cache,
     )
     return adjust_for_dividends(prices, actions)
 

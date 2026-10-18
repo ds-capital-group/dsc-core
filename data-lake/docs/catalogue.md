@@ -58,17 +58,20 @@ provide a stable basis or versioned snapshots rather than dropping these integri
 
 A successful no-data response can be cached under the source contract; a failed request
 cannot establish coverage. Neither an empty response nor cache coverage is reconciliation
-evidence that an exchange session or universe is complete. Completeness receipts remain
-future work. Events and future schedules need event/knowledge-time policies before ingestion;
+evidence that an exchange session or universe is complete. Receipts record completeness claims
+and evidence; Yahoo completeness proof remains unknown. Events and future schedules need
+event/knowledge-time policies before ingestion;
 they must not inherit daily-price clipping or settlement rules.
 
 ## Current implementation boundary
 
 The two Yahoo datasets are callable; all other entries are specifications. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
-`Dataset.version` invalidates caches; neither offline reads nor cache files preserve pinned
-historical revisions. Immutable raw receipts, manifests, atomic cross-dataset publication,
-partitioning and `snapshot_id`/`as_of` reads remain required before Ready.
+`Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
+The library supports response receipts, atomic group manifests, monthly partitions and
+`snapshot_id`/`as_of` reads with current-plus-one-previous retention. Historical knowledge is local
+and conservative; provider publication history, identities, coverage and reconciliation still
+need dataset acceptance. Pins expire when their group revision leaves that two-version window.
 
 `metadata.schema` lists required fields for proposed datasets, not an implemented typed schema.
 The Yahoo entries list their actual v1 columns; the linked tickets own stable IDs and timestamp extensions.

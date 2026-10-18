@@ -1,7 +1,7 @@
 """Storage: what every place that holds the lake's files must be able to do.
 
 The lake only talks to storage through this interface, so adding S3 later means writing one
-new class (S3Storage) and nothing else.
+new class (S3Storage) implementing atomic JSON, binary and table writes, plus shared locks.
 
 Paths are relative to the storage's root and always use "/" between parts, for example
 "stock_daily_prices/yahoo_finance/NSE%3ARELIANCE/_cache_entry.json".
@@ -18,6 +18,14 @@ import pyarrow as pa
 
 class Storage(ABC):
     """A place that stores the lake's files."""
+
+    @abstractmethod
+    def read_bytes(self, path: str) -> bytes:
+        """Read an immutable payload or data file for hash verification."""
+
+    @abstractmethod
+    def write_bytes(self, path: str, data: bytes) -> None:
+        """Write raw bytes atomically."""
 
     @abstractmethod
     def read_table(self, path: str) -> pa.Table:

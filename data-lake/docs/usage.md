@@ -40,7 +40,7 @@ missing data, only one fetches it and the other waits, then reads what was store
 
 ## Getting data
 
-### `lake.get(dataset, keys, start, end, *, cache="normal", on_error="raise", **options)`
+### `lake.get(dataset, keys, start, end, *, cache="normal", on_error="raise", snapshot_id=None, as_of=None, **options)`
 
 The general call. It works for every dataset.
 
@@ -65,6 +65,12 @@ prices = lake.get(
   - `"raise"` raises `FetchFailedError` if any key fails. Keys that worked are still stored, so
     calling again only fetches the ones that failed.
   - `"skip"` returns the keys that worked and logs a `skipped` warning for each one that didn't.
+- `snapshot_id`: read an explicit snapshot pin, without fetching. It may include this dataset's
+  fetched-together partners. An expired pin raises `HistoryUnavailableError`.
+- `as_of`: a timezone-aware datetime or ISO timestamp. Select the latest retained group commit
+  published no later than that moment. Use either `as_of` or `snapshot_id`. `cache="refresh"`
+  is rejected for historical reads. Historical reads require requested range coverage and do
+  not clip requests to today's date or fill missing historical data with a new download.
 - `**options`: extra options for the dataset, such as `adjust="total_return"` for stock prices.
   Datasets that don't take options raise `TypeError` if you pass any.
 
@@ -76,7 +82,7 @@ Days are pandas timestamps at midnight, without a time zone.
 after 18:30 India time. Before then, a request that ends today stops at yesterday. Asking only
 for days in the future gives an empty table, not an error.
 
-### `lake.get_stock_prices(symbols, start, end, *, adjust="none", cache="normal", on_error="raise")`
+### `lake.get_stock_prices(symbols, start, end, *, adjust="none", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
 
 A shortcut for `lake.get("stock_daily_prices", ...)`.
 
@@ -105,11 +111,82 @@ lake.list_datasets()  # every dataset, its source and cache mode
 ```
 
 - `refresh` always raises if a key fails. Keys with nothing stored are logged and left alone.
-- `delete` also deletes the datasets fetched together with this one. Deleting a stock's prices
-  deletes its corporate actions too.
+- `delete` publishes a tombstone for the dataset and its partners. Current reads miss; the
+  immediately previous version remains readable until the next committed change expires it.
+  This is not a permanent privacy erasure operation.
 - `summary` has the columns `key, stored_from, stored_to, rows, last_fetched_at, is_current`.
   `is_current` is False when the data was stored by an older dataset version or with different
   source settings; the next `get` will fetch it again.
+
+## Versions, snapshots and receipts
+
+```python
+# Normal fetching remains just in time.
+lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31")
+
+# A pin captures currently stored keys and their fetched-together partners without a download.
+pin = lake.snapshot("stock_daily_prices", keys="TCS")
+info = lake.snapshot_info(pin)
+prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
+
+versions = lake.history("stock_daily_prices", keys="TCS")
+recorded_at = versions.iloc[0]["published_at"]
+same_prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", as_of=recorded_at)
+receipts = lake.receipts("stock_daily_prices", keys="TCS")
+lake.prune("stock_daily_prices", keys="TCS")  # retry interrupted retention cleanup
+```
+
+- `snapshot(dataset, keys)` returns a 32-character snapshot ID. All requested keys are locked
+  in a stable order during capture. No missing keys are fetched. Capture after preparing the
+  cache, then run the research query against the pin; a separate earlier live query may have
+  observed another version if someone refreshed concurrently.
+- `snapshot_info(id)` returns pin metadata, including source, datasets, creation time and
+  per-key group revision references. Metadata can remain after its data expires.
+- `history(dataset, keys)` returns a DataFrame with `key, revision_id, published_at, reason,
+  rows, receipts`, current first for each key. These are **group revisions**, not snapshot pin IDs.
+- `receipts(dataset, keys)` returns a list of dictionaries containing source URI (without URL
+  credentials/query/fragment), parser version, source settings, requested range/keys, received
+  and verified publication timestamps, original row counts, completeness claim/evidence and
+  content hashes. `payload_folder` is relative to the storage root; `payload_retained` says
+  whether the archived payload files are still present. A receipt is not proof of acceptance:
+  responses failing validation can have receipts but never enter a published data version.
+- `prune(dataset, keys)` retries cleanup under the key lock. Successful writes already prune
+  automatically. Cleanup failure after commit is logged and does not roll back published data.
+
+**Retention is fixed: current plus one previous revision per source/key/fetched-together group.**
+Each successful range fill, refresh or deletion is a commit; multiple gap fills can create
+multiple revisions during one request. Unchanged monthly partitions are shared, not copied.
+Older data files and original response payloads are removed after a successful publication;
+pinning never extends retention. Metadata and rejected-row diagnostics remain for auditing.
+Expired pins/as-of requests raise `HistoryUnavailableError` rather than downloading a substitute.
+A process crash, file lock or disk error can defer physical cleanup until a subsequent successful
+write or `prune`; expired versions are still inaccessible through the query API.
+
+**Upgrading:** restart notebook kernels and other clients together before writing to an upgraded
+cache. Old library processes do not understand group manifests and must not share the data root
+with the new writer. Legacy caches are adopted automatically; do not hand-edit their files.
+
+**Knowledge time is conservative.** A version is usable historically only after its local commit
+and receipt time, and no earlier than a verified provider publication timestamp if supplied.
+This does not manufacture provider publication history. Yahoo's verified publication time stays
+unknown; downloading a 2020 bar today does not make it available to a 2020 historical query.
+Legacy caches can be read without a download; pinning or the next write adopts them at the
+current time, without backdating historical availability. There is no pre-migration history.
+Historical reads reject incompatible `Dataset.version` values. An unchanged version must keep
+the same schema, keys and transformation semantics; bump it when those change.
+
+Related datasets publish through one atomic manifest. Dividend adjustment reads actions from
+the exact revisions that produced the prices, including for live reads. If heavy concurrent
+updates expire a revision before a related read, the operation fails instead of mixing versions.
+Atomicity is per source/key/group, not a transaction across the whole lake or several providers.
+
+The archive always includes the adapter's tables before normalization/checks. Adapters may
+also supply `FetchResult.raw_payload`, `raw_media_type`, `source_uri`, `published_at` and
+`completeness_evidence`. Yahoo archives a serialized yfinance history DataFrame; it does not
+claim to retain Yahoo's original HTTP response bytes. `complete=False` rejects a response
+without publishing coverage. The default True preserves the successful-response source contract;
+it does not certify a complete exchange session. An empty successful answer can establish
+no-data coverage, with missing completeness evidence still visible in its receipt.
 
 ## The Indian stock datasets
 
@@ -171,7 +248,8 @@ For independent-range datasets only requested missing intervals are fetched. Yah
 also fill continuity gaps and compare overlap on a miss, and prices/actions share one fetch.
 Cache version/source-setting changes invalidate coverage. Empty successful answers follow the
 source's no-data contract; errors do not establish coverage. Neither proves onboarding completeness.
-Offline reads use current cache contents; they are not pinned historical snapshot/as-of reads.
+Offline reads use current cache contents. Use `snapshot_id` or `as_of` for retained historical
+versions; only the current and previous versions can be read.
 
 ## Errors
 
@@ -180,6 +258,8 @@ All of these can be imported from `dsc_datalake`.
 | Error | When |
 | --- | --- |
 | `FetchFailedError` | With `on_error="raise"`, some keys couldn't be fetched. `error.failures` maps each key to its error. |
+| `HistoryUnavailableError` | A requested pin/key/historical version is absent, deleted or expired. Never causes a download. |
+| `DataIntegrityError` | Stored data bytes fail hash verification, or a committed manifest is missing. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |
 | `TemporarySourceError` | A rate limit or network problem. Trying again later may work. Yahoo calls are already retried a few times before this is raised. |
@@ -187,7 +267,8 @@ All of these can be imported from `dsc_datalake`.
 | `DataCheckError` | The fetched data failed a check, so it wasn't stored. The bad rows are saved under `_rejected/` in the data folder. |
 | `ValueError` / `KeyError` / `TypeError` | The call itself is wrong: an unknown dataset, a bad symbol, missing dates, an unknown option. |
 
-A failed fetch writes no data for that key. In a multi-key call, successful keys are still
+A failed fetch publishes no new coverage for that key. Receipt metadata and rejected rows can
+remain for diagnosis. In a multi-key call, successful keys are still
 stored even if another key fails and the call raises `FetchFailedError`.
 
 ## Logs
@@ -220,10 +301,17 @@ companies, where Yahoo's data can be patchy.
 ```text
 ~/lake-data/
   <dataset>/<source>/<key folder>/
-    _cache_entry.json     what's stored
-    data-<id>.parquet     the rows
-  _locks/                 lock files used while fetching
-  _rejected/              rows that failed the data checks
+    _key.json                       key discovery metadata
+    data-<YYYY-MM>-<id>.parquet       monthly immutable partitions
+  _revisions/<group>/<source>/<key>/
+    _head.json                      current and previous commit pointers
+    <id>.json                       immutable group version metadata
+    receipts/<id>/receipt.json       source provenance and payload hashes
+    receipts/<id>/*.parquet          original adapter tables, while retained
+    receipts/<id>/original.bin       optional adapter payload, while retained
+  _snapshots/<id>.json               immutable pins; metadata only
+  _locks/                           lock files
+  _rejected/                        rejected-row diagnostics
 ```
 
 Key folders escape every character except `A-Z`, `0-9` and `-`, so `NSE:M&M` is stored in

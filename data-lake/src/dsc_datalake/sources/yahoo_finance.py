@@ -84,7 +84,13 @@ class YahooFinanceSource(Source):
         )
         prices, actions = split_history(history, symbol)
         tables = {STOCK_DAILY_PRICES: prices, STOCK_CORPORATE_ACTIONS: actions}
-        return FetchResult({name: tables[name] for name in request.datasets})
+        return FetchResult(
+            {name: tables[name] for name in request.datasets},
+            raw_payload=history.to_json(orient="table", date_format="iso").encode(),
+            raw_media_type="application/json; representation=yfinance-history-dataframe",
+            source_uri=f"https://finance.yahoo.com/quote/{to_yahoo_ticker(symbol)}/history/",
+            completeness_evidence=None,  # Yahoo supplies no exchange-session completeness proof.
+        )
 
     def _download(self, symbol: str, start: date, end: date) -> pd.DataFrame:
         """Make one call to Yahoo, and turn yfinance's errors into the lake's error types."""

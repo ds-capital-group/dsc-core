@@ -14,11 +14,13 @@ handled as one group: one source call fills all of them, and they are always sav
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -37,6 +39,14 @@ from dsc_datalake.date_ranges import (
     overlap,
     span,
     to_date,
+)
+from dsc_datalake.revisions import (
+    ID,
+    DataIntegrityError,
+    HistoryUnavailableError,
+    RevisionStore,
+    revision_folder,
+    timestamp,
 )
 from dsc_datalake.settings import Settings
 from dsc_datalake.sources.source import FetchRequest, Source, SourceError
@@ -78,6 +88,13 @@ class StoredItem:
     entry: CacheEntry | None
     """None when nothing usable is stored."""
     rows: pd.DataFrame
+    selection: dict | None = None
+
+
+@dataclass
+class FetchBatch:
+    tables: dict[str, pd.DataFrame]
+    receipt: dict
 
 
 class Cache:
@@ -87,6 +104,7 @@ class Cache:
         self.storage = storage
         self.settings = settings
         self.clock = clock
+        self.revisions = RevisionStore(storage, clock)
 
     # ----- Called by DataLake -----
 
@@ -145,19 +163,29 @@ class Cache:
         """Delete what's stored for `keys`, in this dataset and in the datasets fetched with it."""
         for key in keys:
             with self._lock(source, group[0], key):
+                items = self._load_group(group, source, key)
+                self._adopt_legacy(group, source, key, items)
+                self.revisions.publish(revision_folder(group[0], source, key), {}, reason="delete")
                 for dataset in group:
-                    folder = _item_folder(dataset, source, key)
-                    # Remove the entry first: without it, any files left behind are ignored.
-                    self.storage.delete_file(f"{folder}/{ENTRY_FILE_NAME}")
-                    self.storage.delete_folder(folder)
-                    _log(logging.INFO, "cache_deleted", dataset, key, source, "deleted")
+                    _log(
+                        logging.INFO,
+                        "cache_deleted",
+                        dataset,
+                        key,
+                        source,
+                        "removed from current view; previous version retained",
+                    )
 
     def summary(self, dataset: Dataset, source: Source) -> pd.DataFrame:
         """A table with one row per stored key: which days are stored, how many rows, and when."""
         folder = f"{dataset.name}/{source.name}"
         rows = []
         for name in self.storage.list_folders(folder):
-            data = self.storage.read_json(f"{folder}/{name}/{ENTRY_FILE_NAME}")
+            legacy = self.storage.read_json(f"{folder}/{name}/{ENTRY_FILE_NAME}")
+            # New items have no mutable per-dataset entry. Find their key in a retained manifest.
+            manifest_root = revision_folder(dataset, source)
+            document = self.revisions.resolve(f"{manifest_root}/{name}")
+            data = document["entries"].get(dataset.name) if document else legacy
             if data is None:
                 continue
             entry = CacheEntry.from_json(data)
@@ -173,6 +201,167 @@ class Cache:
                 }
             )
         return pd.DataFrame(rows, columns=SUMMARY_COLUMNS)
+
+    def snapshot(self, group, source, keys) -> str:
+        """Pin a coherent selection of stored keys; no fetching and no retention exemption."""
+        dataset = group[0]
+        selection = []
+        # Acquire in a stable order so overlapping multi-key pins cannot deadlock.
+        ordered = sorted(keys, key=lambda key: key_to_folder_name(key, dataset.key_columns))
+        with ExitStack() as stack:
+            for key in ordered:
+                stack.enter_context(self._lock(source, dataset, key))
+            for key in ordered:
+                items = self._load_group(group, source, key)
+                if any(item.entry is None for item in items.values()):
+                    raise CacheMissError(f"{dataset.name} {key_label(key)} is not stored")
+                self._adopt_legacy(group, source, key, items)
+                folder = revision_folder(dataset, source, key)
+                document = self.revisions.resolve(folder)
+                selection.append(
+                    {"folder": folder, "revision_id": document["revision_id"], "key": key}
+                )
+            snapshot_id = uuid.uuid4().hex
+            self.storage.write_json(
+                f"_snapshots/{snapshot_id}.json",
+                {
+                    "format_version": 1,
+                    "snapshot_id": snapshot_id,
+                    "source": source.name,
+                    "datasets": sorted(d.name for d in group),
+                    "created_at": self._now().isoformat(),
+                    "selection": selection,
+                    "retention": "current_plus_one_previous",
+                },
+            )
+        return snapshot_id
+
+    def snapshot_info(self, snapshot_id):
+        if not isinstance(snapshot_id, str) or ID.fullmatch(snapshot_id) is None:
+            raise ValueError("snapshot_id must be a 32-character hexadecimal identifier")
+        document = self.storage.read_json(f"_snapshots/{snapshot_id}.json")
+        if document is None:
+            raise HistoryUnavailableError(f"Unknown snapshot {snapshot_id}")
+        if document.get("format_version") != 1:
+            raise ValueError("Unsupported snapshot pin format")
+        return document
+
+    def historical(
+        self, dataset, source, keys, start, end, *, snapshot_id=None, as_of=None, on_error="raise"
+    ):
+        if snapshot_id is not None:
+            pin = self.snapshot_info(snapshot_id)
+            if dataset.name not in pin["datasets"] or source.name != pin["source"]:
+                raise ValueError("Snapshot does not contain this dataset/source")
+            selection = pin["selection"]
+        else:
+            cutoff = timestamp(as_of)
+            selection = [
+                {
+                    "folder": revision_folder(dataset, source, key),
+                    "as_of": cutoff.isoformat(),
+                    "key": key,
+                }
+                for key in keys
+            ]
+        return self.read_selection(dataset, source, keys, start, end, selection, on_error=on_error)
+
+    def read_selection(self, dataset, source, keys, start, end, selection, *, on_error="raise"):
+        _check_policies("offline", on_error)
+        wanted = None
+        if dataset.cache_mode is CacheMode.DATE_RANGE:
+            if start is None or end is None:
+                raise ValueError(f"{dataset.name} needs a start and an end date")
+            wanted = DateRange(to_date(start), to_date(end))
+        elif start is not None or end is not None:
+            raise ValueError("Snapshot datasets do not take dates")
+
+        def read_one(key):
+            for part in selection:
+                if "legacy_entries" in part:
+                    data = part["legacy_entries"].get(dataset.name)
+                    if data is not None and data["key"] == key and data["source"] == source.name:
+                        entry = CacheEntry.from_json(data)
+                        item = StoredItem(entry, self.revisions.read(dataset, entry), part)
+                        break
+                elif part["key"] == key and part["folder"] == revision_folder(dataset, source, key):
+                    with self._lock(source, dataset, key):
+                        document = self.revisions.resolve(
+                            part["folder"],
+                            revision_id=part.get("revision_id"),
+                            as_of=timestamp(part["as_of"]) if "as_of" in part else None,
+                        )
+                        data = document["entries"].get(dataset.name)
+                        if data is None:
+                            raise HistoryUnavailableError(
+                                f"{dataset.name} was deleted in this revision"
+                            )
+                        entry = CacheEntry.from_json(data)
+                        resolved = {
+                            "folder": part["folder"],
+                            "key": key,
+                            "revision_id": document["revision_id"],
+                        }
+                        try:
+                            rows = self.revisions.read(dataset, entry)
+                        except FileNotFoundError as error:
+                            raise DataIntegrityError(
+                                "A retained version is missing a data file"
+                            ) from error
+                        item = StoredItem(entry, rows, resolved)
+                    break
+            else:
+                raise HistoryUnavailableError(
+                    f"Requested snapshot does not include {key_label(key)}"
+                )
+            if wanted is not None:
+                missing = find_missing_ranges(wanted, item.entry.stored_days())
+                if missing:
+                    raise CacheMissError(f"Historical coverage missing: {_describe(missing)}")
+            return self._result({dataset.name: item}, dataset, wanted)
+
+        return _join_rows(dataset, self._for_each_key(dataset, keys, read_one, on_error))
+
+    def history(self, dataset, source, keys):
+        rows = []
+        for key in keys:
+            with self._lock(source, dataset, key):
+                for document in self.revisions.retained(revision_folder(dataset, source, key)):
+                    entry = document["entries"].get(dataset.name)
+                    rows.append(
+                        {
+                            "key": key_label(key),
+                            "revision_id": document["revision_id"],
+                            "published_at": document["published_at"],
+                            "reason": document["reason"],
+                            "rows": entry["row_count"] if entry else 0,
+                            "receipts": document["receipts"],
+                        }
+                    )
+        return pd.DataFrame(
+            rows, columns=["key", "revision_id", "published_at", "reason", "rows", "receipts"]
+        )
+
+    def receipts(self, dataset, source, keys):
+        rows = []
+        for key in keys:
+            with self._lock(source, dataset, key):
+                folder = f"{revision_folder(dataset, source, key)}/receipts"
+                for receipt_id in self.storage.list_folders(folder):
+                    receipt = self.storage.read_json(f"{folder}/{receipt_id}/receipt.json")
+                    if receipt is not None:
+                        receipt["payload_folder"] = f"{folder}/{receipt_id}"
+                        existing = self.storage.list_files(receipt["payload_folder"])
+                        receipt["payload_retained"] = all(
+                            p["file"] in existing for p in receipt["payloads"]
+                        )
+                        rows.append(receipt)
+        return sorted(rows, key=lambda receipt: receipt["received_at"])
+
+    def prune(self, dataset, source, keys):
+        for key in keys:
+            with self._lock(source, dataset, key):
+                self.revisions.prune(revision_folder(dataset, source, key))
 
     # ----- One key at a time -----
 
@@ -192,10 +381,17 @@ class Cache:
             for key, future in futures:
                 try:
                     results.append(future.result())
-                except (SourceError, DataCheckError, CacheMissError) as error:
+                except (
+                    SourceError,
+                    DataCheckError,
+                    CacheMissError,
+                    HistoryUnavailableError,
+                ) as error:
                     failures[key_label(key)] = error
 
         if failures and on_error == "raise":
+            if all(isinstance(error, HistoryUnavailableError) for error in failures.values()):
+                raise HistoryUnavailableError("\n".join(str(error) for error in failures.values()))
             if all(isinstance(error, CacheMissError) for error in failures.values()):
                 details = "\n".join(f"  {error}" for error in failures.values())
                 raise CacheMissError(
@@ -239,9 +435,10 @@ class Cache:
             needed = self._needed_days(group, items, wanted, now)
             if not needed:
                 _log(logging.DEBUG, "cache_hit", dataset, key, source, f"{wanted} is stored")
-                return _rows_between(items[dataset.name].rows, dataset, wanted)
+                return self._result(items, dataset, wanted)
             if cache == "offline":
-                return self._read_offline(dataset, items[dataset.name], key, wanted)
+                self._read_offline(dataset, items[dataset.name], key, wanted)
+                return self._result(items, dataset, wanted)
             _log(
                 logging.INFO,
                 "cache_miss",
@@ -263,10 +460,11 @@ class Cache:
                 try:
                     self._fill(group, source, key, items, needed)
                 except (SourceError, DataCheckError) as error:
+                    self._cleanup_failed(dataset, source, key)
                     _log(logging.WARNING, "fetch_failed", dataset, key, source, str(error))
                     raise
                 items = self._load_group(group, source, key)
-        return _rows_between(items[dataset.name].rows, dataset, wanted)
+        return self._result(items, dataset, wanted)
 
     def _read_offline(
         self, dataset: Dataset, item: StoredItem, key: dict[str, str], wanted: DateRange
@@ -276,7 +474,7 @@ class Cache:
         missing = find_missing_ranges(wanted, stored)
         if missing:
             raise CacheMissError(f"{dataset.name} {key_label(key)}: {_describe(missing)}")
-        return _rows_between(item.rows, dataset, wanted)
+        return self._result({dataset.name: item}, dataset, wanted)
 
     def _get_snapshot(
         self, dataset: Dataset, source: Source, key: dict[str, str], cache: str
@@ -287,10 +485,10 @@ class Cache:
         if cache == "offline":
             if item.entry is None:
                 raise CacheMissError(f"{dataset.name} {key_label(key)} isn't stored")
-            return item.rows
+            return self._result({dataset.name: item}, dataset)
         if cache == "normal" and fresh:
             _log(logging.DEBUG, "cache_hit", dataset, key, source, "the snapshot is stored")
-            return item.rows
+            return self._result({dataset.name: item}, dataset)
 
         event = "cache_refresh" if cache == "refresh" else "cache_miss"
         _log(logging.INFO, event, dataset, key, source, "fetching the snapshot")
@@ -302,16 +500,23 @@ class Cache:
             if cache == "refresh" or not fresh:
                 started = time.monotonic()
                 try:
-                    tables = self._fetch([dataset], source, key, None)
+                    batch = self._fetch([dataset], source, key, None)
                 except (SourceError, DataCheckError) as error:
+                    self._cleanup_failed(dataset, source, key)
                     _log(logging.WARNING, "fetch_failed", dataset, key, source, str(error))
                     raise
                 now = self._now()
-                rows = tables[dataset.name].assign(**{FETCHED_AT: pd.Timestamp(now)})
-                self._write_item(dataset, source, key, rows, snapshot_fetched_at=now)
+                rows = batch.tables[dataset.name].assign(**{FETCHED_AT: pd.Timestamp(now)})
+                self._adopt_legacy([dataset], source, key, {dataset.name: item}, cleanup=False)
+                entry = self.revisions.stage(dataset, source, key, rows, snapshot_fetched_at=now)
+                self.revisions.publish(
+                    revision_folder(dataset, source, key),
+                    {dataset.name: entry},
+                    receipts=[batch.receipt["receipt_id"]],
+                )
                 _log_saved(dataset, key, source, len(rows), "the snapshot", started)
                 item = self._load_item(dataset, source, key)
-        return item.rows
+        return self._result({dataset.name: item}, dataset)
 
     # ----- Working out what to fetch -----
 
@@ -422,7 +627,8 @@ class Cache:
 
         for days in fetches:
             started = time.monotonic()
-            tables = self._fetch(group, source, key, days)
+            batch = self._fetch(group, source, key, days)
+            tables = batch.tables
             if guide.keep_one_continuous_range and self._history_was_rewritten(
                 group, items, tables, days
             ):
@@ -437,7 +643,8 @@ class Cache:
                     f"the source changed days we had stored (a split or bonus issue?), "
                     f"so fetching {everything} again",
                 )
-                tables = self._fetch(group, source, key, everything)
+                batch = self._fetch(group, source, key, everything)
+                tables = batch.tables
                 if tables[guide.name].empty:
                     # A source that suddenly has nothing for days we had stored is more likely
                     # broken than right, so keep what's stored instead of replacing it with nothing.
@@ -445,16 +652,16 @@ class Cache:
                         f"{source.name} returned no rows for {everything}, although rows were "
                         "stored for those days before; keeping the stored data"
                     )
-                self._save(group, source, key, tables, everything, items=None)
+                self._save(group, source, key, batch, everything, items, replace_all=True)
                 _log_saved(group[0], key, source, len(tables[group[0].name]), everything, started)
                 return
-            self._save(group, source, key, tables, days, items)
+            self._save(group, source, key, batch, days, items)
             _log_saved(group[0], key, source, len(tables[group[0].name]), days, started)
             items = self._load_group(group, source, key)
 
     def _fetch(
         self, group: list[Dataset], source: Source, key: dict[str, str], days: DateRange | None
-    ) -> dict[str, pd.DataFrame]:
+    ) -> FetchBatch:
         """Ask the source for `days`, then check what came back. Raises if anything is wrong."""
         request = FetchRequest(
             datasets=tuple(dataset.name for dataset in group),
@@ -463,6 +670,11 @@ class Cache:
             end=days.end if days else None,
         )
         result = source.fetch(request)
+        receipt = self.revisions.receipt(group[0], source, request, result)
+        if result.complete is not True:
+            raise SourceError(
+                f"{source.name} returned an incomplete response; no coverage published"
+            )
         tables = {}
         for dataset in group:
             if dataset.name not in result.tables:
@@ -473,7 +685,7 @@ class Cache:
                 frame = _rows_between(frame, dataset, days)
             self._check(dataset, source, key, frame)
             tables[dataset.name] = frame
-        return tables
+        return FetchBatch(tables, receipt)
 
     def _check(
         self, dataset: Dataset, source: Source, key: dict[str, str], frame: pd.DataFrame
@@ -518,121 +730,141 @@ class Cache:
         group: list[Dataset],
         source: Source,
         key: dict[str, str],
-        tables: dict[str, pd.DataFrame],
+        batch: FetchBatch,
         days: DateRange,
-        items: dict[str, StoredItem] | None,
+        items: dict[str, StoredItem],
+        *,
+        replace_all=False,
     ) -> None:
-        """Save freshly fetched rows for `days` in every dataset of the group.
-
-        With `items=None`, everything stored before is replaced. The old cache entries are then
-        removed first: if the program stops half-way, nothing looks stored and the next request
-        starts afresh, instead of finding new prices next to old corporate actions.
-        """
-        now = self._now()
-        if items is None:
-            for dataset in group:
-                self.storage.delete_file(f"{_item_folder(dataset, source, key)}/{ENTRY_FILE_NAME}")
-
+        """Stage affected period partitions, then publish every group member in one commit."""
+        self._adopt_legacy(group, source, key, items, cleanup=False)
+        now = timestamp(batch.receipt["received_at"])
+        entries = {}
         for dataset in group:
-            new_rows = tables[dataset.name].assign(**{FETCHED_AT: pd.Timestamp(now)})
-            item = items[dataset.name] if items is not None else None
-            if item is None or item.entry is None:
+            new_rows = batch.tables[dataset.name].assign(**{FETCHED_AT: pd.Timestamp(now)})
+            item = items[dataset.name]
+            if replace_all or item.entry is None:
                 rows, old_ranges = new_rows, []
             else:
                 kept_rows = item.rows[~_in_range(item.rows, dataset, days)]
                 rows = _join_rows(dataset, [kept_rows, new_rows])
                 old_ranges = item.entry.stored_ranges
-            stored_ranges = add_stored_range(
-                old_ranges, StoredRange(days.start, days.end, now), dataset
-            )
-            self._write_item(dataset, source, key, rows, stored_ranges=stored_ranges)
-
-    def _write_item(
-        self,
-        dataset: Dataset,
-        source: Source,
-        key: dict[str, str],
-        rows: pd.DataFrame,
-        *,
-        stored_ranges: list[StoredRange] | None = None,
-        snapshot_fetched_at: datetime | None = None,
-    ) -> None:
-        """Save one item: a new data file first, then the cache entry pointing to it, then tidy up."""
-        folder = _item_folder(dataset, source, key)
-        file_name = f"data-{uuid.uuid4().hex}.parquet"
-        self.storage.write_table(f"{folder}/{file_name}", dataset.to_table(rows))
-        entry = CacheEntry(
-            dataset=dataset.name,
-            dataset_version=dataset.version,
-            source=source.name,
-            source_settings=source.settings(),
-            key=dict(key),
-            files=[file_name],
-            row_count=len(rows),
-            updated_at=self._now(),
-            stored_ranges=list(stored_ranges or []),
-            snapshot_fetched_at=snapshot_fetched_at,
-        )
-        # Writing the entry is the single step that makes the new data visible.
-        self.storage.write_json(f"{folder}/{ENTRY_FILE_NAME}", entry.to_json())
-
-        # Remove files the entry no longer lists: older data, and leftovers from a crash.
-        for name in self.storage.list_files(folder):
-            if name != ENTRY_FILE_NAME and name not in entry.files:
-                try:
-                    self.storage.delete_file(f"{folder}/{name}")
-                except OSError:
-                    # Someone may be reading it right now. It will be removed on the next save.
-                    logger.debug("couldn't remove old file %s/%s yet", folder, name)
-
-    # ----- Reading what's stored -----
-
-    def _load_group(
-        self, group: list[Dataset], source: Source, key: dict[str, str]
-    ) -> dict[str, StoredItem]:
-        """Load the stored items of every dataset in the group."""
-        items = {dataset.name: self._load_item(dataset, source, key) for dataset in group}
-        stored_days = [item.entry.stored_days() if item.entry else [] for item in items.values()]
-        if any(days != stored_days[0] for days in stored_days):
-            # Datasets fetched together must always hold the same days. If they don't (say the
-            # program stopped between saving one and the next), start this key afresh.
-            _log(
-                logging.WARNING,
-                "cache_out_of_step",
-                group[0],
-                key,
+            ranges = add_stored_range(old_ranges, StoredRange(days.start, days.end, now), dataset)
+            entries[dataset.name] = self.revisions.stage(
+                dataset,
                 source,
-                "datasets fetched together hold different days, so they will be fetched again",
+                key,
+                rows,
+                stored_ranges=ranges,
+                old=item.entry if not replace_all else None,
+                changed=days,
             )
-            items = {dataset.name: StoredItem(None, dataset.empty_frame()) for dataset in group}
-        return items
+        self.revisions.publish(
+            revision_folder(group[0], source, key), entries, receipts=[batch.receipt["receipt_id"]]
+        )
 
-    def _load_item(self, dataset: Dataset, source: Source, key: dict[str, str]) -> StoredItem:
-        """Load the cache entry and rows stored for one key of one dataset."""
-        folder = _item_folder(dataset, source, key)
+    def _cleanup_failed(self, dataset, source, key):
+        try:
+            self.revisions.prune(revision_folder(dataset, source, key))
+        except OSError:
+            logger.warning("Failed-response payload cleanup deferred; retry lake.prune")
+
+    def _adopt_legacy(self, group, source, key, items, *, cleanup=True) -> None:
+        folder = revision_folder(group[0], source, key)
+        if self.revisions.head(folder) is not None:
+            return
+        entries = {}
+        for dataset in group:
+            entry = items[dataset.name].entry
+            if entry is not None:
+                entry.storage_folder = _item_folder(dataset, source, key)
+                entry.file_hashes = {
+                    name: hashlib.sha256(
+                        self.storage.read_bytes(f"{entry.storage_folder}/{name}")
+                    ).hexdigest()
+                    for name in entry.files
+                }
+                # Legacy files have no partition metadata. The next stage rewrites them once.
+                entries[dataset.name] = entry
+        if entries:
+            self.revisions.publish(folder, entries, reason="legacy_adoption", cleanup=cleanup)
+
+    def _load_group(self, group, source, key) -> dict[str, StoredItem]:
+        folder = revision_folder(group[0], source, key)
         for _attempt in range(3):
-            data = self.storage.read_json(f"{folder}/{ENTRY_FILE_NAME}")
-            if data is None:
-                return StoredItem(None, dataset.empty_frame())
-            entry = CacheEntry.from_json(data)
-            if not _is_current(entry, dataset, source):
-                _log(
-                    logging.INFO,
-                    "cache_outdated",
-                    dataset,
-                    key,
-                    source,
-                    "stored with another dataset version or source settings, so it will be fetched again",
-                )
-                return StoredItem(None, dataset.empty_frame())
+            document = self.revisions.resolve(folder)
             try:
-                tables = [self.storage.read_table(f"{folder}/{name}") for name in entry.files]
+                if document is None:
+                    items = {d.name: self._load_legacy(d, source, key) for d in group}
+                else:
+                    selection = {
+                        "folder": folder,
+                        "revision_id": document["revision_id"],
+                        "key": key,
+                    }
+                    items = {}
+                    for dataset in group:
+                        data = document["entries"].get(dataset.name)
+                        entry = CacheEntry.from_json(data) if data else None
+                        if entry is not None and not _is_current(entry, dataset, source):
+                            _log(
+                                logging.INFO,
+                                "cache_outdated",
+                                dataset,
+                                key,
+                                source,
+                                "stored with another dataset version or source settings",
+                            )
+                            entry = None
+                        rows = (
+                            self.revisions.read(dataset, entry) if entry else dataset.empty_frame()
+                        )
+                        items[dataset.name] = StoredItem(entry, rows, selection)
+                stored_days = [
+                    item.entry.stored_days() if item.entry else [] for item in items.values()
+                ]
+                if any(days != stored_days[0] for days in stored_days):
+                    _log(
+                        logging.WARNING,
+                        "cache_out_of_step",
+                        group[0],
+                        key,
+                        source,
+                        "datasets fetched together hold different days; fetching together again",
+                    )
+                    return {d.name: StoredItem(None, d.empty_frame()) for d in group}
+                return items
             except FileNotFoundError:
-                # Another process saved newer data between our two reads. Read the new entry.
-                continue
-            table = pa.concat_tables(tables) if tables else dataset.stored_schema.empty_table()
-            return StoredItem(entry, dataset.to_frame(table))
-        raise RuntimeError(f"{folder} kept changing while being read; please try again")
+                # Two newer commits may have expired the manifest while an unlocked reader loaded it.
+                if document is None or self.revisions.head(folder) == {
+                    "current": document["revision_id"],
+                    "previous": document["parent"],
+                }:
+                    raise
+        raise RuntimeError("Cache changed repeatedly while reading; retry the request")
+
+    def _load_legacy(self, dataset, source, key) -> StoredItem:
+        data = self.storage.read_json(f"{_item_folder(dataset, source, key)}/{ENTRY_FILE_NAME}")
+        entry = CacheEntry.from_json(data) if data else None
+        if entry is None or not _is_current(entry, dataset, source):
+            return StoredItem(None, dataset.empty_frame())
+        # Preserve all group entries in a transient read view, even before adoption.
+        return StoredItem(entry, self.revisions.read(dataset, entry))
+
+    def _load_item(self, dataset, source, key) -> StoredItem:
+        # Single-member path is used only for standalone snapshots and refresh span lookup.
+        return self._load_group([dataset], source, key)[dataset.name]
+
+    def _result(self, items, dataset, wanted=None) -> pd.DataFrame:
+        item = items[dataset.name]
+        rows = _rows_between(item.rows, dataset, wanted) if wanted else item.rows.copy()
+        selection = item.selection
+        if selection is None:
+            selection = {
+                "legacy_entries": {name: i.entry.to_json() for name, i in items.items() if i.entry}
+            }
+        rows.attrs["_dsc_selection"] = [selection]
+        return rows
 
     def _lock(self, source: Source, dataset: Dataset, key: dict[str, str]):
         """One lock per source and key, shared by all the datasets that source fills for that key."""
@@ -686,11 +918,19 @@ def _rows_between(rows: pd.DataFrame, dataset: Dataset, days: DateRange) -> pd.D
 
 def _join_rows(dataset: Dataset, frames: list[pd.DataFrame]) -> pd.DataFrame:
     """Put several frames of the same dataset together, sorted by the unique columns."""
+    selections = [
+        selection for frame in frames for selection in frame.attrs.get("_dsc_selection", [])
+    ]
     frames = [frame for frame in frames if not frame.empty]
     if not frames:
-        return dataset.empty_frame()
-    rows = pd.concat(frames, ignore_index=True)
-    return rows.sort_values(dataset.unique_columns, ignore_index=True)
+        rows = dataset.empty_frame()
+    else:
+        rows = pd.concat(frames, ignore_index=True).sort_values(
+            dataset.unique_columns, ignore_index=True
+        )
+    if selections:
+        rows.attrs["_dsc_selection"] = selections
+    return rows
 
 
 def _describe(ranges: list[DateRange]) -> str:
