@@ -77,6 +77,13 @@ lake.summary("stock_daily_prices")  # a table of what's stored
 lake.list_datasets()  # every dataset and its source
 ```
 
+## Dataset catalogue
+
+`load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
+See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
+Only the two Yahoo datasets are currently callable; both remain Limited. Unknown fields are null.
+Immutable snapshot/as-of reads still need implementation before any dataset can become Ready.
+
 ## Main ideas
 
 | Idea | What it means |
@@ -92,7 +99,7 @@ A dataset is cached in one of two ways:
 - `CacheMode.DATE_RANGE` is for data over time (prices, NAVs, transactions). The lake remembers
   which days are stored and fetches only the days that are missing.
 - `CacheMode.SNAPSHOT` is for data without dates (a list of mutual fund schemes, say). The whole
-  thing is stored and fetched again once it's older than `snapshot_max_age`.
+  thing is fetched once and reused until an explicit refresh or version/settings change.
 
 ## How caching works
 
@@ -126,9 +133,11 @@ flowchart TD
 
 - A day is only fetched once it is complete. For Indian stocks that's after 18:30 India time
   (NSE closes at 15:30). Before then, a request stops at yesterday.
-- Sources sometimes correct the last day or two. A day fetched less than `settle_days` (2) days
-  after it happened is provisional, and is fetched once more after the next day completes.
-  After that it's final.
+- Cached age never triggers downloads by default. Sources may correct recent days, so use an
+  explicit refresh when you want corrections. `Dataset(revalidate_cached=True, ...)` opts into
+  the previous settle-day and snapshot-age revalidation behavior on reads.
+- No daily refresh job is required. Yahoo integrity checks still run when a missing range is
+  requested; they can fetch overlapping history to keep split-adjusted prices consistent.
 
 **Safety rules** (each one has tests)
 
@@ -271,6 +280,8 @@ src/dsc_datalake/
   data_lake.py        DataLake, the one class you use
   cache.py            the read-through logic shown above
   dataset.py          Dataset and CacheMode
+  registry.py         validated onboarding catalogue loader
+  catalogue.json      metadata and acceptance checks for every onboarding dataset
   cache_entry.py      CacheEntry, the record of what's stored
   date_ranges.py      joining date ranges and finding gaps
   checks.py           data checks (errors and warnings)
@@ -305,4 +316,4 @@ These are planned as separate pieces of work:
 - More datasets: mutual fund NAV history, the mutual fund scheme list, broker transactions, and
   NSE bhavcopy files (official daily files that include delisted stocks, which fixes the
   survivorship bias above).
-- Scheduled daily updates, and an MCP server so AI agents can query the lake.
+- An MCP server so AI agents can query the lake. Ingestion stays on demand.
