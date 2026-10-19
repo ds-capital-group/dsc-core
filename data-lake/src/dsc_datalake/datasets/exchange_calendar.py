@@ -8,13 +8,15 @@ instrument traded or was suspended on an open day.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, time, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 
 import pandas as pd
 import pyarrow as pa
 
 from dsc_datalake.checks import Problem
 from dsc_datalake.dataset import CacheMode, Dataset
+from dsc_datalake.date_ranges import to_date
 
 EXCHANGE_CALENDAR = "exchange_calendar"
 INDIA_TIMEZONE = "Asia/Kolkata"
@@ -146,6 +148,94 @@ def as_known_at(calendar: pd.DataFrame, known_at: str | datetime) -> pd.DataFram
     frame.loc[status_unknown | hours_unknown, ["breaks", "hours_note"]] = None
     frame.loc[status_unknown | hours_unknown, "hours_basis"] = "not_known_at"
     return frame
+
+
+class SessionUnknownError(LookupError):
+    """The calendar has no reviewed evidence for a day the answer depends on."""
+
+
+@dataclass(frozen=True)
+class ExpiryAdjustment:
+    underlying: str
+    scheduled: date
+    effective: date
+    adjusted: bool
+    basis: str
+    """"scheduled_session", "previous_regular_session_rule" or "circular"."""
+    evidence: str
+    available_at: pd.Timestamp | None
+    """When everything the answer relies on had been published; None if not verified."""
+
+
+def adjust_expiry(
+    calendar: pd.DataFrame,
+    underlying: str,
+    scheduled: str | date,
+    *,
+    notices=(),
+    known_at: str | datetime | None = None,
+    max_lookback_days: int = 10,
+) -> ExpiryAdjustment:
+    """The FO session on which a contract scheduled for `scheduled` actually expires.
+
+    A circular in `notices` for this underlying (or "*") wins. Otherwise the expiry moves back
+    to the most recent *regular* open session: NSE has used a Saturday special session once
+    (22-Jan-2024) and refused one (20-May-2024), so special and Muhurat sessions are never
+    chosen by rule. Any unknown day on the way raises SessionUnknownError rather than guessing.
+    `scheduled` itself comes from contract specifications, which this calendar does not hold.
+    """
+    day = to_date(scheduled)
+    name = underlying.strip().upper()
+    if known_at is not None:
+        calendar = as_known_at(calendar, known_at)
+        moment = pd.Timestamp(known_at).tz_convert(UTC)
+        notices = [n for n in notices if _published(n.circular.published) <= moment]
+    rows = calendar.loc[calendar["segment"] == "FO"].set_index("session_date")
+
+    def session(when: date):
+        stamp = pd.Timestamp(when)
+        if stamp not in rows.index or rows.at[stamp, "trading_status"] == "unknown":
+            raise SessionUnknownError(f"No reviewed FO session evidence for {when}")
+        return rows.loc[stamp]
+
+    notice = next((n for n in notices if n.scheduled == day and n.underlying in (name, "*")), None)
+    if notice is not None:
+        target = session(notice.effective)
+        if target["trading_status"] != "open":
+            raise SessionUnknownError(f"Circular expiry day {notice.effective} is not open")
+        times = [_published(notice.circular.published), target["available_at"]]
+        return ExpiryAdjustment(
+            name,
+            day,
+            notice.effective,
+            notice.effective != day,
+            "circular",
+            notice.circular.ref,
+            None if any(pd.isna(t) for t in times) else max(times),
+        )
+    consulted = []
+    for offset in range(max_lookback_days + 1):
+        when = day - timedelta(days=offset)
+        row = session(when)
+        consulted.append(row)
+        if row["trading_status"] == "open" and row["session_type"] == "regular":
+            times = [r["available_at"] for r in consulted]
+            refs = dict.fromkeys(r["status_evidence"] for r in consulted)
+            return ExpiryAdjustment(
+                name,
+                day,
+                when,
+                when != day,
+                "scheduled_session" if when == day else "previous_regular_session_rule",
+                "; ".join(refs),
+                None if any(pd.isna(t) for t in times) else max(times),
+            )
+    raise SessionUnknownError(f"No regular FO session within {max_lookback_days} days of {day}")
+
+
+def _published(day: date) -> pd.Timestamp:
+    """Circular dates are treated as known from the start of the next India day."""
+    return pd.Timestamp(day + timedelta(days=1), tz=INDIA_TIMEZONE).tz_convert(UTC)
 
 
 def daily_completeness(

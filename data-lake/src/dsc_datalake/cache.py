@@ -66,6 +66,8 @@ REJECTED_FOLDER = "_rejected"
 SUMMARY_COLUMNS = ["key", "stored_from", "stored_to", "rows", "last_fetched_at", "is_current"]
 
 Clock = Callable[[], datetime]
+SessionClose = Callable[[str, date, str], datetime | None]
+"""(segment, day, cache policy) -> that session's aware close time, or None when unknown/closed."""
 
 
 class CacheMissError(Exception):
@@ -100,10 +102,17 @@ class FetchBatch:
 class Cache:
     """Reads stored data and fills in what's missing. `DataLake` is the friendly front door."""
 
-    def __init__(self, storage: Storage, settings: Settings, clock: Clock):
+    def __init__(
+        self,
+        storage: Storage,
+        settings: Settings,
+        clock: Clock,
+        session_close: SessionClose | None = None,
+    ):
         self.storage = storage
         self.settings = settings
         self.clock = clock
+        self.session_close = session_close
         self.revisions = RevisionStore(storage, clock)
 
     # ----- Called by DataLake -----
@@ -423,7 +432,7 @@ class Cache:
 
         now = self._now()
         # Never ask for days that aren't complete yet, so a half-finished day is never stored.
-        last_complete_day = dataset.last_complete_day(now)
+        last_complete_day = self._last_complete_day(dataset, source, key, now, cache)
         if wanted.start > last_complete_day:
             return dataset.empty_frame()
         wanted = DateRange(wanted.start, min(wanted.end, last_complete_day))
@@ -465,6 +474,29 @@ class Cache:
                     raise
                 items = self._load_group(group, source, key)
         return self._result(items, dataset, wanted)
+
+    def _last_complete_day(
+        self, dataset: Dataset, source: Source, key: dict[str, str], now: datetime, cache: str
+    ) -> date:
+        """The fixed daily cutoff, delayed until the key's session has closed and published."""
+        day = dataset.last_complete_day(now)
+        if self.session_close is None or dataset.session_segment is None:
+            return day
+        segment = dataset.session_segment(key)
+        if segment is None:
+            return day
+        close = self.session_close(segment, day, cache)
+        if close is not None and now < close + dataset.publication_lag:
+            _log(
+                logging.INFO,
+                "cutoff_delayed",
+                dataset,
+                key,
+                source,
+                f"{segment} session on {day} closes {close.isoformat()}; waiting for publication",
+            )
+            return day - ONE_DAY
+        return day
 
     def _read_offline(
         self, dataset: Dataset, item: StoredItem, key: dict[str, str], wanted: DateRange

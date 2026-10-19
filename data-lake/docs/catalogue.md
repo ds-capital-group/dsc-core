@@ -120,7 +120,13 @@ session-like rows are unknown, recorded pre-2024 exception notices have no timin
 publication times are null. `daily_completeness` distinguishes closed sessions, publication
 delay and missing bars without inferring instrument suspension.
 
-Readiness stays Limited: owner and rights are unresolved, pre-2024 sessions are not reconciled,
-unplanned outages without circulars are not captured, and the price cache still uses a fixed
-daily cutoff rather than session close times. See the
+For NSE symbols, daily prices now wait for the CM session close plus a 3-hour publication lag
+on top of the fixed 18:30 cutoff, so a Muhurat evening bar is not cached mid-session. Session
+evidence can only delay completeness. `expiry_session`/`adjust_expiry` return the actual
+expiry session for a scheduled FO expiry. They use four circular-confirmed adjustments
+(22-Jan-2024, 20-May-2024, 25-Dec-2025, 31-Mar-2026) and otherwise the previous regular session.
+
+Readiness stays Limited: owner and rights are unresolved, pre-2024 sessions are not reconciled
+(their late sessions keep the fixed cutoff), unplanned outages without circulars are not
+captured, and after-close earnings examples are pending DSC-34 event data. See the
 [calendar guide](usage.md#exchange-calendar-and-trading-sessions).

@@ -106,7 +106,9 @@ the evidence used. Whole years are fetched once from NSE's holiday lists and reu
 instrument. Weekend, Budget-day and Muhurat sessions and changed hours come from hand-reviewed
 circulars for 2024-01-01 to 2026-10-19; outside that window weekends and Muhurat days are
 `unknown`, never assumed closed. `daily_completeness` separates closed days, sessions not yet
-published and missing bars, without inferring suspensions. See the
+published and missing bars, without inferring suspensions. Daily NSE prices wait for the
+session close, and `lake.expiry_session("MIDCPNIFTY", "2024-01-22")` returns where a holiday
+expiry actually fell, with its circular. See the
 [calendar guide](docs/usage.md#exchange-calendar-and-trading-sessions).
 
 ## Dataset catalogue
@@ -185,8 +187,9 @@ flowchart TD
 
 **Freshness**
 
-- Price days are fetched only once complete. For Indian stock prices that's after 18:30 India time
-  (NSE equities normally close at 15:30, 15:35 from 3-Aug-2026). Before then, a price request stops at yesterday. Security-master observations and today's published calendar row may be requested during the day.
+- Price days are fetched only once complete. For Indian stock prices that's after 18:30 India time,
+  and for NSE symbols also not before the session's close plus 3 hours (a 19:00 Muhurat close
+  means 22:00). Before then, a price request stops at yesterday. Security-master observations and today's published calendar row may be requested during the day.
 - Cached age never triggers downloads by default. Sources may correct recent days, so use an
   explicit refresh when you want corrections. `Dataset(revalidate_cached=True, ...)` opts into
   the previous settle-day and snapshot-age revalidation behavior on reads.
@@ -227,12 +230,16 @@ flowchart TD
    and session-like holiday rows are `unknown`; years without an NSE holiday list fail and store
    nothing; hours apply only from dated circulars.
 
+11. **Session evidence can delay daily completeness, never advance it.** A late session (such as
+   Muhurat) holds back that day's prices until close plus publication lag. Holidays, unknown
+   days and calendar failures keep the fixed 18:30 cutoff.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
-`cache_hit` (DEBUG), `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`
-(INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`
-(WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
+`cache_hit` (DEBUG), `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`,
+`cutoff_delayed` (INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`,
+`skipped`, `calendar_unavailable` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
 `dataset`, `key` and `source`, so the logs can be sent somewhere as JSON later without code changes.
 
 ## Where the data is stored
@@ -387,8 +394,8 @@ AGENTS.md             where agents should start
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 - **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed
-  for 2024-01-01 to 2026-10-19; unplanned outages without circulars aren't captured, and the
-  price cache does not yet use session close times.
+  for 2024-01-01 to 2026-10-19; unplanned outages without circulars aren't captured, and late
+  sessions outside that window fall back to the fixed price cutoff.
 
 ## What's next
 

@@ -14,7 +14,9 @@ from dsc_datalake import (
     FetchFailedError,
     FetchResult,
     HistoryUnavailableError,
+    SessionUnknownError,
     Source,
+    adjust_expiry,
     as_known_at,
     daily_completeness,
 )
@@ -404,8 +406,10 @@ class FakePrices(Source):
 
     def __init__(self, bars):
         self.bars = bars
+        self.calls = []
 
     def fetch(self, request):
+        self.calls.append(request)
         symbol = request.key["symbol"]
         rows = [b for b in self.bars if b[0] == symbol and request.start <= b[1] <= request.end]
         prices = pd.DataFrame(
@@ -442,7 +446,10 @@ def test_completeness_separates_calendar_from_instrument_facts(calendar_lake, ns
     status = report.set_index(["symbol", "date"]).status
     assert len(calls) == 2  # one calendar fetch serves every instrument
     assert status["NSE:TCS", pd.Timestamp("2024-10-30")] == "present"
-    assert status["NSE:TCS", pd.Timestamp("2024-11-01")] == "fetched_before_close"
+    # The Muhurat session closes at 19:00, so its partial bar is not fetched at 18:31.
+    assert status["NSE:TCS", pd.Timestamp("2024-11-01")] == "session_not_closed"
+    stored = calendar_lake.summary(STOCK_DAILY_PRICES).set_index("key").stored_to
+    assert stored["NSE:TCS"] == date(2024, 10, 31)
     assert status["NSE:INFY", pd.Timestamp("2024-10-30")] == "missing"
     assert status["NSE:INFY", pd.Timestamp("2024-10-31")] == "reported_no_trade"
     assert status["NSE:INFY", pd.Timestamp("2024-11-01")] == "session_not_closed"
@@ -479,6 +486,21 @@ def test_completeness_reports_closed_unknown_and_awaiting_publication():
     assert later.set_index("date").status[pd.Timestamp("2024-01-30")] == "missing"
 
 
+def test_completeness_flags_bars_cached_before_their_session_closed():
+    calendar = frame_of(row("2024-11-01"))  # Muhurat 18:00-19:00
+    early = pd.DataFrame(
+        {
+            "symbol": ["NSE:TCS"],
+            "date": pd.to_datetime(["2024-11-01"]),
+            "volume": [10],
+            "fetched_at": [pd.Timestamp("2024-11-01 18:31", tz="Asia/Kolkata").tz_convert("UTC")],
+        }
+    )
+    now = datetime(2024, 11, 2, 9, 0, tzinfo=INDIA)
+    report = daily_completeness(calendar, early, ["NSE:TCS"], now)
+    assert report.status.tolist() == ["fetched_before_close"]
+
+
 def test_naive_times_are_refused():
     calendar = frame_of(row("2024-01-29"))
     with pytest.raises(ValueError, match="timezone-aware"):
@@ -494,3 +516,179 @@ def test_dataset_is_one_shared_unkeyed_item_with_exact_timestamps():
     assert exchange_calendar.columns.field("open_utc").type == pa.timestamp("us", tz="UTC")
     local = exchange_calendar.columns.field("open_local").type
     assert local == pa.timestamp("us", tz="Asia/Kolkata")
+
+
+# ----- Session-aware daily price cutoff -----
+
+
+@pytest.fixture
+def price_lake(calendar_lake):
+    days = [date(2024, 10, 28) + timedelta(days=n) for n in range(19)]
+    bars = [(symbol, day, 100) for symbol in ("NSE:TCS", "BSE:TCS") for day in days]
+    prices = FakePrices(bars)
+    calendar_lake.add_dataset(stock_daily_prices, prices)
+    calendar_lake.add_dataset(stock_corporate_actions, prices)
+    return calendar_lake, prices
+
+
+def test_muhurat_evening_bar_waits_for_session_close_plus_publication(price_lake, clock, caplog):
+    lake, prices = price_lake
+    clock.set_india_time(2024, 11, 1, 18, 31)
+    with caplog.at_level("INFO", logger="dsc_datalake"):
+        assert lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01").empty
+    assert prices.calls == [] and "cutoff_delayed" in caplog.text
+    clock.set_india_time(2024, 11, 1, 21, 59)
+    assert lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01").empty
+    clock.set_india_time(2024, 11, 1, 22, 0)  # 19:00 close + 3 hours
+    assert lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01").date.tolist() == [
+        pd.Timestamp("2024-11-01")
+    ]
+
+
+def test_normal_session_keeps_the_1830_cutoff(price_lake, clock):
+    lake, prices = price_lake
+    clock.set_india_time(2024, 10, 30, 18, 29)
+    assert lake.get_stock_prices("TCS", "2024-10-30", "2024-10-30").empty
+    clock.set_india_time(2024, 10, 30, 18, 30)
+    assert len(lake.get_stock_prices("TCS", "2024-10-30", "2024-10-30")) == 1
+
+
+def test_calendar_never_brings_the_cutoff_forward(price_lake, clock):
+    lake, prices = price_lake
+    clock.set_india_time(2024, 11, 15, 17, 0)  # trading holiday
+    lake.get_stock_prices("TCS", "2024-11-14", "2024-11-15")
+    assert [call.end for call in prices.calls] == [date(2024, 11, 14)]
+
+
+def test_bse_keys_keep_the_fixed_cutoff(price_lake, clock):
+    lake, prices = price_lake
+    clock.set_india_time(2024, 11, 1, 18, 31)
+    assert len(lake.get_stock_prices("BSE:TCS", "2024-11-01", "2024-11-01")) == 1
+
+
+def test_offline_price_reads_never_download_the_calendar(make_lake, nse, clock, caplog):
+    source, calls, _ = nse
+    prices = FakePrices([("NSE:TCS", date(2024, 10, 30), 100)])
+    first = make_lake()
+    first.add_dataset(stock_daily_prices, prices)
+    first.add_dataset(stock_corporate_actions, prices)
+    clock.set_india_time(2024, 10, 30, 20, 0)
+    first.get_stock_prices("TCS", "2024-10-30", "2024-10-30")
+    second = make_lake()
+    for dataset in (stock_daily_prices, stock_corporate_actions):
+        second.add_dataset(dataset, prices)
+    second.add_dataset(exchange_calendar, source)
+    with caplog.at_level("WARNING", logger="dsc_datalake"):
+        frame = second.get_stock_prices("TCS", "2024-10-30", "2024-10-30", cache="offline")
+    assert len(frame) == 1 and calls == []
+    assert "calendar_unavailable" in caplog.text
+
+
+def test_unavailable_calendar_falls_back_to_the_fixed_cutoff(price_lake, nse, clock, caplog):
+    lake, prices = price_lake
+    _, _, payloads = nse
+    payloads[master_url("trading", 2024)] = SourceError("NSE HTTP 403")
+    clock.set_india_time(2024, 11, 1, 18, 31)
+    with caplog.at_level("WARNING", logger="dsc_datalake"):
+        frame = lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01")
+    assert len(frame) == 1 and "calendar_unavailable" in caplog.text
+
+
+def test_session_cutoff_settings_are_validated():
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="publication_lag"):
+        replace(stock_daily_prices, publication_lag=timedelta(hours=-1))
+
+
+# ----- Holiday-adjusted expiry -----
+
+
+def calendar_between(first, last, trading=None):
+    start, end = date.fromisoformat(first), date.fromisoformat(last)
+    days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    return frame_of(*(row(day.isoformat(), "FO", trading=trading) for day in days))
+
+
+def test_late_holiday_expiry_follows_the_circular_not_a_generic_rule():
+    calendar = calendar_between("2024-01-15", "2024-01-22", lists(TRADING_2024))
+    midcap = adjust_expiry(calendar, "midcpnifty", "2024-01-22", notices=evidence.EXPIRY_NOTICES)
+    assert (midcap.effective, midcap.basis) == (date(2024, 1, 20), "circular")
+    assert midcap.evidence == "NSE/FAOP/60337"
+    assert midcap.available_at == utc("2024-01-19 18:30")
+    # Without a circular, special Saturday sessions are never chosen by rule.
+    other = adjust_expiry(calendar, "NIFTY", "2024-01-22", notices=evidence.EXPIRY_NOTICES)
+    assert (other.effective, other.basis) == (date(2024, 1, 19), "previous_regular_session_rule")
+
+
+def test_expiry_skips_a_later_special_drill_session():
+    calendar = calendar_between("2024-05-13", "2024-05-20", lists(TRADING_2024))
+    ruled = adjust_expiry(calendar, "MIDCPNIFTY", "2024-05-20")
+    confirmed = adjust_expiry(calendar, "MIDCPNIFTY", "2024-05-20", notices=evidence.EXPIRY_NOTICES)
+    assert ruled.effective == confirmed.effective == date(2024, 5, 17)
+    assert confirmed.evidence == "NSE/FAOP/62001"
+
+
+def test_expiry_adjustment_is_unknown_before_the_holiday_was_published():
+    calendar = calendar_between("2024-01-15", "2024-01-22", lists(TRADING_2024))
+    with pytest.raises(SessionUnknownError):
+        adjust_expiry(
+            calendar,
+            "MIDCPNIFTY",
+            "2024-01-22",
+            notices=evidence.EXPIRY_NOTICES,
+            known_at="2024-01-19T12:00:00+05:30",
+        )
+    known = adjust_expiry(
+        calendar,
+        "MIDCPNIFTY",
+        "2024-01-22",
+        notices=evidence.EXPIRY_NOTICES,
+        known_at="2024-01-20T00:00:00+05:30",
+    )
+    assert known.effective == date(2024, 1, 20)
+
+
+def test_expiry_on_a_muhurat_day_moves_to_the_previous_regular_session():
+    calendar = calendar_between("2025-10-14", "2025-10-21")
+    moved = adjust_expiry(calendar, "NIFTY", "2025-10-21")
+    assert (moved.effective, moved.adjusted) == (date(2025, 10, 20), True)
+
+
+def test_published_holiday_expiry_circulars_for_any_or_one_underlying():
+    christmas = calendar_between(
+        "2025-12-18", "2025-12-25", lists([("25-Dec-2025", "Christmas")], 2025)
+    )
+    assert adjust_expiry(
+        christmas, "BANKNIFTY", "2025-12-25", notices=evidence.EXPIRY_NOTICES
+    ).effective == date(2025, 12, 24)
+    mahavir = calendar_between(
+        "2026-03-24", "2026-03-31", lists([("31-Mar-2026", "Shri Mahavir Jayanti")], 2026)
+    )
+    every = adjust_expiry(mahavir, "RELIANCE", "2026-03-31", notices=evidence.EXPIRY_NOTICES)
+    assert (every.effective, every.evidence) == (date(2026, 3, 30), "NSE/FAOP/71876")
+
+
+def test_regular_expiry_day_is_unchanged_and_unknown_days_raise():
+    calendar = calendar_between("2024-01-08", "2024-01-11")
+    same = adjust_expiry(calendar, "NIFTY", "2024-01-11")
+    assert (same.effective, same.adjusted, same.basis) == (
+        date(2024, 1, 11),
+        False,
+        "scheduled_session",
+    )
+    unreviewed = calendar_between("2022-10-20", "2022-10-24")
+    with pytest.raises(SessionUnknownError):
+        adjust_expiry(unreviewed, "NIFTY", "2022-10-24")
+
+
+def test_lake_expiry_session_uses_stored_calendar_and_refuses_future(calendar_lake, nse):
+    result = calendar_lake.expiry_session("MIDCPNIFTY", "2024-05-20")
+    assert (result.effective, result.evidence) == (date(2024, 5, 17), "NSE/FAOP/62001")
+    with pytest.raises(ValueError, match="Future"):
+        calendar_lake.expiry_session("NIFTY", "2025-01-16")
+
+
+def test_every_expiry_notice_has_a_pinned_circular():
+    for notice in evidence.EXPIRY_NOTICES:
+        assert len(notice.circular.sha256) == 64 and notice.effective < notice.scheduled

@@ -4,7 +4,13 @@ from dsc_datalake.cache import CacheMissError, FetchFailedError
 from dsc_datalake.checks import DataCheckError, Problem
 from dsc_datalake.data_lake import DataLake, to_wide
 from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
-from dsc_datalake.datasets.exchange_calendar import as_known_at, daily_completeness
+from dsc_datalake.datasets.exchange_calendar import (
+    ExpiryAdjustment,
+    SessionUnknownError,
+    adjust_expiry,
+    as_known_at,
+    daily_completeness,
+)
 from dsc_datalake.datasets.security_master import (
     AmbiguousIdentityError,
     SecurityIdentity,
@@ -31,7 +37,10 @@ __all__ = [
     "AmbiguousIdentityError",
     "resolve_security",
     "as_known_at",
+    "adjust_expiry",
     "daily_completeness",
+    "ExpiryAdjustment",
+    "SessionUnknownError",
     "CacheMissError",
     "CacheMode",
     "DataCheckError",

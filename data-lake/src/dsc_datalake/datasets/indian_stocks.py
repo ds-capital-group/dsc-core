@@ -39,7 +39,8 @@ TICKER_PATTERN = re.compile(r"^[A-Z0-9&-]+$")
 
 INDIA_TIMEZONE = "Asia/Kolkata"
 DAY_COMPLETE_AT = time(18, 30)
-"""NSE closes at 15:30. Yahoo's final numbers for the day are usually in by 18:30."""
+"""NSE normally closes at 15:30. Yahoo's final numbers for the day are usually in by 18:30.
+Later sessions (Muhurat evenings, the 15:35 close from Aug 2026) delay this via session_segment."""
 
 ADJUST_CHOICES = ("none", "total_return")
 
@@ -70,6 +71,11 @@ def to_yahoo_ticker(symbol: str) -> str:
 
 def clean_stock_key(key: dict[str, str]) -> dict[str, str]:
     return {"symbol": clean_symbol(key["symbol"])}
+
+
+def nse_equity_session(key: dict[str, str]) -> str | None:
+    """NSE symbols follow the NSE equity (CM) session; BSE keeps the fixed cutoff."""
+    return "CM" if key["symbol"].startswith("NSE:") else None
 
 
 def check_corporate_actions(frame: pd.DataFrame) -> list[Problem]:
@@ -133,6 +139,7 @@ stock_daily_prices = Dataset(
     date_column="date",
     market_timezone=INDIA_TIMEZONE,
     day_complete_at=DAY_COMPLETE_AT,
+    session_segment=nse_equity_session,
     settle_days=2,
     # Yahoo rewrites all past prices after a split or bonus issue, so stored closes are
     # compared with re-fetched ones, and everything is fetched again if they differ.
@@ -171,6 +178,7 @@ stock_corporate_actions = Dataset(
     date_column="date",
     market_timezone=INDIA_TIMEZONE,
     day_complete_at=DAY_COMPLETE_AT,
+    session_segment=nse_equity_session,
     settle_days=2,
     keep_one_continuous_range=True,
     fetched_with=[STOCK_DAILY_PRICES],

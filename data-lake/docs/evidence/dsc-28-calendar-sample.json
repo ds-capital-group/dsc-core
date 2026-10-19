@@ -57,6 +57,13 @@
     {"segment": "FO", "effective_from": "2026-08-03", "open": "09:15", "close": "15:40", "evidence": ["NSE/FAOP/74467", "NSE/CMTR/75479"]},
     {"segment": "FO", "effective_from": "2026-12-07", "open": "09:15", "close": "15:45", "evidence": ["NSE/CMTR/76963"], "note": "SEBI-announced; expiring index contracts stop 15:30; after the review horizon"}
   ],
+  "expiry_adjustments": [
+    {"underlying": "MIDCPNIFTY", "scheduled": "2024-01-22", "effective": "2024-01-20", "evidence": "NSE/FAOP/60337", "published": "2024-01-19", "sha256": "5ec3a1540f4d5a3b5796b95e68962efbea4e7e017cb4ff8c9b119f311c151c38", "note": "Moved to the Saturday special session"},
+    {"underlying": "MIDCPNIFTY", "scheduled": "2024-05-20", "effective": "2024-05-17", "evidence": "NSE/FAOP/62001", "published": "2024-05-14", "sha256": "d2f8fb162153a452761196433c8c2b6779f88d61fe327e3a0404a4890d4aa19c", "note": "Not moved to the 18-May Saturday drill session"},
+    {"underlying": "BANKNIFTY", "scheduled": "2025-12-25", "effective": "2025-12-24", "evidence": "NSE/FAOP/65336", "published": "2024-11-29", "sha256": "54371bb2fa00744fb4d6c12b0ab513769b00591da003ac763726febf65962b2a"},
+    {"underlying": "*", "scheduled": "2026-03-31", "effective": "2026-03-30", "evidence": "NSE/FAOP/71876", "published": "2025-12-18", "sha256": "9fd9ecafba6e070458330133a439f83670748d71c431dd57a3ed6abad3fdadd2"},
+    {"underlying": "NIFTY", "scheduled": "2025-10-21", "effective": "2025-10-20", "evidence": "previous regular session rule; no circular recorded", "note": "Muhurat session excluded by rule"}
+  ],
   "verified_rows": [
     {"date": "2024-01-10", "segment": "CM", "trading_status": "open", "open_utc": "2024-01-10T03:45:00Z", "close_utc": "2024-01-10T10:00:00Z"},
     {"date": "2024-01-20", "segment": "CM/FO", "trading_status": "open", "session_type": "special", "status_evidence": "NSE/MSD/59999 (announced 2023-12-28 with split DR timings)", "hours_evidence": "NSE/MSD/60340 (regular timings, 2024-01-19)"},

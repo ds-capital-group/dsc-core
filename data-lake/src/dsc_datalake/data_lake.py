@@ -20,13 +20,15 @@ from typing import Any
 
 import pandas as pd
 
-from dsc_datalake.cache import Cache
+from dsc_datalake.cache import Cache, CacheMissError, FetchFailedError, logger
 from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest
 from dsc_datalake.datasets import STOCK_DAILY_PRICES
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
 from dsc_datalake.datasets.exchange_calendar import (
     DEFAULT_PUBLICATION_LAG,
     EXCHANGE_CALENDAR,
+    ExpiryAdjustment,
+    adjust_expiry,
     as_known_at,
     daily_completeness,
 )
@@ -38,6 +40,7 @@ from dsc_datalake.datasets.security_master import (
 )
 from dsc_datalake.date_ranges import to_date
 from dsc_datalake.settings import Settings
+from dsc_datalake.sources.nse_calendar_evidence import EXPIRY_NOTICES
 from dsc_datalake.sources.source import Source
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
@@ -73,7 +76,7 @@ class DataLake:
             settings.root, lock_timeout_seconds=settings.lock_timeout_seconds
         )
         self._clock = clock or _utc_now
-        self._cache = Cache(self.storage, settings, self._clock)
+        self._cache = Cache(self.storage, settings, self._clock, self._session_close)
         self._datasets: dict[str, tuple[Dataset, Source]] = {}
         if add_built_in_datasets:
             add_built_ins(self)
@@ -306,6 +309,29 @@ class DataLake:
         ].reset_index(drop=True)
         return as_known_at(frame, known_at) if known_at is not None else frame
 
+    def expiry_session(
+        self,
+        underlying: str,
+        scheduled: str | date,
+        *,
+        known_at: str | datetime | None = None,
+        cache: str = "normal",
+    ) -> ExpiryAdjustment:
+        """Where an NSE FO contract scheduled for `scheduled` actually expires, with evidence.
+
+        Uses circular-confirmed adjustments first, then the previous regular FO session.
+        Raises SessionUnknownError when the calendar can't decide, and ValueError for future
+        dates, which the calendar never stores.
+        """
+        dataset, _ = self._find(EXCHANGE_CALENDAR)
+        day = to_date(scheduled)
+        if day > self._clock().astimezone(dataset.timezone).date():
+            raise ValueError("Future expiries can't be checked; the calendar stops at today")
+        calendar = self.get_exchange_calendar(
+            day - timedelta(days=14), day, segments="FO", cache=cache
+        )
+        return adjust_expiry(calendar, underlying, day, notices=EXPIRY_NOTICES, known_at=known_at)
+
     def daily_completeness(
         self,
         symbols: Keys,
@@ -388,6 +414,32 @@ class DataLake:
         return self._cache.summary(found, source)
 
     # ----- Helpers -----
+
+    def _session_close(self, segment: str, day: date, cache: str) -> datetime | None:
+        """Close time of an open session from stored or on-demand calendar evidence.
+
+        Returns None (keep the fixed cutoff) when there is no calendar, the day is closed or
+        unknown, hours are unreviewed-missing, or the calendar can't be read. An offline price
+        read never triggers a calendar download.
+        """
+        if EXCHANGE_CALENDAR not in self._datasets:
+            return None
+        policy = "offline" if cache == "offline" else "normal"
+        try:
+            rows = self.get_exchange_calendar(day, day, segments=segment, cache=policy)
+        except (FetchFailedError, CacheMissError) as error:
+            logger.warning(
+                "calendar_unavailable: %s %s: %s; using the fixed daily cutoff",
+                segment,
+                day,
+                error,
+                extra={"event": "calendar_unavailable", "dataset": EXCHANGE_CALENDAR},
+            )
+            return None
+        if rows.empty or rows["trading_status"].iloc[0] != "open":
+            return None
+        close = rows["close_utc"].iloc[0]
+        return None if pd.isna(close) else close.to_pydatetime()
 
     def _find(self, name: str) -> tuple[Dataset, Source]:
         try:

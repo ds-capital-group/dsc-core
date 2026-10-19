@@ -100,7 +100,7 @@
         "cost": "Public NSE pages and circulars have no displayed download charge; firm-use and redistribution rights remain unaccepted",
         "quality_status": "Status/session-type consistency, hour/local/UTC consistency, evidence hashes and publication ordering checked; 2024-2026 annual lists reconciled to holiday masters (docs/evidence/dsc-28-calendar-sample.json); pre-2024 sessions not reconciled",
         "storage": "exchange_calendar/nse_exchange_calendar/all/data-<month>-<id>.parquet; _revisions manifests/receipts",
-        "consumer_api": "DataLake.get_exchange_calendar(start, end, segments=..., known_at=...); DataLake.daily_completeness(symbols, start, end, segment=...); as_known_at(frame, known_at); daily_completeness(calendar, bars, symbols, now)",
+        "consumer_api": "DataLake.get_exchange_calendar(start, end, segments=..., known_at=...); DataLake.daily_completeness(symbols, start, end, segment=...); DataLake.expiry_session(underlying, scheduled, known_at=...); as_known_at; adjust_expiry; daily_completeness",
         "price_basis": "Not a price dataset",
         "kind": "raw",
         "market": "NSE capital market (CM) and equity derivatives (FO) segments",
@@ -143,7 +143,8 @@
         ]
       },
       "acceptance": [
-        "Test trading versus settlement holidays, exceptional closures, weekend/Muhurat sessions, changed hours, India date-to-UTC conversion, publication/as-of timing, cache reuse, unavailable coverage and revision retention. DST tests are required only when a non-India venue is added."
+        "Test trading versus settlement holidays, exceptional closures, weekend/Muhurat sessions, changed hours, India date-to-UTC conversion, publication/as-of timing, cache reuse, unavailable coverage and revision retention. DST tests are required only when a non-India venue is added.",
+        "Demonstrate holiday-adjusted expiry and session-aware daily price completeness against dated circulars."
       ],
       "evidence": {
         "quality_checks": "tests/test_exchange_calendar.py",
@@ -220,7 +221,7 @@
         "owner": null,
         "source": "yahoo_finance (existing adapter); other sources remain candidates",
         "source_capabilities": "Daily date ranges by symbol; prices/actions fetched together; continuity/overlap integrity checks on misses",
-        "calendar": "Asia/Kolkata daily completeness cutoff 18:30; NSE session evidence is available separately via exchange_calendar/daily_completeness but does not change price caching",
+        "calendar": "Asia/Kolkata daily completeness cutoff 18:30, delayed for NSE symbols until the exchange_calendar CM session close plus 3 hours when reviewed evidence exists; never advanced",
         "schema_version": 1,
         "coverage": null,
         "frequency": "daily",
@@ -273,7 +274,7 @@
         "owner": null,
         "source": "yahoo_finance (existing adapter); other sources remain candidates",
         "source_capabilities": "Daily date ranges by symbol; prices/actions fetched together; continuity/overlap integrity checks on misses",
-        "calendar": "Asia/Kolkata daily completeness cutoff 18:30; NSE session evidence is available separately via exchange_calendar/daily_completeness but does not change price caching",
+        "calendar": "Asia/Kolkata daily completeness cutoff 18:30, delayed for NSE symbols until the exchange_calendar CM session close plus 3 hours when reviewed evidence exists; never advanced",
         "schema_version": 1,
         "coverage": null,
         "frequency": "daily (1d) only in initial delivery; intraday/tick data deferred",

@@ -522,6 +522,62 @@ UNREVIEWED_NOTICES = tuple(
 )
 
 
+@dataclass(frozen=True)
+class ExpiryNotice:
+    """A circular fixing where contracts scheduled to expire on a non-trading day expire instead."""
+
+    underlying: str
+    """Index symbol, or "*" for every FO contract scheduled on that day."""
+    scheduled: date
+    effective: date
+    circular: Circular
+
+
+EXPIRY_NOTICES = (
+    # Late holiday: expiry moved to the Saturday special session, not the previous Friday.
+    ExpiryNotice(
+        "MIDCPNIFTY",
+        date(2024, 1, 22),
+        date(2024, 1, 20),
+        next(h.evidence for h in LATE_HOLIDAYS if h.day == date(2024, 1, 22) and h.segment == "FO"),
+    ),
+    # Late holiday: expiry stayed on Friday despite the later Saturday disaster-recovery session.
+    ExpiryNotice(
+        "MIDCPNIFTY",
+        date(2024, 5, 20),
+        date(2024, 5, 17),
+        _c(
+            "NSE/FAOP/62001",
+            "2024-05-14",
+            "FAOP62001.pdf",
+            "d2f8fb162153a452761196433c8c2b6779f88d61fe327e3a0404a4890d4aa19c",
+        ),
+    ),
+    ExpiryNotice(
+        "BANKNIFTY",
+        date(2025, 12, 25),
+        date(2025, 12, 24),
+        _c(
+            "NSE/FAOP/65336",
+            "2024-11-29",
+            "FAOP65336.pdf",
+            "54371bb2fa00744fb4d6c12b0ab513769b00591da003ac763726febf65962b2a",
+        ),
+    ),
+    ExpiryNotice(
+        "*",
+        date(2026, 3, 31),
+        date(2026, 3, 30),
+        _c(
+            "NSE/FAOP/71876",
+            "2025-12-18",
+            "FAOP71876.pdf",
+            "9fd9ecafba6e070458330133a439f83670748d71c431dd57a3ed6abad3fdadd2",
+        ),
+    ),
+)
+
+
 def hours_rule(segment: str, day: date) -> HoursRule | None:
     """The regular-hours rule in force for `segment` on `day`, or None before the first rule."""
     rules = [r for r in HOURS_RULES if r.segment == segment and r.effective_from <= day]

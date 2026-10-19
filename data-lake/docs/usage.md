@@ -79,8 +79,10 @@ row was fetched, in UTC). Rows are sorted by the dataset's unique columns, e.g. 
 Days are pandas timestamps at midnight, without a time zone.
 
 **Price days that aren't over yet are never returned.** For Indian stocks a day counts as complete
-after 18:30 India time. Before then, a request that ends today stops at yesterday. Asking only
-for days in the future gives an empty table, not an error.
+after 18:30 India time, and for NSE symbols not before the session's close plus 3 hours (see
+[the session-aware cutoff](#session-aware-daily-price-cutoff)). Before then, a request that
+ends today stops at yesterday. Asking only for days in the future gives an empty table, not an
+error.
 
 ### `lake.get_stock_prices(symbols, start, end, *, adjust="none", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
 
@@ -435,7 +437,48 @@ close_utc, expected_available_at, has_bar, fetched_at, status`. The pure functio
 | `fetched_before_close` | The bar was fetched before the session closed (e.g. a Muhurat evening after the 18:30 price cutoff), so it may be partial. Refresh it. |
 
 Only NSE symbols are accepted. A suspension, delisting or no-trade is an instrument fact; this
-report never infers one from the calendar.
+report never infers one from the calendar. `fetched_before_close` can still appear for bars
+cached before the session-aware cutoff below existed.
+
+### Session-aware daily price cutoff
+
+For NSE symbols, `stock_daily_prices` and `stock_corporate_actions` treat a day as complete
+only after **both** the fixed 18:30 India cutoff **and** that day's CM session close plus
+3 hours (`Dataset.publication_lag`). On a Muhurat evening (1-Nov-2024, 18:00-19:00) the day
+is fetched from 22:00, not 18:31; from 3-Aug-2026 the 15:35 close moves the normal cutoff to
+18:35. The calendar can only delay the cutoff, never bring it forward. When the day is closed,
+unknown or without reviewed hours, or the calendar can't be read, the fixed cutoff applies; a
+read failure logs `calendar_unavailable`. A delay logs `cutoff_delayed`. `cache="offline"`
+price reads use only the stored calendar and never download it. BSE symbols keep the fixed
+cutoff. Normal price requests may fetch the current calendar year once (two small NSE files).
+
+### Holiday-adjusted expiry
+
+```python
+result = lake.expiry_session("MIDCPNIFTY", "2024-01-22")
+result.effective  # date(2024, 1, 20): the Saturday special session, per NSE/FAOP/60337
+lake.expiry_session("NIFTY", "2025-10-21").effective  # date(2025, 10, 20), Muhurat skipped
+```
+
+`expiry_session(underlying, scheduled, *, known_at=None, cache="normal")` returns an
+`ExpiryAdjustment` with `underlying, scheduled, effective, adjusted, basis, evidence,
+available_at`. You supply the scheduled expiry from the contract specification (for example
+"last Tuesday of the month"); the lake does not hold contract specifications.
+
+- `basis="circular"`: an NSE circular fixed the date for this underlying or for every
+  contract on that day (22-Jan-2024 to 20-Jan-2024; 20-May-2024 to 17-May-2024; BANKNIFTY
+  25-Dec-2025 to 24-Dec-2025; all 31-Mar-2026 contracts to 30-Mar-2026).
+- `basis="previous_regular_session_rule"`: no circular is recorded, so the expiry moves to the
+  most recent regular FO session. Special and Muhurat sessions are never chosen by rule,
+  because NSE used one Saturday session (20-Jan-2024) and declined another (18-May-2024).
+  Treat this as a derived answer and check the exchange contract file when it matters.
+- `basis="scheduled_session"`: the scheduled day was a regular session.
+
+An unknown day on the way (for example an unreviewed pre-2024 Muhurat day) raises
+`SessionUnknownError`. `known_at` hides holidays and circulars not yet published: on
+19-Jan-2024 the 22-Jan holiday was unknown, so the adjustment raises. Future dates raise
+`ValueError` because the calendar stops at today. The pure function `adjust_expiry(calendar,
+underlying, scheduled, *, notices=(), known_at=None)` works on a calendar frame you supply.
 
 ## Onboarding registry
 
@@ -477,6 +520,7 @@ All of these can be imported from `dsc_datalake`.
 | `DataIntegrityError` | Stored data bytes fail hash verification, or a committed manifest is missing. |
 | `UnknownIdentityError` | No proven symbol/ISIN mapping for the requested date and knowledge selection. |
 | `AmbiguousIdentityError` | Several identities/series match; reconcile evidence or specify series. |
+| `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment depends on. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |
 | `TemporarySourceError` | A rate limit or network problem. Trying again later may work. Yahoo calls are already retried a few times before this is raised. |
@@ -502,8 +546,8 @@ logging.basicConfig(level=logging.INFO)
 | Level | Events |
 | --- | --- |
 | DEBUG | `cache_hit` |
-| INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped` |
+| INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed` |
+| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable` |
 | ERROR | `data_rejected` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
@@ -551,6 +595,7 @@ example for mutual fund NAVs. The fields of `Dataset` that matter most:
 | `cache_mode` | `CacheMode.DATE_RANGE` for data over time, `CacheMode.SNAPSHOT` for data without dates. |
 | `date_column` | DATE_RANGE only. Must be `pa.date32()`. |
 | `market_timezone`, `day_complete_at` | When a day counts as complete. Defaults: India, 18:30. |
+| `session_segment`, `publication_lag` | Optional: a function from key to calendar segment (e.g. `"CM"`), and the delay after that session's close (default 3 hours). Can only delay completeness. |
 | `revalidate_cached` | Default False: only fetch missing data. True opts into age revalidation on reads. |
 | `settle_days` | How many days a source may still correct recent data (default 2). |
 | `snapshot_max_age` | SNAPSHOT age limit when revalidate_cached=True (default 1 day). |
@@ -566,6 +611,6 @@ lake won't ask for those days again.
 
 - Yahoo has little data for delisted Indian stocks, so backtests over it look better than reality.
 - Dated NSE equity observations support separate identity lookup. Historical rename/issuer/merger evidence and automatic joins to legacy Yahoo prices remain incomplete.
-- The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2024-01-01 to 2026-10-19; other years leave weekends and special sessions unknown. The price cache still uses its fixed 18:30 cutoff rather than session close times.
+- The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2024-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
 - v1 stores data only on this computer.
