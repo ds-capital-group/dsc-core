@@ -3,6 +3,9 @@
 DSC_DATALAKE_ROOT                   folder where all data is stored (default ~/lake-data)
 DSC_DATALAKE_MAX_PARALLEL_FETCHES   how many keys are fetched at the same time (default 4)
 DSC_DATALAKE_LOCK_TIMEOUT_SECONDS   how long to wait for another process's fetch (default 600)
+
+The Kite source separately reads DSC_KITE_API_KEY, DSC_KITE_ACCESS_TOKEN and
+DSC_KITE_CREDENTIALS (optional private JSON file). None are part of Settings or cache metadata.
 """
 
 from __future__ import annotations

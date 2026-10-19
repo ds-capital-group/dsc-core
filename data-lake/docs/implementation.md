@@ -38,6 +38,9 @@ flowchart TD
 | `storage/` | The `Storage` interface, `LocalStorage`, and key-to-folder-name escaping. |
 | `sources/` | The `Source` interface, the error types, retries, and `YahooFinanceSource`. |
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
+| `datasets/stock_candles.py` | Kite candle schema, granularity normalization and symbol/interval keys. |
+| `sources/kite_connect.py` | Read-only authenticated instrument lookup and historical candle requests. |
+| `examples/kite_login.py` | Manual loopback callback and token exchange; no scheduler. |
 
 Rule of thumb: `Cache` knows nothing about stocks or Yahoo, and `DataLake` knows nothing about
 how caching works. Anything specific to one kind of data goes into its `Dataset` definition
@@ -122,7 +125,7 @@ Stage only the months intersecting the changed range. Reuse references and hashe
 months; remove affected partition references when a refresh returns no rows for that month.
 Legacy whole-history files are rewritten into months on the first changed write. Standalone
 snapshot datasets use one `snapshot` partition. Reads/merge validation still load the whole
-item: this change reduces writes, not read-memory usage or intraday support.
+item: this change reduces writes, not read-memory usage. Intraday candles use the same monthly staging and full-item reads.
 
 Deletion publishes an empty group manifest (a tombstone), preserving the prior revision under
 the same retention rule. It is a cache removal, not an immediate physical privacy erasure.
@@ -269,6 +272,47 @@ These are all in `sources/yahoo_finance.py` and each one fixes a real problem:
 - Rows with no close only carry an action, so they go to corporate actions only.
 - Yahoo's split value 0 means "no split"; it's stored as `split_ratio` 1.0.
 
+### Kite Connect specifics
+
+`stock_price_candles` is separate from Yahoo's paired daily group. Its key is symbol plus
+canonical granularity. `DataLake.get_stock_prices` routes daily defaults to Yahoo and intraday
+defaults to Kite, with explicit source selection available. Never switch providers on error or
+merge differently adjusted prices into one cache item. Kite OHLCV is preserved without assuming
+Yahoo's split-adjusted semantics; corrections require explicit refresh. The adapter does not
+claim a cross-provider reconciled or point-in-time identifier history.
+
+Date-range coverage deliberately remains in completed **session days**. A separate `timestamp`
+column stores each candle's aware instant in UTC, while date derives in Asia/Kolkata before
+timezone removal. The 18:30 cutoff applies to all intervals. Never mark today's partial candle
+response as full-day coverage. No exchange calendar, intraday range tracking or resampling was
+introduced. Both symbol and granularity are in unique columns and storage keys, so retention,
+locks, empty coverage and snapshot pins work per interval without touching the generic cache.
+
+Kite instrument discovery uses its current NSE/BSE CSV, loaded on a cache miss and reused in
+memory per source instance/exchange. Exact EQ trading-symbol matches must be unique; no indices,
+derivatives, expired contracts or BSE numeric-code guessing. Recreate the lake/source if the
+provider instrument list changes; no daily dump refresh is scheduled. Receipts preserve the
+matched row, full-list hash and each original candle JSON body's base64 bytes in one envelope.
+The complete CSV is not retained and its hash alone cannot reconstruct it. The normalized rows
+include the matched instrument token. No provider publication time or exchange completeness
+evidence is fabricated from the candle timestamp or a successful API response.
+
+Requests use fixed `api.kite.trade` GET paths, version-3 and Authorization headers, with redirects
+disabled. Thirty-day inclusive, disjoint chunks fit every supported interval's request window.
+A failed chunk aborts the fetch; no range is published for the successful subset. HTTP 429,
+5xx and network errors use the existing retry contract. Auth/entitlement errors fail immediately;
+response bodies and arbitrary exception messages are not copied into logs. A source-instance
+rate lock spaces calls by 0.4 seconds by default (under 3 historical requests/second). This
+limit is not global across processes or independently constructed sources sharing an API key;
+callers must coordinate those workloads. The cache's per-key locks still prevent duplicate fills.
+
+Credentials resolve lazily at network time from constructor, environment or JSON file. They
+never enter `Source.settings()`; login renewal must not invalidate good stored data. The source
+does not need the app secret. The manual login example prompts for it, validates a random
+callback state, exchanges the request token and atomically writes only API key/access token
+outside the cache. It binds only loopback, suppresses callback URL logs, serves once and exits.
+It never uses browser cookies as API credentials. The data source has no order/holdings methods.
+
 ## Dividend adjustment is done when reading
 
 `adjust="total_return"` is an `after_read` step, not stored data. Total-return prices are pinned
@@ -383,6 +427,12 @@ you make a choice a future reader might otherwise undo.
     knowledge. Related-read callbacks pin actions to the prices' exact group revisions.
 16. **Monthly immutable partitions.** Reuse unaffected files between versions. This bounds
     write amplification without pretending reads are predicate-pushed or intraday-aware.
+
+17. **Candle granularity is storage identity, not an after-read option.** Each Kite interval has
+    independent coverage and current-plus-previous history. Keep Yahoo's daily schema and paired
+    action semantics unchanged. A separate UTC candle timestamp preserves intraday information
+    while completed-day coverage reuses the generic cache safely. Live-session coverage needs
+    a future finer-grained cache design; silently truncating a session into full coverage is unsafe.
 
 ## Planned next
 

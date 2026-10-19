@@ -22,8 +22,9 @@ import pandas as pd
 
 from dsc_datalake.cache import Cache
 from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest
-from dsc_datalake.datasets import STOCK_DAILY_PRICES
+from dsc_datalake.datasets import STOCK_DAILY_PRICES, stock_daily_prices
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
+from dsc_datalake.datasets.stock_candles import STOCK_PRICE_CANDLES, clean_granularity
 from dsc_datalake.settings import Settings
 from dsc_datalake.sources.source import Source
 from dsc_datalake.storage.local_storage import LocalStorage
@@ -182,20 +183,49 @@ class DataLake:
         end: str | date,
         *,
         adjust: str = "none",
+        granularity: str = "1d",
+        source: str | None = None,
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
     ) -> pd.DataFrame:
-        """Daily prices for Indian stocks: a shortcut for `get("stock_daily_prices", ...)`.
+        """Indian stock OHLCV. Daily Yahoo by default; intraday uses Kite Connect.
 
-        Args:
-            symbols: e.g. ["RELIANCE", "TCS", "BSE:INFY"]. Without an exchange, NSE is used.
-            start, end: First and last day wanted, both included.
-            adjust: "none" gives Yahoo's prices, which already include splits and bonus issues.
-                "total_return" also adjusts for dividends.
-            cache, on_error: As for `get`.
+        granularity: 1m, 3m, 5m, 10m, 15m, 30m, 60m or 1d. 1h aliases 60m.
+        source: None selects Yahoo for 1d and Kite otherwise. Explicit yahoo_finance or
+            kite_connect selects a provider. Providers and intervals never share cache coverage.
+        start/end: inclusive session dates, not intraday timestamp filters. Only completed
+            days (after 18:30 India time) are fetched. Kite returns timestamp (UTC) plus date.
+        adjust: total_return is supported only for Yahoo daily prices. Kite returns provider
+            OHLCV unchanged, without assuming Yahoo's adjustment basis.
         """
+        granularity = clean_granularity(granularity)
+        source = source or ("yahoo_finance" if granularity == "1d" else "kite_connect")
+        if source not in ("yahoo_finance", "kite_connect"):
+            raise ValueError("source must be yahoo_finance or kite_connect")
+        if source == "kite_connect":
+            if adjust != "none":
+                raise ValueError("Kite candles support only adjust='none'")
+            # Reuse the daily symbol cleaner and key validation, including generators/dicts.
+            keys = [
+                {**key, "granularity": granularity}
+                for key in self._make_keys(stock_daily_prices, symbols)
+            ]
+            return self.get(
+                STOCK_PRICE_CANDLES,
+                keys=keys,
+                start=start,
+                end=end,
+                cache=cache,
+                on_error=on_error,
+                snapshot_id=snapshot_id,
+                as_of=as_of,
+            )
+        if granularity != "1d":
+            raise ValueError(
+                "Yahoo Finance integration supports only granularity='1d'; use kite_connect"
+            )
         return self.get(
             STOCK_DAILY_PRICES,
             keys=symbols,

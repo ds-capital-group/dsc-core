@@ -821,6 +821,75 @@
       ],
       "evidence": {},
       "prohibited_uses": []
+    },
+    {
+      "dataset_id": "stock_price_candles",
+      "title": "Kite equity OHLCV candles by granularity",
+      "issue": "DSC-31",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "source": "kite_connect",
+        "source_capabilities": "NSE/BSE EQ candles: 1m,3m,5m,10m,15m,30m,60m,1d. Current instrument list resolves exact trading symbols; no historical identity coverage.",
+        "calendar": "Asia/Kolkata daily completeness cutoff 18:30; no session calendar yet",
+        "schema_version": 1,
+        "coverage": null,
+        "frequency": [
+          "1m",
+          "3m",
+          "5m",
+          "10m",
+          "15m",
+          "30m",
+          "60m",
+          "1d"
+        ],
+        "latency": null,
+        "effective_at": "Provider candle timestamp in UTC; India session date stored separately. Candle timestamp is not provider publication time.",
+        "available_at": null,
+        "revision": "Atomic group revisions, current plus one previous; Dataset.version remains the schema/semantic compatibility version",
+        "snapshot": "DataLake.snapshot and snapshot_id/as_of reads supported within two-version local-knowledge retention; provider publication history is not reconstructed",
+        "lineage": "Receipts retain matched instrument row, instrument-list SHA256 and original historical response bytes in a JSON/base64 envelope",
+        "license": null,
+        "cost": "Connect developer app displayed 500 credits per 30 days; verify entitlement and current account pricing",
+        "quality_status": "Schema and row checks implemented; provider reconciliation not accepted",
+        "storage": "stock_price_candles/kite_connect/<escaped-symbol>_<escaped-granularity>/data-<month>-<id>.parquet; group manifests and response receipts",
+        "consumer_api": "DataLake.get_stock_prices(..., granularity=\"5m\", source=\"kite_connect\")",
+        "price_basis": "Provider OHLCV unchanged; cross-provider adjustment equivalence not verified",
+        "kind": "raw",
+        "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
+        "keys": [
+          "symbol",
+          "granularity"
+        ],
+        "units": "Price in listing currency; volume in shares",
+        "fetched_at": "UTC receipt time; never a substitute for available_at",
+        "fetch_policy": "on_demand",
+        "missing_data_policy": "Unknown coverage stays unknown. Fetch requested missing keys/ranges; persist validated coverage. Source errors do not establish coverage. No scheduled daily refresh.",
+        "schema": [
+          "symbol",
+          "granularity",
+          "date",
+          "timestamp",
+          "instrument_token",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "fetched_at"
+        ]
+      },
+      "acceptance": [
+        "Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity."
+      ],
+      "evidence": {},
+      "prohibited_uses": [
+        "No live-session completeness claims: ingestion is limited to completed days after 18:30 Asia/Kolkata.",
+        "No point-in-time universe, delisting coverage or historical identifier claims from the current instrument list.",
+        "No cross-provider price adjustment equivalence or dividend total-return adjustment.",
+        "No commercial redistribution or production use until rights, coverage and reconciliation are verified."
+      ]
     }
   ]
 }

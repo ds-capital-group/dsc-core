@@ -65,7 +65,7 @@ they must not inherit daily-price clipping or settlement rules.
 
 ## Current implementation boundary
 
-The two Yahoo datasets are callable; all other entries are specifications. Current symbols
+Yahoo prices/actions and Kite candles are callable; the other entries are specifications. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and
@@ -74,4 +74,15 @@ and conservative; provider publication history, identities, coverage and reconci
 need dataset acceptance. Pins expire when their group revision leaves that two-version window.
 
 `metadata.schema` lists required fields for proposed datasets, not an implemented typed schema.
-The Yahoo entries list their actual v1 columns; the linked tickets own stable IDs and timestamp extensions.
+The Yahoo and Kite entries list their actual v1 columns; the linked tickets own stable IDs and timestamp extensions.
+
+
+## Kite equity candles
+
+`stock_price_candles` is a second callable dataset under DSC-31, alongside Yahoo daily prices.
+It is Limited: 1m/3m/5m/10m/15m/30m/60m/1d, completed sessions only, symbol plus granularity
+cache keys, aware UTC candle timestamps, raw response receipts and current-plus-previous history.
+Provider entitlement, instrument history/delistings, reconciliation, adjustment basis and usage
+rights still need verification before Ready. Current instrument discovery is not the DSC-27
+historical security master. [Consumer setup](usage.md#kite-credentials-and-session-renewal) is covered in the
+stock-price API section; manual login uses `examples/kite_login.py`.

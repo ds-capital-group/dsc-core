@@ -32,7 +32,7 @@ lake = DataLake(settings=Settings(max_parallel_fetches=8))
 | `DSC_DATALAKE_MAX_PARALLEL_FETCHES` | `4` | How many keys are fetched at the same time |
 | `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait while another process fetches the same item |
 
-A new lake already knows the two Indian stock datasets. Pass `add_built_in_datasets=False` if you
+A new lake knows the Yahoo daily prices/actions and Kite price-candle datasets. Pass `add_built_in_datasets=False` if you
 only want your own.
 
 Several programs can share one data folder at the same time. If two of them ask for the same
@@ -82,9 +82,96 @@ Days are pandas timestamps at midnight, without a time zone.
 after 18:30 India time. Before then, a request that ends today stops at yesterday. Asking only
 for days in the future gives an empty table, not an error.
 
-### `lake.get_stock_prices(symbols, start, end, *, adjust="none", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+### `lake.get_stock_prices(symbols, start, end, *, adjust="none", granularity="1d", source=None, cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
 
-A shortcut for `lake.get("stock_daily_prices", ...)`.
+Daily calls remain a shortcut for `lake.get("stock_daily_prices", ...)`. Set `granularity`
+to `1m`, `3m`, `5m`, `10m`, `15m`, `30m`, `60m` or `1d` (`1h` aliases `60m`).
+With `source=None`, daily requests use Yahoo and intraday requests use Kite Connect. Explicit
+`source="yahoo_finance"` supports only `1d`; `source="kite_connect"` supports every listed interval.
+Kite needs an authorized Connect app with historical-data entitlement, not a free Personal app.
+There is no automatic provider fallback, resampling, or price-basis conversion.
+Zerodha lists Connect at ₹500/month; its October 2026 active-trader policy awards 500 credits
+after a month with at least ₹2,000 brokerage, toward the next renewal. Verify your own current
+entitlement and balance: [plans](https://zerodha.com/products/api/),
+[active-trader credits](https://kite.trade/forum/discussion/16294/free-api-subscription-for-active-users).
+
+```python
+import os
+from dsc_datalake import DataLake
+
+# This file stays outside the repository and cache. Never put secrets in notebooks or commits.
+os.environ["DSC_KITE_CREDENTIALS"] = "/home/devesh/project/.kite/credentials.json"
+lake = DataLake()
+
+bars = lake.get_stock_prices(
+    "RELIANCE", "2025-01-02", "2025-01-03", granularity="5m", source="kite_connect"
+)
+print(bars.head())  # pandas DataFrame; a second identical call reuses the cache
+```
+
+Kite returns `symbol`, `granularity`, `date`, `timestamp`, `instrument_token`, `open`, `high`,
+`low`, `close`, `volume`, `fetched_at`. `timestamp` preserves the provider candle timestamp,
+normalized to timezone-aware UTC; `date` is its India session date, a naive midnight timestamp.
+For display use `bars["timestamp"].dt.tz_convert("Asia/Kolkata")`.
+For a wide intraday table use `to_wide(bars, "close", date_column="timestamp")`; the default
+`date_column="date"` is for daily rows and repeats within an intraday session. Volume is shares; prices are
+provider OHLCV unchanged. `adjust="total_return"` is rejected for Kite: Yahoo's split/dividend
+semantics have not been verified against Kite. Existing Yahoo daily output columns stay unchanged.
+
+Both bounds remain **inclusive session dates**, so a `5m` request fetches five-minute candles
+for full completed days, not a five-minute slice of the current session. All days are eligible
+after 18:30 Asia/Kolkata; there is no intraday/live-session cache yet. Historical `snapshot_id`
+and `as_of` reads preserve the existing no-fetch rule and current-plus-one-previous retention.
+
+Kite uses exact NSE/BSE `tradingsymbol` matches of instrument type EQ. For BSE use its trading
+symbol, not a numeric scrip code unless that is actually the provider symbol. Current instrument
+discovery does not prove historical identifier, delisting or universe coverage. The matched token
+and instrument-list hash are retained in the raw response receipt. A successful empty response
+establishes provider no-data coverage; API failures, malformed responses or failed chunks do not.
+It is not proof that every exchange candle exists. Explicit refresh is required for corrections.
+
+For the general API and history helpers use composite keys:
+
+```python
+key = {"symbol": "RELIANCE", "granularity": "5m"}
+pin = lake.snapshot("stock_price_candles", keys=key)
+bars = lake.get_stock_prices(
+    "RELIANCE", "2025-01-02", "2025-01-03", granularity="5m", snapshot_id=pin
+)
+lake.history("stock_price_candles", keys=key)
+lake.receipts("stock_price_candles", keys=key)
+# Generic get: lake.get("stock_price_candles", keys=key, start=..., end=...)
+```
+
+#### Kite credentials and session renewal
+
+| Variable | Meaning |
+| --- | --- |
+| `DSC_KITE_API_KEY` | Kite app's API key, needed only for downloads |
+| `DSC_KITE_ACCESS_TOKEN` | Authorized session token; normally expires at 06:00 next day |
+| `DSC_KITE_CREDENTIALS` | Optional JSON file containing `api_key` and `access_token` |
+
+Environment key/token values override matching file values. File credentials are reloaded on each
+network request. Renewing a session does not invalidate existing cache coverage; stored data can
+be read without credentials. No credentials are stored in cache settings, manifests or receipts.
+The constructor `dsc_datalake.sources.KiteConnectSource(api_key=..., access_token=...,
+credentials_file=...)` is also available when registering the dataset on a custom lake.
+
+To authorize your own app, register `http://127.0.0.1:8765/kite/callback` as its redirect URL,
+then run this foreground helper from `data-lake/` in WSL:
+
+```bash
+uv run python examples/kite_login.py --credentials /home/devesh/project/.kite/credentials.json
+```
+
+It prompts privately for the API secret, opens a five-minute callback listener on loopback,
+prints the official login URL for your browser, and saves only API key/session token to a
+mode-0600 file on Linux. The secret is not saved. If the browser login is canceled, the token
+exchange fails, or another service visits the callback first, rerun the helper. On Windows/WSL,
+localhost forwarding must work for port 8765. Restart it manually for session renewal; there
+is no daily login or data-refresh job. Keep files outside Git and outside the shared cache.
+Official details: [Kite login](https://kite.trade/docs/connect/v3/user/),
+[historical candles](https://kite.trade/docs/connect/v3/historical/).
 
 ```python
 prices = lake.get_stock_prices(["RELIANCE", "TCS"], start="2020-01-01", end="2024-12-31")
