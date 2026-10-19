@@ -12,9 +12,21 @@ from dsc_datalake.registry import READY_EVIDENCE, STATES, unresolved_governance
 def test_inventory_covers_every_onboarding_ticket():
     entries = load_registry()
     assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)}
-    assert len(entries) == 21
+    assert len(entries) == 22
     assert {e.metadata["fetch_policy"] for e in entries.values()} == {"on_demand"}
     assert not any(e.status == "Ready" for e in entries.values())
+
+
+def test_official_nse_bars_stay_limited_with_reviewable_evidence():
+    from pathlib import Path
+
+    entry = load_registry()["nse_equity_daily_prices"]
+    assert entry.status == "Limited" and entry.metadata["license"] is None
+    assert entry.metadata["price_basis"].startswith("raw")
+    root = Path(__file__).parent.parent
+    for reference in entry.evidence.values():
+        assert (root / reference.split("::")[0]).is_file(), reference
+    assert "raw" not in load_registry()["stock_daily_prices"].metadata["price_basis"].split()[0]
 
 
 def test_runtime_catalogue_ids_match_builtins(tmp_path):

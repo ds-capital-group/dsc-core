@@ -6,9 +6,9 @@ You ask for data. If it's already stored, you get it straight from storage. If i
 cache miss, fetches only the missing part from the data source, stores it, and returns it.
 
 v1 stores data on this computer and comes with daily prices and corporate actions for Indian
-stocks (NSE and BSE) from Yahoo Finance, plus official NSE identity, calendar, corporate-action
-and bhavcopy evidence. Any other kind of data can be added: mutual fund NAVs,
-transactions, reference lists, and so on.
+stocks (NSE and BSE) from Yahoo Finance, official unadjusted NSE daily equity prices built from
+NSE's bhavcopy files, plus official NSE identity, calendar and corporate-action evidence. Any
+other kind of data can be added: mutual fund NAVs, transactions, reference lists, and so on.
 
 For the full guide, see [`docs/usage.md`](docs/usage.md). To change the library, start with
 [`docs/implementation.md`](docs/implementation.md), which explains how it's built and why.
@@ -78,6 +78,26 @@ lake.summary("stock_daily_prices")  # a table of what's stored
 lake.list_datasets()  # every dataset and its source
 ```
 
+## Official NSE daily equity prices
+
+```python
+bars = lake.get_nse_equity_prices(["RELIANCE", "TCS"], "2024-10-21", "2024-10-31")
+eternal = lake.get_nse_equity_prices("INE758T01015", "2025-04-07", "2025-04-09", by="isin")
+coverage = lake.nse_equity_coverage(["RELIANCE", "HDFC"], "2024-10-21", "2024-11-03")
+pin = lake.snapshot_nse_equity_prices("2024-10-21", "2024-10-31")
+```
+
+NSE's own unadjusted end-of-day prices (INR per share, volume in shares, turnover in INR) with
+the published symbol, series and ISIN, session hours, the original file's URL and SHA-256, and
+when this lake committed it. Each session's whole-market file is downloaded once and shared by
+every stock, query and process; closed days are never requested. By default only equity shares
+in series `EQ`, `BE` and `BZ` are returned (ETFs in `EQ` are left out by their ISIN). `by="isin"`
+follows a rename; a symbol that carried two ISINs raises instead of being joined. Failed or
+missing sessions raise; days the calendar can't vouch for are reported, never filled. This is
+separate from the Yahoo prices above, which are provider-adjusted. See the
+[NSE price guide](docs/usage.md#official-nse-daily-equity-prices) and
+`examples/nse_equity_prices.py`.
+
 ## Equity security identities
 
 ```python
@@ -144,7 +164,8 @@ intraday, ticks and live feeds are deferred. Options datasets below remain propo
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
 Yahoo daily prices/actions, NSE security observations, the NSE exchange calendar, NSE
-corporate-action evidence and NSE bhavcopy reference files are callable; all remain Limited. Unknown fields are null.
+corporate-action evidence, NSE bhavcopy files and the official NSE equity bars built from them
+(`nse_equity_daily_prices`) are callable; all remain Limited. Unknown fields are null.
 Snapshot pins and historical reads are supported with current-plus-one-previous retention.
 Provider reconciliation and verified rights/coverage are still required before any dataset is Ready.
 
@@ -273,13 +294,17 @@ flowchart TD
 15. **Point-in-time ledgers never see later information.** `known_at` uses notice dissemination
    times or the lake's first sight of each revision, never an ex-date.
 
+16. **Official NSE bars are never filled, fabricated or relabelled.** A missing file on an open
+   session is an error; an absent instrument has no bar; NSE's `0` placeholders are NaN, not
+   prices; nothing is forward-filled; Yahoo prices are never presented as exchange raw data.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
 `cache_hit` (DEBUG), `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`,
 `cutoff_delayed` (INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`,
 `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`,
-`calendar_unverified`, `calendar_unreviewed_change` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
+`calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
 `dataset`, `key` and `source`, so the logs can be sent somewhere as JSON later without code changes.
 
 ## Where the data is stored
@@ -325,7 +350,7 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | `security_master` | Dated equity identity rows, validity/knowledge evidence and source hashes; see the identity guide |
 | `exchange_calendar` | NSE CM/FO session status, local and UTC hours, settlement holidays, publication times and evidence; see the calendar guide |
 | `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log` | NSE action records, related announcements and one log row per observation (raw ledger evidence); read with `get_corporate_action_ledger` |
-| `nse_cm_bhavcopy` | NSE's raw CM bhavcopy for one session, keyed by session date; read with `get_bhavcopy` |
+| `nse_cm_bhavcopy` | NSE's raw CM bhavcopy for one session, keyed by session date; read with `get_bhavcopy`, or across dates and stocks with `get_nse_equity_prices` (which stores nothing else) |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
   Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
@@ -393,7 +418,7 @@ the source really has no data for those days.
 
 ```bash
 uv run pytest              # unit tests; they never touch the network
-uv run pytest -m live      # also checks real Yahoo Finance data (needs the internet)
+uv run pytest -m live      # only the live checks against real Yahoo Finance and NSE (needs the internet)
 uv run ruff check . && uv run ruff format --check .
 ```
 
@@ -417,9 +442,10 @@ src/dsc_datalake/
   settings.py         settings from environment variables
   storage/            the Storage interface, LocalStorage, safe folder names
   sources/            Source, Yahoo, NSE security-master, calendar, corporate-action and bhavcopy sources
-  datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors
+  datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors,
+                      official NSE equity bars and coverage (nse_equity_prices.py)
 tests/                unit tests, plus live tests marked "live"
-examples/             quickstart, corporate actions, and the live corporate-action reconciliation
+examples/             quickstart, corporate actions, NSE equity prices, and the live reconciliations
 docs/                 usage guide and implementation notes
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
@@ -436,7 +462,9 @@ AGENTS.md             where agents should start
   fine for building and research, but switch to a licensed source before trading real money.
   That means writing a new `Source` class, not changing the lake.
 - **Survivorship bias.** Yahoo has little data for delisted Indian stocks, so backtests over
-  Yahoo data look better than reality.
+  Yahoo data look better than reality. Official NSE bars include delisted stocks for the
+  sessions they traded, but only for the identifiers you ask for: there is no historical
+  universe yet, and a missing bar doesn't prove a suspension or delisting.
 - **NSE terms.** NSE's terms of use prohibit systematic or automated data collection and use for
   simulation, and allow downloads for personal, non-commercial or educational purposes. That
   covers every NSE source here; whether this use is permitted is an open owner decision.
@@ -457,6 +485,5 @@ These are planned as separate pieces of work:
 - An S3 storage backend (an `S3Storage` class behind the same `Storage` interface).
 - An API layer on top of the library.
 - More datasets: mutual fund NAV history, the mutual fund scheme list, broker transactions, and
-  NSE bhavcopy files (official daily files that include delisted stocks, which fixes the
-  survivorship bias above).
+  historical universes, so official NSE bars can be selected without survivorship bias.
 - An MCP server so AI agents can query the lake. Ingestion stays on demand.

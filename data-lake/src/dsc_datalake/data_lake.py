@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import Any
 import pandas as pd
 
 from dsc_datalake.cache import Cache, CacheMissError, FetchFailedError, logger
+from dsc_datalake.checks import DataCheckError
 from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest, key_label
 from dsc_datalake.datasets import STOCK_DAILY_PRICES
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
@@ -53,20 +55,60 @@ from dsc_datalake.datasets.exchange_calendar import (
 )
 from dsc_datalake.datasets.indian_stocks import clean_symbol
 from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY
+from dsc_datalake.datasets.nse_equity_prices import (
+    ARCHIVE_MISSING_OPEN,
+    ARCHIVE_MISSING_UNKNOWN,
+    CALENDAR_FIRST_YEAR,
+    CLOSED,
+    DEFAULT_EQUITY_SERIES,
+    FAILED_STATUSES,
+    FETCH_FAILED,
+    FUTURE,
+    HISTORY_UNAVAILABLE,
+    IDENTITY_MODES,
+    INVALID_FILE,
+    NOT_IN_SNAPSHOT,
+    NOT_STORED,
+    NOT_YET_AVAILABLE,
+    NSE_EQUITY_PRICES,
+    SESSION_COLUMNS,
+    STORED_EMPTY,
+    UNKNOWN_NOT_PROBED,
+    UNKNOWN_NOT_STORED,
+    UNRESOLVED_STATUSES,
+    VALID,
+    NseEquityCoverage,
+    build_bars,
+    build_coverage,
+    check_identity,
+    describe_failures,
+    match_session,
+    normalize_identifiers,
+    normalize_series,
+)
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     SecurityIdentity,
+    UnknownIdentityError,
     resolve_security,
 )
 from dsc_datalake.date_ranges import to_date
 from dsc_datalake.registry import load_registry, unresolved_governance
 from dsc_datalake.revisions import HistoryUnavailableError
 from dsc_datalake.settings import Settings
+from dsc_datalake.sources.nse_bhavcopy import (
+    INDIA,
+    PUBLICATION_LAG,
+    PUBLISHED_AFTER,
+    ArchiveMissingError,
+    InvalidArchiveError,
+    SessionNotFinalError,
+)
 from dsc_datalake.sources.nse_calendar_evidence import (
     EXCEPTIONS_REVIEWED_THROUGH,
     EXPIRY_NOTICES,
 )
-from dsc_datalake.sources.source import Source
+from dsc_datalake.sources.source import Source, SourceError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
 
@@ -562,6 +604,413 @@ class DataLake:
             as_of=as_of,
         )
 
+    # ----- Official NSE daily equity prices -----
+
+    def get_nse_equity_prices(
+        self,
+        identifiers: str | Iterable[str],
+        start: str | date,
+        end: str | date,
+        *,
+        by: str = "symbol",
+        series: str | Iterable[str] = DEFAULT_EQUITY_SERIES,
+        identity: str = "strict",
+        probe_unknown_weekends: bool = False,
+        cache: str = "normal",
+        on_error: str = "raise",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Official, unadjusted NSE daily equity bars for [start, end], both included.
+
+        Built from the shared `nse_cm_bhavcopy` session files: each missing session is fetched
+        once and reused for every instrument, query and process. Days the CM calendar shows
+        closed are not fetched. `by` is "symbol" (the ticker as published each day), "isin" or
+        "instrument_id" (follow one ISIN through renames). `series` defaults to EQ, BE and BZ,
+        and rows whose ISIN isn't an equity share (ETFs, debt, preference shares...) are left
+        out. Failed sessions raise (or are skipped with on_error="skip"); calendar-unknown days
+        without a file are logged as `session_coverage_unresolved`. See
+        `nse_equity_coverage` for the full picture and `docs/usage.md` for the columns.
+        """
+        if on_error not in ("raise", "skip"):
+            raise ValueError("on_error must be 'raise' or 'skip'")
+        if identity not in IDENTITY_MODES:
+            raise ValueError(f"identity must be one of {IDENTITY_MODES}, not {identity!r}")
+        run = self._nse_equity_run(
+            identifiers,
+            start,
+            end,
+            by=by,
+            series=series,
+            probe_unknown_weekends=probe_unknown_weekends,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+        sessions = run["sessions"]
+        failed = sessions[sessions["file_status"].isin(FAILED_STATUSES)]
+        if not failed.empty:
+            if on_error == "raise":
+                raise _session_failure(failed, run["errors"])
+            for day, reason in describe_failures(failed).items():
+                logger.warning(
+                    "skipped: %s %s: %s",
+                    NSE_CM_BHAVCOPY,
+                    day,
+                    reason,
+                    extra={"event": "skipped", "dataset": NSE_CM_BHAVCOPY, "key": day},
+                )
+        unresolved = sessions[sessions["file_status"].isin(UNRESOLVED_STATUSES)]
+        if not unresolved.empty:
+            counts = unresolved["file_status"].value_counts().to_dict()
+            logger.warning(
+                "session_coverage_unresolved: %s day(s) have no file and no proof of closure "
+                "(%s); they are not filled. See nse_equity_coverage",
+                len(unresolved),
+                ", ".join(f"{k}={v}" for k, v in sorted(counts.items())),
+                extra={
+                    "event": "session_coverage_unresolved",
+                    "dataset": NSE_CM_BHAVCOPY,
+                    "days": [str(d.date()) for d in unresolved["date"]],
+                },
+            )
+        presence = run["presence"]
+        no_isin = presence[presence["instrument_status"] == "isin_not_in_file"]
+        if not no_isin.empty:
+            message = (
+                f"{no_isin['date'].nunique()} session file(s) have no ISIN column (NSE files "
+                f"before 22-Jun-2011), so by={run['by']!r} can't find {sorted(set(no_isin['query']))} "
+                "there; query by='symbol' with identity='unresolved' for those dates"
+            )
+            if identity == "strict":
+                raise UnknownIdentityError(message)
+            logger.warning(
+                "session_coverage_unresolved: %s",
+                message,
+                extra={"event": "session_coverage_unresolved", "dataset": NSE_CM_BHAVCOPY},
+            )
+        if identity == "strict":
+            check_identity(run["bars"], run["by"])
+        return run["bars"]
+
+    def nse_equity_coverage(
+        self,
+        identifiers: str | Iterable[str],
+        start: str | date,
+        end: str | date,
+        *,
+        by: str = "symbol",
+        series: str | Iterable[str] = DEFAULT_EQUITY_SERIES,
+        probe_unknown_weekends: bool = False,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> NseEquityCoverage:
+        """What `get_nse_equity_prices` would find, without raising for failed sessions.
+
+        Same fetching rules as the price call (cache="offline" never fetches). Reports every
+        day's calendar status and file outcome, each instrument's presence per valid file,
+        identity status and first/last observed dates. Observed dates are not listing dates.
+        """
+        run = self._nse_equity_run(
+            identifiers,
+            start,
+            end,
+            by=by,
+            series=series,
+            probe_unknown_weekends=probe_unknown_weekends,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+            strict_calendar=False,
+        )
+        return build_coverage(
+            run["queries"],
+            run["sessions"],
+            run["presence"],
+            run["bars"],
+            by=run["by"],
+            series=run["series"],
+            limitations=run["notes"],
+        )
+
+    def snapshot_nse_equity_prices(self, start: str | date, end: str | date) -> str:
+        """Pin every stored session file in [start, end] together with the CM calendar.
+
+        Never fetches: run the price query first. Raises CacheMissError when no session file
+        in the range is stored. Read the pin with `get_nse_equity_prices(..., snapshot_id=pin)`
+        for any identifiers within the range. Each part follows normal two-version retention,
+        so a pin expires when a pinned session file or the calendar is replaced twice.
+        """
+        first, last = to_date(start), to_date(end)
+        if first > last:
+            raise ValueError("start must not be after end")
+        dataset, source = self._find(NSE_CM_BHAVCOPY)
+        stored = self._cache.summary(dataset, source)
+        sessions = sorted(
+            key
+            for key, current in zip(stored["key"], stored["is_current"], strict=True)
+            if bool(current) and first <= date.fromisoformat(key) <= last
+        )
+        if not sessions:
+            raise CacheMissError(
+                f"No NSE session file is stored for {first} to {last}; run "
+                "get_nse_equity_prices for the range first"
+            )
+        files = self._cache.snapshot([dataset], source, [{"session": s} for s in sessions])
+        calendar = None
+        if EXCHANGE_CALENDAR in self._datasets:
+            try:
+                calendar = self.snapshot(EXCHANGE_CALENDAR)
+            except CacheMissError:
+                calendar = None
+        return self._cache.bundle_snapshot(
+            NSE_EQUITY_PRICES,
+            {NSE_CM_BHAVCOPY: files, EXCHANGE_CALENDAR: calendar},
+            start=first.isoformat(),
+            end=last.isoformat(),
+            sessions=sessions,
+        )
+
+    def _nse_equity_run(
+        self,
+        identifiers,
+        start,
+        end,
+        *,
+        by,
+        series,
+        probe_unknown_weekends,
+        cache,
+        snapshot_id,
+        as_of,
+        strict_calendar=True,
+    ) -> dict:
+        """Plan every day, read or fetch its session file, and match the identifiers.
+
+        A weekday the calendar doesn't show closed is *required*: offline or historical reads
+        that lack its file fail. A 404 for it is a failure when the calendar shows it open or
+        couldn't be read, and unresolved only when the calendar says unknown (or, before 2011,
+        has nothing). Weekends without calendar proof stay unresolved.
+        """
+        queries = normalize_identifiers(identifiers, by)
+        selected = normalize_series(series)
+        first, last = to_date(start), to_date(end)
+        if first > last:
+            raise ValueError("start must not be after end")
+        if cache not in ("normal", "refresh", "offline"):
+            raise ValueError("cache must be 'normal', 'refresh' or 'offline'")
+        if snapshot_id is not None and as_of is not None:
+            raise ValueError("Use snapshot_id or as_of, not both")
+        if (snapshot_id is not None or as_of is not None) and cache == "refresh":
+            raise ValueError("Historical reads never refresh or fetch")
+        dataset, source = self._find(NSE_CM_BHAVCOPY)
+        pin = None
+        mode = cache
+        if snapshot_id is not None:
+            pin = self._cache.snapshot_info(snapshot_id)
+            if pin.get("kind") != NSE_EQUITY_PRICES:
+                raise ValueError("Use a pin from snapshot_nse_equity_prices")
+            if first < date.fromisoformat(pin["start"]) or last > date.fromisoformat(pin["end"]):
+                raise ValueError(
+                    f"The pin covers {pin['start']} to {pin['end']}; {first} to {last} is outside"
+                )
+            mode = "snapshot"
+        elif as_of is not None:
+            mode = "as_of"
+        now = self._clock()
+        historical = mode in ("snapshot", "as_of")
+        # Like other historical reads, pinned/as_of reads don't clip to today: a day without
+        # retained coverage fails instead of being reported as "future".
+        today = date.max if historical else now.astimezone(dataset.timezone).date()
+        calendar, notes, unavailable = self._cm_calendar(
+            first, min(last, today), mode=mode, pin=pin, as_of=as_of, strict=strict_calendar
+        )
+        pinned = set(pin["sessions"]) if pin else set()
+
+        def plan(day: date) -> dict:
+            row = calendar.get(day)
+            if row is not None:
+                status = row["trading_status"]
+            elif day.year < CALENDAR_FIRST_YEAR:
+                status = "no_nse_calendar"
+            elif day.year in unavailable or EXCHANGE_CALENDAR not in self._datasets:
+                status = "calendar_unavailable"
+            else:
+                status = "unknown"
+            record = {
+                "date": pd.Timestamp(day),
+                "calendar_status": status,
+                "session_type": row["session_type"] if row is not None else None,
+                "session_open_utc": row["open_utc"] if row is not None else pd.NaT,
+                "session_close_utc": row["close_utc"] if row is not None else pd.NaT,
+                "file_status": None,
+                "detail": None,
+            }
+            if day > today:
+                record["file_status"] = FUTURE
+            elif status == "closed":
+                record["file_status"] = CLOSED
+            elif day == today and not _session_final(now, status, record["session_close_utc"]):
+                record["file_status"] = NOT_YET_AVAILABLE
+                record["detail"] = "today's file is final only after 18:30 and close + 3 hours"
+            return record
+
+        def read(record: dict) -> tuple[dict, pd.DataFrame | None, Exception | None]:
+            day = record["date"].date()
+            key = {"session": day.isoformat()}
+            status = record["calendar_status"]
+            weekday = day.weekday() < 5
+            known_open = status == "open"
+            expected = known_open or (status == "calendar_unavailable" and weekday)
+            required = known_open or weekday
+            try:
+                if mode == "snapshot":
+                    if day.isoformat() not in pinned:
+                        record["file_status"] = NOT_IN_SNAPSHOT if required else UNKNOWN_NOT_STORED
+                        return record, None, None
+                    frame = self._cache.historical(
+                        dataset,
+                        source,
+                        [key],
+                        None,
+                        None,
+                        snapshot_id=pin["components"][NSE_CM_BHAVCOPY],
+                    )
+                elif mode == "as_of":
+                    frame = self._cache.historical(dataset, source, [key], None, None, as_of=as_of)
+                else:
+                    policy = mode
+                    if mode != "offline" and not required and not probe_unknown_weekends:
+                        policy = "offline"
+                    try:
+                        frame = self._cache.get(
+                            [dataset], source, [key], None, None, cache=policy, on_error="raise"
+                        )
+                    except CacheMissError:
+                        if policy == "offline" and mode != "offline":
+                            record["file_status"] = UNKNOWN_NOT_PROBED
+                            record["detail"] = "calendar-unknown weekend; probe_unknown_weekends"
+                            return record, None, None
+                        raise
+            except FetchFailedError as failure:
+                error = next(iter(failure.failures.values()))
+                record["file_status"] = _failure_status(error, expected)
+                record["detail"] = str(error)
+                return record, None, error
+            except CacheMissError as error:
+                record["file_status"] = NOT_STORED if required else UNKNOWN_NOT_STORED
+                record["detail"] = "not stored; cache='offline' never fetches"
+                return record, None, error
+            except HistoryUnavailableError as error:
+                # A key with any stored history had, or may have had, a file the read can't
+                # reproduce; only a never-stored unknown weekend is merely unresolved.
+                kept = mode == "snapshot" or self._cache.has_history(dataset, source, key)
+                if required or kept:
+                    record["file_status"] = HISTORY_UNAVAILABLE
+                else:
+                    record["file_status"] = UNKNOWN_NOT_STORED
+                record["detail"] = str(error)
+                return record, None, error
+            parts = frame.attrs.pop("_dsc_selection", [])
+            revision_id, published_at = self._cache.selection_revision(parts[0])
+            record["revision_id"] = revision_id
+            record["available_at"] = pd.Timestamp(published_at) if published_at else pd.NaT
+            if frame.empty:
+                record["file_status"] = STORED_EMPTY
+                record["detail"] = "stored empty when the calendar showed the day closed"
+                return record, None, None
+            first_row = frame.iloc[0]
+            record.update(
+                file_status=VALID,
+                file_format=first_row["file_format"],
+                rows_in_file=len(frame),
+                evidence_url=first_row["evidence_url"],
+                evidence_sha256=first_row["evidence_sha256"],
+                fetched_at=first_row["fetched_at"],
+            )
+            return record, frame, None
+
+        days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+        planned = [plan(day) for day in days]
+        todo = [record for record in planned if record["file_status"] is None]
+        workers = max(1, min(self.settings.max_parallel_fetches, len(todo) or 1))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(read, todo))
+        errors: dict[str, Exception] = {}
+        matched, presence = [], []
+        for record, frame, error in results:
+            if error is not None and record["file_status"] in FAILED_STATUSES:
+                errors[str(record["date"].date())] = error
+            if frame is None:
+                continue
+            rows, found = match_session(frame, queries, by, selected)
+            matched.append(rows)
+            presence += [dict(p, date=record["date"]) for p in found]
+        sessions = pd.DataFrame(planned).reindex(columns=SESSION_COLUMNS)
+        sessions["rows_in_file"] = sessions["rows_in_file"].astype("Int64")
+        presence_frame = pd.DataFrame(
+            presence,
+            columns=["query", "date", "instrument_status", "symbols", "series", "isins", "bars"],
+        )
+        bars = build_bars(matched, sessions, presence_frame, by=by)
+        return {
+            "queries": queries,
+            "by": by,
+            "series": selected,
+            "sessions": sessions,
+            "presence": presence_frame,
+            "bars": bars,
+            "errors": errors,
+            "notes": notes,
+        }
+
+    def _cm_calendar(self, first: date, last: date, *, mode, pin, as_of, strict=True):
+        """CM calendar rows by date for the range, read year by year under the same mode.
+
+        Returns (rows, notes, unavailable years). A missing or failed year adds a note; its
+        weekdays are then treated as expected sessions. An expired pinned or as_of calendar
+        raises HistoryUnavailableError (never replaced by today's) unless `strict=False`, which
+        the coverage report uses to report it instead.
+        """
+        rows: dict[date, dict] = {}
+        notes: list[str] = []
+        unavailable: set[int] = set()
+        if last < first:
+            return rows, notes, unavailable
+        if EXCHANGE_CALENDAR not in self._datasets:
+            notes.append("No exchange calendar in this lake: every day is calendar-unavailable.")
+            return rows, notes, unavailable
+        for year in range(first.year, last.year + 1):
+            a, b = max(first, date(year, 1, 1)), min(last, date(year, 12, 31))
+            if year < CALENDAR_FIRST_YEAR:
+                notes.append(f"{year}: NSE publishes no holiday master; days are calendar-unknown.")
+                continue
+            try:
+                if mode == "snapshot":
+                    calendar_pin = pin["components"].get(EXCHANGE_CALENDAR)
+                    if calendar_pin is None:
+                        notes.append(f"{year}: the calendar was not stored when pinned.")
+                        unavailable.add(year)
+                        continue
+                    frame = self.get_exchange_calendar(
+                        a, b, segments="CM", snapshot_id=calendar_pin
+                    )
+                elif mode == "as_of":
+                    frame = self.get_exchange_calendar(a, b, segments="CM", as_of=as_of)
+                else:
+                    policy = "offline" if mode == "offline" else "normal"
+                    frame = self.get_exchange_calendar(a, b, segments="CM", cache=policy)
+            except (FetchFailedError, CacheMissError, HistoryUnavailableError) as error:
+                if isinstance(error, HistoryUnavailableError) and strict:
+                    raise
+                notes.append(f"{year}: CM calendar unavailable ({type(error).__name__}).")
+                unavailable.add(year)
+                continue
+            for record in frame.to_dict("records"):
+                rows[record["session_date"].date()] = record
+        return rows, notes, unavailable
+
     def get_adjustment_factors(
         self,
         symbols: Keys,
@@ -669,6 +1118,17 @@ class DataLake:
             price_basis = "provider_adjusted"
         elif price_basis is None:
             raise ValueError("Declare price_basis for caller-supplied prices, e.g. 'raw'")
+        elif prices.attrs.get("dsc_frame") != NSE_EQUITY_PRICES:  # adjust_prices names the fix
+            names = [symbols] if isinstance(symbols, str | dict) else list(symbols or [])
+            requested = {clean_symbol(str(name)) for name in names}
+            given = set(prices["symbol"].dropna().astype(str)) if "symbol" in prices else set()
+            if not given <= requested:
+                # Factors are fetched for `symbols` only; other price symbols would silently
+                # get none and come back labelled adjusted.
+                raise ValueError(
+                    f"prices['symbol'] {sorted(given - requested)} isn't among the requested "
+                    f"symbols {sorted(requested)}; use the same NSE:<current symbol> for both"
+                )
         last = max(to_date(end), to_date(anchor)) if anchor is not None else to_date(end)
         factors = self.get_adjustment_factors(
             symbols,
@@ -845,7 +1305,7 @@ class DataLake:
 
     def _cm_session_row(self, day: date) -> tuple[str, datetime | None]:
         """CM trading status and close for one day; ("unknown", None) when it can't be read."""
-        if EXCHANGE_CALENDAR not in self._datasets:
+        if EXCHANGE_CALENDAR not in self._datasets or day.year < CALENDAR_FIRST_YEAR:
             return "unknown", None
         try:
             rows = self.get_exchange_calendar(day, day, segments="CM")
@@ -919,6 +1379,40 @@ def to_wide(
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _session_final(now: datetime, status: str, close) -> bool:
+    """Today's file can be final: the source's own rule, applied before asking it."""
+    if now.astimezone(INDIA).time() < PUBLISHED_AFTER:
+        return False
+    if pd.notna(close):
+        return now >= close + PUBLICATION_LAG
+    return status == "closed"
+
+
+def _failure_status(error: Exception, known_open: bool) -> str:
+    if isinstance(error, SessionNotFinalError):
+        return NOT_YET_AVAILABLE
+    if isinstance(error, ArchiveMissingError):
+        return ARCHIVE_MISSING_OPEN if known_open else ARCHIVE_MISSING_UNKNOWN
+    if isinstance(error, InvalidArchiveError | DataCheckError):
+        return INVALID_FILE
+    return FETCH_FAILED
+
+
+def _session_failure(failed: pd.DataFrame, errors: dict[str, Exception]) -> Exception:
+    """One error for every failed session, of the type the rest of the lake raises."""
+    details = describe_failures(failed)
+    lines = "\n".join(f"  {day}: {reason}" for day, reason in details.items())
+    statuses = set(failed["file_status"])
+    if statuses == {NOT_STORED}:
+        return CacheMissError(f"Not stored, and cache='offline' forbids fetching:\n{lines}")
+    if statuses <= {NOT_IN_SNAPSHOT, HISTORY_UNAVAILABLE}:
+        return HistoryUnavailableError(f"Pinned or as_of session files unavailable:\n{lines}")
+    return FetchFailedError(
+        NSE_CM_BHAVCOPY,
+        {day: errors.get(day) or SourceError(reason) for day, reason in details.items()},
+    )
 
 
 _GOVERNANCE_WARNED: set[str] = set()
