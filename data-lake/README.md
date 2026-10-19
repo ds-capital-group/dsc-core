@@ -77,11 +77,31 @@ lake.summary("stock_daily_prices")  # a table of what's stored
 lake.list_datasets()  # every dataset and its source
 ```
 
+## Equity security identities
+
+```python
+master = lake.get_security_master()  # current NSE list, fetched on demand once per requested date
+day = master["observation_date"].iloc[0].date()
+identity = lake.resolve_security("RELIANCE", on=day)
+print(identity.instrument_id, identity.listing_id, identity.isin)
+```
+
+This is dated reference evidence for daily research. ISIN-scoped IDs survive a ticker rename
+when ISIN is unchanged; venue listings have separate IDs. Current lists cannot establish old
+aliases, historical universes or issuer links. Missing historical observation dates fail rather
+than using today's constituents. The [full identity guide](docs/usage.md#equity-identities-and-dated-reference-observations)
+describes nulls, validity/knowledge time, raw change evidence and pending DSC-27 work. Read its
+[guidelines](docs/usage.md#guidelines-for-using-identities) before building on the IDs.
+
 ## Dataset catalogue
+
+Initial price onboarding is **daily (1d) only** across supported instruments, starting with
+NSE equities, futures and options. Prefer NSE CM/F&O archives, including legacy/UDiFF formats;
+intraday, ticks and live feeds are deferred. Options datasets below remain proposed.
 
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
-Only the two Yahoo datasets are currently callable; both remain Limited. Unknown fields are null.
+Yahoo daily prices/actions and NSE security observations are callable; all remain Limited. Unknown fields are null.
 Snapshot pins and historical reads are supported with current-plus-one-previous retention.
 Provider reconciliation and verified rights/coverage are still required before any dataset is Ready.
 
@@ -149,8 +169,8 @@ flowchart TD
 
 **Freshness**
 
-- A day is only fetched once it is complete. For Indian stocks that's after 18:30 India time
-  (NSE closes at 15:30). Before then, a request stops at yesterday.
+- Price days are fetched only once complete. For Indian stock prices that's after 18:30 India time
+  (NSE closes at 15:30). Before then, a price request stops at yesterday. Security-master reference observations may be requested during the day.
 - Cached age never triggers downloads by default. Sources may correct recent days, so use an
   explicit refresh when you want corrections. `Dataset(revalidate_cached=True, ...)` opts into
   the previous settle-day and snapshot-age revalidation behavior on reads.
@@ -182,6 +202,10 @@ flowchart TD
 8. **Historical reads never substitute new data.** Pins and `as_of` reads use retained versions
    without downloading. Only current and one previous version per source/key/group are retained;
    older pins fail with `HistoryUnavailableError`. Pins do not extend retention.
+
+9. **Current security lists never establish missing historical identity coverage.** Only the
+   requested observation date is covered. Missing older dates fail; issuer/delisting relationships
+   and old ticker lifetimes are never inferred from today's company names or listing dates.
 
 **Logs**
 
@@ -231,6 +255,7 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | --- | --- |
 | `stock_daily_prices` | `symbol, date, open, high, low, close, volume, fetched_at` |
 | `stock_corporate_actions` | `symbol, date, dividend, split_ratio, fetched_at` |
+| `security_master` | Dated equity identity rows, validity/knowledge evidence and source hashes; see the identity guide |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
   Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
@@ -302,6 +327,10 @@ uv run pytest -m live      # also checks real Yahoo Finance data (needs the inte
 uv run ruff check . && uv run ruff format --check .
 ```
 
+GitHub Actions ([`.github/workflows/data-lake.yml`](../.github/workflows/data-lake.yml)) runs the
+lint checks and unit tests on Python 3.12 and 3.13 for every pull request and push to `main` that
+touches `data-lake/`. Live tests only run when you start the workflow by hand with `live` ticked.
+
 ## Files
 
 ```text
@@ -317,8 +346,8 @@ src/dsc_datalake/
   checks.py           data checks (errors and warnings)
   settings.py         settings from environment variables
   storage/            the Storage interface, LocalStorage, safe folder names
-  sources/            the Source interface and YahooFinanceSource
-  datasets/           the Indian stock datasets and dividend adjustment
+  sources/            Source, YahooFinanceSource and NseSecurityMasterSource
+  datasets/           daily prices/actions, security identity schema and resolver
 tests/                unit tests, plus live tests marked "live"
 examples/quickstart.py
 docs/                 usage guide and implementation notes
@@ -333,7 +362,7 @@ AGENTS.md             where agents should start
   That means writing a new `Source` class, not changing the lake.
 - **Survivorship bias.** Yahoo has little data for delisted Indian stocks, so backtests over
   Yahoo data look better than reality.
-- **Corporate events.** Name changes and mergers aren't tracked.
+- **Corporate events.** NSE change files are retained as unresolved evidence. Historical alias/issuer/merger coverage and automatic identity joins to Yahoo prices are not complete.
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 

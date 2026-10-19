@@ -32,7 +32,7 @@ lake = DataLake(settings=Settings(max_parallel_fetches=8))
 | `DSC_DATALAKE_MAX_PARALLEL_FETCHES` | `4` | How many keys are fetched at the same time |
 | `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait while another process fetches the same item |
 
-A new lake already knows the two Indian stock datasets. Pass `add_built_in_datasets=False` if you
+A new lake knows Yahoo daily prices/actions and the NSE equity security-master observations. Pass `add_built_in_datasets=False` if you
 only want your own.
 
 Several programs can share one data folder at the same time. If two of them ask for the same
@@ -78,7 +78,7 @@ prices = lake.get(
 row was fetched, in UTC). Rows are sorted by the dataset's unique columns, e.g. symbol then date.
 Days are pandas timestamps at midnight, without a time zone.
 
-**Days that aren't over yet are never returned.** For Indian stocks a day counts as complete
+**Price days that aren't over yet are never returned.** For Indian stocks a day counts as complete
 after 18:30 India time. Before then, a request that ends today stops at yesterday. Asking only
 for days in the future gives an empty table, not an error.
 
@@ -222,6 +222,133 @@ expected.
 **Terms of use.** Yahoo Finance allows personal use only. Use it for building and research, and
 switch to a licensed source before trading real money.
 
+## Equity identities and dated reference observations
+
+```python
+from dsc_datalake import DataLake
+
+lake = DataLake()
+master = lake.get_security_master()  # today's India observation date; fetches only on a miss
+day = master["observation_date"].iloc[0].date()
+identity = lake.resolve_security("RELIANCE", on=day)
+print(identity.instrument_id, identity.listing_id, identity.isin)
+
+# Generic form is a date-range dataset with no instrument keys: one whole-market file per date.
+same = lake.get("security_master", start=day, end=day, cache="offline")
+pin = lake.snapshot("security_master")
+pinned = lake.get_security_master(day, snapshot_id=pin)
+receipts = lake.receipts("security_master")
+```
+
+`get_security_master(on=None, *, cache="normal", snapshot_id=None, as_of=None)` returns a pandas
+DataFrame. `on` is the observation date, defaulting to today in Asia/Kolkata. Its columns are
+`observation_date, instrument_id, listing_id, issuer_id, exchange, currency, symbol, series,
+isin, company_name, listing_date, delisting_date, valid_from, valid_to, available_at,
+validity_basis, evidence_url, evidence_sha256, fetched_at`.
+
+The built-in source downloads NSE's current mainboard equity list and the public symbol/name
+change files, preserving all three original files in a receipt. Only the current list is
+normalized into security rows. Changes without historical ISIN evidence are retained raw,
+not silently attached to today's security. SME, ETFs, BSE and derivatives are not covered by
+this source. No paid broker account is required. This begins DSC-27 and remains Limited.
+
+Security IDs are deterministic UUID5 identifiers scoped to an ISIN; ticker renames with the
+same ISIN retain identity. A listing has a different stable ID for each exchange. Issuer IDs
+are null: a company name does not establish an issuer relationship. Different ISINs are not
+automatically linked through a merger/demerger/share-class change. Predecessor/successor and
+issuer relationships still require reviewed evidence and further onboarding work.
+
+Current list evidence has `validity_basis="observed_day"`: `[valid_from, valid_to)` covers
+only its observation date. A published listing date does not establish when the current ticker
+started. `available_at` is local end-of-download time, not an invented exchange publication
+timestamp. Missing historical dates fail with `FetchFailedError`; the source never backfills
+them with today's list. An already cached older observation remains available after a security
+disappears from later lists. Disappearance does not populate `delisting_date`.
+
+The same-day repeat makes no network call. A request for a new current observation day fetches
+that missing date on demand; there is no scheduler or age refresh. Reference data can be
+observed during the day without waiting for the price-bar 18:30 cutoff. This does not mean that
+those securities traded or that today's prices are complete. Explicit correction uses
+`get_security_master(on=today, cache="refresh")`. A whole-history `refresh("security_master")`
+cannot repair past dates through a mutable current-list source and will fail when archives
+are needed. Future observation dates return an empty frame under the generic clipping policy.
+
+`lake.resolve_security(identifier, on, *, exchange="NSE", series=None, cache="normal",
+snapshot_id=None, as_of=None)` returns an immutable `SecurityIdentity` containing the IDs,
+exchange, symbol, series, ISIN, company name, currency, validity basis and evidence URL/hash.
+It accepts a symbol or ISIN; an exchange prefix must match the exchange argument. Specify
+series when evidence would otherwise be ambiguous. An unknown mapping raises
+`UnknownIdentityError`, and conflicting identities/series raise `AmbiguousIdentityError`.
+The lookup does not silently choose the latest row. Missing cache/source coverage can fail
+before lookup. This resolver does not alter the existing Yahoo ticker-based price API.
+
+For already verified interval tables, the pure helper `resolve_security(frame, identifier, on,
+*, exchange="NSE", series=None, known_at=None)` is importable from `dsc_datalake`. It resolves
+only explicit half-open validity intervals and optional aware knowledge-time bounds. This
+helper neither ingests an archive nor claims that arbitrary caller-supplied rows were verified.
+`listing_date` is inclusive and `delisting_date` is treated as the exclusive first invalid date;
+source adapters must normalize contrary provider conventions before using that field.
+
+Snapshot/as_of selection uses the existing no-fetch historical API and current-plus-previous
+retention. Local knowledge starts at commit/receipt time. Earlier data revisions/pins expire,
+while distinct dated observations in the current state remain ordinary dataset facts.
+Raw payloads outside the two-version window are pruned even when their hashes remain on rows.
+Historical backfill, delisting/issuer evidence and acceptance reconciliation remain pending.
+
+### Guidelines for using identities
+
+**History only exists from the days you asked.** The source can only record today's list, so
+your identity history starts from the first day anyone called `get_security_master()` or
+`resolve_security(..., on=today)` against this lake folder. If you want a running record, call
+`lake.get_security_master()` once on each day you work. There is no background job to do it for you.
+
+**Read one day at a time.** A range such as `lake.get("security_master", start=a, end=b)` fails
+if any day in it was never observed, even with `cache="offline"`. `lake.summary()` shows only
+the first and last stored day, not the gaps between them. To collect what you have, loop over
+days offline and skip the missing ones:
+
+```python
+import pandas as pd
+from dsc_datalake import CacheMissError
+
+frames = []
+for day in pd.date_range("2025-01-01", "2025-01-31").date:
+    try:
+        frames.append(lake.get_security_master(day, cache="offline"))
+    except CacheMissError:
+        pass  # not observed that day; don't fill it from another day
+observed = pd.concat(frames) if frames else pd.DataFrame()
+```
+
+**Store IDs, not tickers.** Save `instrument_id` (the security) or `listing_id` (the security on
+one exchange) in your own tables. A ticker can be renamed or reused; the ID only changes when
+the ISIN changes. When an ISIN changes (merger, demerger, share-class change), you get a new
+ID with no link to the old one. Don't join the two by company name.
+
+**Resolve on the date you mean.** Pass the trading date you care about as `on`, not today's
+date. An `UnknownIdentityError` for an old date means "not observed", not "didn't exist".
+Don't retry with today's date and assume it applies to the past.
+
+**Handle ambiguity explicitly.** If you get `AmbiguousIdentityError`, pass `series=` (for
+example `"EQ"`) or look at the rows with `get_security_master(day)`. The resolver never picks
+one for you.
+
+**Joining to prices is manual.** `get_stock_prices` still uses Yahoo tickers. To price a
+resolved security, pass `f"{identity.exchange}:{identity.symbol}"` for the same date. A renamed
+stock may have its whole Yahoo history under the new ticker, so check the dates you get back.
+
+**Don't use it as a universe.** A day's list contains securities listed on that day. It doesn't
+show which stocks existed in the past, and a symbol missing from a later list hasn't
+necessarily been delisted. Backtests that pick stocks from today's list have survivorship bias.
+
+**Only fix today.** `get_security_master(cache="refresh")` re-downloads today's list. Past days
+can't be corrected from this source; a refresh that includes them fails and leaves the stored
+data as it was.
+
+**Coverage.** NSE mainboard equities only (series such as `EQ`, `BE`, `BZ`). SME, ETFs, BSE
+and derivatives aren't included. NSE's files are public reference data; check NSE's terms
+before redistributing them.
+
 ## Onboarding registry
 
 ```python
@@ -260,6 +387,8 @@ All of these can be imported from `dsc_datalake`.
 | `FetchFailedError` | With `on_error="raise"`, some keys couldn't be fetched. `error.failures` maps each key to its error. |
 | `HistoryUnavailableError` | A requested pin/key/historical version is absent, deleted or expired. Never causes a download. |
 | `DataIntegrityError` | Stored data bytes fail hash verification, or a committed manifest is missing. |
+| `UnknownIdentityError` | No proven symbol/ISIN mapping for the requested date and knowledge selection. |
+| `AmbiguousIdentityError` | Several identities/series match; reconcile evidence or specify series. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |
 | `TemporarySourceError` | A rate limit or network problem. Trying again later may work. Yahoo calls are already retried a few times before this is raised. |
@@ -348,6 +477,6 @@ lake won't ask for those days again.
 ## Known limits
 
 - Yahoo has little data for delisted Indian stocks, so backtests over it look better than reality.
-- Name changes and mergers aren't tracked; a renamed stock is a new symbol.
+- Dated NSE equity observations support separate identity lookup. Historical rename/issuer/merger evidence and automatic joins to legacy Yahoo prices remain incomplete.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
 - v1 stores data only on this computer.

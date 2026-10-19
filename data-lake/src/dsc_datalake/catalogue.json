@@ -5,54 +5,77 @@
       "dataset_id": "security_master",
       "title": "Equity security master and identifier history",
       "issue": "DSC-27",
-      "status": "Proposed",
+      "status": "Limited",
       "metadata": {
         "owner": null,
-        "source": null,
-        "source_capabilities": null,
-        "calendar": null,
-        "schema_version": null,
+        "source": "nse_security_master: official NSE EQUITY_L.csv plus raw symbolchange.csv/namechange.csv evidence",
+        "source_capabilities": "Current NSE mainboard equity-list observations only. Missing historical days require verified archives, not current-list substitution. No automatic issuer or rename-chain inference.",
+        "calendar": "Asia/Kolkata observation date; reference snapshots can be requested during the day, independent of price-bar completion",
+        "schema_version": 1,
         "coverage": null,
-        "frequency": null,
+        "frequency": "On-demand dated reference observations supporting daily price research; no scheduled refresh",
         "latency": null,
-        "effective_at": null,
-        "available_at": null,
-        "revision": null,
-        "snapshot": null,
-        "lineage": null,
+        "effective_at": "Observed-day half-open validity only for current list rows; source listing_date does not prove the lifetime of a ticker alias",
+        "available_at": "Local end-of-download observation timestamp; historical selection also requires retained local commit time; provider publication time unknown",
+        "revision": "Current plus one previous committed data revision; historical observations remain facts in current date-range coverage",
+        "snapshot": "snapshot_id/as_of supported within existing two-version retention; expired pins fail",
+        "lineage": "Original three CSV files with URLs, SHA256 and receipt time in a JSON/base64 envelope. Symbol/name changes remain unresolved evidence.",
         "license": null,
-        "cost": null,
-        "quality_status": null,
-        "storage": null,
-        "consumer_api": null,
-        "price_basis": null,
+        "cost": "Public files have no displayed download charge; firm-use and redistribution rights remain unaccepted",
+        "quality_status": "ISIN checksums, stable ID derivation, required fields, duplicate aliases and observed-day intervals checked; full historical reconciliation pending",
+        "storage": "security_master/nse_security_master/all/data-<month>-<id>.parquet; _revisions manifests/receipts",
+        "consumer_api": "DataLake.get_security_master(on=...); DataLake.resolve_security(identifier, on=...); resolve_security(frame, identifier, on=...)",
+        "price_basis": "Not a price dataset",
         "kind": "raw",
         "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
         "keys": [
-          "instrument_id",
-          "valid_from"
+          "observation_date",
+          "exchange",
+          "symbol",
+          "series",
+          "isin"
         ],
-        "units": "Identifiers and validity intervals",
+        "units": "ISIN-scoped security IDs, separate venue-listing IDs, native aliases, date intervals and aware UTC observation time",
         "fetched_at": "UTC receipt time; never a substitute for available_at",
         "fetch_policy": "on_demand",
         "missing_data_policy": "Unknown coverage stays unknown. Fetch requested missing keys/ranges; persist validated coverage. Source errors do not establish coverage. No scheduled daily refresh.",
         "schema": [
+          "observation_date",
           "instrument_id",
+          "listing_id",
           "issuer_id",
-          "aliases",
           "exchange",
           "currency",
+          "symbol",
+          "series",
+          "isin",
+          "company_name",
           "listing_date",
           "delisting_date",
           "valid_from",
-          "valid_to"
+          "valid_to",
+          "available_at",
+          "validity_basis",
+          "evidence_url",
+          "evidence_sha256",
+          "fetched_at"
         ]
       },
       "acceptance": [
         "Test ticker reuse, symbol changes, multiple share classes, issuer versus listing joins and delisted names."
       ],
-      "evidence": {},
-      "prohibited_uses": []
+      "evidence": {
+        "quality_checks": "tests/test_security_master.py",
+        "sample_reconciliation": "docs/evidence/dsc-27-initial-sample.json"
+      },
+      "prohibited_uses": [
+        "No survivorship-free or complete historical universe claims: only explicitly observed dates are cached.",
+        "No historical alias/ISIN continuity inferred from today's list, listing dates or symbol/name changes without security identifiers.",
+        "Issuer IDs and delisting dates are unknown unless supplied by separately verified evidence; names and observation absence are not substitutes.",
+        "ISIN changes create separate provisional security IDs until an explicit reviewed predecessor/successor relationship is implemented.",
+        "No automatic migration/join of legacy Yahoo price keys, derivatives or BSE/SME/ETF coverage is implemented.",
+        "No commercial redistribution rights or Ready status are established by public download success."
+      ]
     },
     {
       "dataset_id": "exchange_calendar",
@@ -223,7 +246,7 @@
         "calendar": "Asia/Kolkata daily completeness cutoff 18:30; no session calendar yet",
         "schema_version": 1,
         "coverage": null,
-        "frequency": "daily",
+        "frequency": "daily (1d) only in initial delivery; intraday/tick data deferred",
         "latency": null,
         "effective_at": "Session date only; event announcement timing not implemented",
         "available_at": null,
@@ -258,7 +281,8 @@
         ]
       },
       "acceptance": [
-        "Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity."
+        "Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity.",
+        "Initial acceptance is daily/end-of-day only; intraday/tick data and live feeds are deferred."
       ],
       "evidence": {},
       "prohibited_uses": [
@@ -336,7 +360,7 @@
         "calendar": null,
         "schema_version": null,
         "coverage": null,
-        "frequency": null,
+        "frequency": "daily (1d) only in initial delivery; intraday/tick data deferred",
         "latency": null,
         "effective_at": null,
         "available_at": null,
@@ -378,7 +402,8 @@
         ]
       },
       "acceptance": [
-        "Retain actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions."
+        "Retain actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions.",
+        "Initial acceptance is daily/end-of-day only; intraday/tick data and live feeds are deferred."
       ],
       "evidence": {},
       "prohibited_uses": []
@@ -616,7 +641,7 @@
         "calendar": null,
         "schema_version": null,
         "coverage": null,
-        "frequency": null,
+        "frequency": "Daily research alignment initially; preserve native reference/event publication timestamps",
         "latency": null,
         "effective_at": null,
         "available_at": null,
@@ -667,7 +692,7 @@
         "calendar": null,
         "schema_version": null,
         "coverage": null,
-        "frequency": null,
+        "frequency": "Daily research alignment initially; preserve native reference/event publication timestamps",
         "latency": null,
         "effective_at": null,
         "available_at": null,
@@ -722,7 +747,7 @@
         "calendar": null,
         "schema_version": null,
         "coverage": null,
-        "frequency": null,
+        "frequency": "Daily research alignment initially; preserve native reference/event publication timestamps",
         "latency": null,
         "effective_at": null,
         "available_at": null,
@@ -778,7 +803,7 @@
         "calendar": null,
         "schema_version": null,
         "coverage": null,
-        "frequency": null,
+        "frequency": "Daily research alignment initially; preserve native reference/event publication timestamps",
         "latency": null,
         "effective_at": null,
         "available_at": null,
@@ -818,6 +843,123 @@
       },
       "acceptance": [
         "Test causal windows, missing assets, covariance symmetry/PSD, shrinkage and stability; preserve upstream lineage and multipliers."
+      ],
+      "evidence": {},
+      "prohibited_uses": []
+    },
+    {
+      "dataset_id": "options_specifications",
+      "title": "Options contract specifications, strikes and expiry calendars",
+      "issue": "DSC-32",
+      "status": "Proposed",
+      "metadata": {
+        "owner": null,
+        "source": null,
+        "source_capabilities": null,
+        "calendar": null,
+        "schema_version": null,
+        "coverage": null,
+        "frequency": "Effective-dated contract reference for daily options prices",
+        "latency": null,
+        "effective_at": null,
+        "available_at": null,
+        "revision": null,
+        "snapshot": null,
+        "lineage": null,
+        "license": null,
+        "cost": null,
+        "quality_status": null,
+        "storage": null,
+        "consumer_api": null,
+        "price_basis": "Not a price dataset",
+        "kind": "raw",
+        "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
+        "keys": [
+          "contract_id",
+          "valid_from"
+        ],
+        "units": "Premium/strike units, historical lot sizes and contract terms",
+        "fetched_at": "UTC receipt time; never a substitute for available_at",
+        "fetch_policy": "on_demand",
+        "missing_data_policy": "Unknown coverage stays unknown. Fetch requested missing keys/ranges; persist validated coverage. Source errors do not establish coverage. No scheduled daily refresh.",
+        "schema": [
+          "contract_id",
+          "underlying_id",
+          "exchange",
+          "expiry",
+          "strike",
+          "call_put",
+          "multiplier",
+          "tick_size",
+          "currency",
+          "settlement_type",
+          "valid_from",
+          "valid_to",
+          "available_at"
+        ]
+      },
+      "acceptance": [
+        "Verify expired/active contracts, strikes, call/put side, historical lot/tick changes and settlement terms before daily option price acceptance."
+      ],
+      "evidence": {},
+      "prohibited_uses": []
+    },
+    {
+      "dataset_id": "options_prices",
+      "title": "Daily options contract premiums, settlement and open interest",
+      "issue": "DSC-33",
+      "status": "Proposed",
+      "metadata": {
+        "owner": null,
+        "source": null,
+        "source_capabilities": null,
+        "calendar": null,
+        "schema_version": null,
+        "coverage": null,
+        "frequency": "daily (1d) only",
+        "latency": null,
+        "effective_at": null,
+        "available_at": null,
+        "revision": null,
+        "snapshot": null,
+        "lineage": null,
+        "license": null,
+        "cost": null,
+        "quality_status": null,
+        "storage": null,
+        "consumer_api": null,
+        "price_basis": "Exchange reported premium and settlement fields kept separate; source selection pending acceptance",
+        "kind": "raw",
+        "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
+        "keys": [
+          "contract_id",
+          "session_date"
+        ],
+        "units": "Option premium, traded quantity/contracts and OI with explicit units",
+        "fetched_at": "UTC receipt time; never a substitute for available_at",
+        "fetch_policy": "on_demand",
+        "missing_data_policy": "Unknown coverage stays unknown. Fetch requested missing keys/ranges; persist validated coverage. Source errors do not establish coverage. No scheduled daily refresh.",
+        "schema": [
+          "contract_id",
+          "underlying_id",
+          "session_date",
+          "expiry",
+          "strike",
+          "call_put",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "settlement",
+          "open_interest",
+          "available_at",
+          "source",
+          "snapshot_id"
+        ]
+      },
+      "acceptance": [
+        "Reconcile active and expired call/put contracts from dated NSE F&O files; preserve strike/expiry/side, historical units, missing/untraded status and actual settlement evidence. No intraday, Greeks or executable bid/ask claims."
       ],
       "evidence": {},
       "prohibited_uses": []

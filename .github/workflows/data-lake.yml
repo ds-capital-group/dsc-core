@@ -1,0 +1,73 @@
+name: data-lake
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data-lake/**"
+      - ".github/workflows/data-lake.yml"
+  pull_request:
+    paths:
+      - "data-lake/**"
+      - ".github/workflows/data-lake.yml"
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Also run live tests against real websites (Yahoo Finance)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: data-lake-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: data-lake
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: data-lake/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: data-lake/uv.lock
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  live:
+    if: github.event_name == 'workflow_dispatch' && inputs.live
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: data-lake/uv.lock
+      - run: uv sync --locked
+      - run: uv run pytest -m live

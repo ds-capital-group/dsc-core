@@ -38,6 +38,8 @@ flowchart TD
 | `storage/` | The `Storage` interface, `LocalStorage`, and key-to-folder-name escaping. |
 | `sources/` | The `Source` interface, the error types, retries, and `YahooFinanceSource`. |
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
+| `datasets/security_master.py` | Dated equity identity schema, ISIN/UUID checks and explicit interval resolver. |
+| `sources/nse_security_master.py` | Current NSE list observations plus original unresolved change-file evidence. |
 
 Rule of thumb: `Cache` knows nothing about stocks or Yahoo, and `DataLake` knows nothing about
 how caching works. Anything specific to one kind of data goes into its `Dataset` definition
@@ -269,6 +271,38 @@ These are all in `sources/yahoo_finance.py` and each one fixes a real problem:
 - Rows with no close only carry an action, so they go to corporate actions only.
 - Yahoo's split value 0 means "no split"; it's stored as `split_ratio` 1.0.
 
+### NSE security-master observations
+
+`security_master` is an unkeyed DATE_RANGE dataset: one whole-market observation per requested
+India date, not one download per ticker. `get_security_master` defaults to today's observation;
+`resolve_security` uses explicit validity bounds and optional series/knowledge selection.
+The source clock is the same injected clock as the cache. A midnight reference cutoff permits
+today's observation; it must never be copied into price-bar completeness policies.
+
+The adapter fetches the fixed official equity list, symbol changes and name changes. It checks
+CSV structure, ISIN checksums, required fields, ID derivation and alias uniqueness. Raw bytes
+are bundled with file URLs/hashes and row counts in a receipt. HTTP/network/parse failures
+reject the entire fetch, with no successful empty identity coverage. Only temporary failures
+retry; redirects and arbitrary response/error text are not forwarded into logs. No broker auth
+or paid data entitlement is used.
+
+Identity IDs are UUID5(ISIN), not UUID5(ticker). Listing IDs are UUID5(security ID, exchange).
+Series is a trade-line attribute, not the issuer or security identity. ISIN changes remain
+separate provisional securities until reviewed relationship evidence exists. Current public
+list fields do not provide reliable issuer IDs; never hash company names to join share classes.
+Symbol/name changes without ISINs are preserved as unresolved evidence, not automatically
+traversed back to today's security. Every source row has observed-day half-open validity;
+listing dates remain independent facts, and missing later observations do not prove delisting.
+
+The source refuses requests for missing dates other than today before any network call. Already
+cached older observations remain in date-range coverage, even if securities disappear from a
+new date's list. A correction to a date replaces that date's rows under normal bounded revisions;
+only current and one prior revision/payload are retained. Distinct historical observation dates
+are dataset facts, not additional data versions. Pure resolver fixtures also support explicitly
+verified intervals; this is not a claim that a historical source has been accepted. Unknown or
+ambiguous identities raise rather than selecting today's/latest row. Legacy Yahoo price keys
+are intentionally not migrated by this first DSC-27 slice.
+
 ## Dividend adjustment is done when reading
 
 `adjust="total_return"` is an `after_read` step, not stored data. Total-return prices are pinned
@@ -383,6 +417,11 @@ you make a choice a future reader might otherwise undo.
     knowledge. Related-read callbacks pin actions to the prices' exact group revisions.
 16. **Monthly immutable partitions.** Reuse unaffected files between versions. This bounds
     write amplification without pretending reads are predicate-pushed or intraday-aware.
+
+17. **Reference observation dates are not alias-history claims.** NSE current lists can fill
+    only today's requested observation. Preserve dated observations and unresolved original
+    change files, but refuse missing historical days, guessed issuer links and implicit ISIN
+    continuity. The daily-only price scope does not collapse effective and knowledge time.
 
 ## Planned next
 

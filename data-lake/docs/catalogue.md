@@ -6,13 +6,15 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 
 | Dataset ID | Ticket | Readiness | Dataset-specific acceptance |
 | --- | --- | --- | --- |
-| `security_master` | DSC-27 | Proposed | Test ticker reuse, symbol changes, multiple share classes, issuer versus listing joins and delisted names. |
+| `security_master` | DSC-27 | Limited | Test ticker reuse, symbol changes, multiple share classes, issuer versus listing joins and delisted names. |
 | `exchange_calendar` | DSC-28 | Proposed | Test holidays, half-days, exceptional closures, overnight sessions and DST where relevant. |
 | `historical_universe` | DSC-29 | Proposed | Preserve additions, deletions and delistings; demonstrate historical membership without current-constituent substitution. |
 | `stock_corporate_actions` | DSC-30 | Limited | Reconcile splits, dividends and other supported actions; distinguish announcement and ex-date; prohibit double adjustment. |
 | `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. |
 | `futures_specifications` | DSC-32 | Proposed | Validate contract value and tick PnL, specification changes, delivery cutoffs and expiry calendars. |
-| `futures_prices` | DSC-33 | Proposed | Retain actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. |
+| `futures_prices` | DSC-33 | Proposed | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. |
+| `options_specifications` | DSC-32 | Proposed | Verify expiry/strike/side, historical lot/tick changes and settlement terms. |
+| `options_prices` | DSC-33 | Proposed | Reconcile daily active/expired calls and puts; distinguish traded premium, settlement and missing/untraded contracts. |
 | `earnings_events` | DSC-34 | Proposed | Preserve original schedules and revisions; test after-close/weekend availability and uncertain timestamps. |
 | `fundamentals` | DSC-35 | Proposed | Preserve filings and amendments; distinguish fiscal period from availability; test restatement queries and issuer joins. |
 | `analyst_estimates` | DSC-36 | Proposed | Verify historical consensus rights and snapshots; match estimates to released actuals using prior knowledge only. |
@@ -21,6 +23,15 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | `fx_funding` | DSC-39 | Proposed | Test inverse pairs, currency valuation, publication lags, nontrading days and annualization; distinguish proxy from executable funding. |
 | `liquidity_execution` | DSC-40 | Proposed | Use causal windows; version fees and borrow histories; test units/participation; label proxy costs and unavailable short capacity. |
 | `derived_risk` | DSC-41 | Proposed | Test causal windows, missing assets, covariance symmetry/PSD, shrinkage and stability; preserve upstream lineage and multipliers. |
+
+## Initial price scope
+
+Daily (1d) observations only across instrument classes, initially NSE equities, futures and
+options, including expired contracts. Prefer public NSE CM/F&O date/segment archives, audit
+coverage/rights and parse both legacy/UDiFF formats. Download on demand and reuse each file
+across instruments; no daily refresh. Reference/events retain native validity and availability
+timestamps. Intraday/tick feeds and intraday resampling are deferred. Proposed option entries
+extend DSC-32/33; they are not executable source integrations.
 
 ## Common acceptance gate
 
@@ -65,7 +76,7 @@ they must not inherit daily-price clipping or settlement rules.
 
 ## Current implementation boundary
 
-The two Yahoo datasets are callable; all other entries are specifications. Current symbols
+Yahoo daily prices/actions and NSE security observations are callable; the other entries are specifications. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and
@@ -74,4 +85,19 @@ and conservative; provider publication history, identities, coverage and reconci
 need dataset acceptance. Pins expire when their group revision leaves that two-version window.
 
 `metadata.schema` lists required fields for proposed datasets, not an implemented typed schema.
-The Yahoo entries list their actual v1 columns; the linked tickets own stable IDs and timestamp extensions.
+The Yahoo/security-master entries list their actual v1 columns; the linked tickets own stable IDs and timestamp extensions.
+
+
+## DSC-27 initial identity slice
+
+Current NSE mainboard list observations have ISIN-scoped security IDs and separate venue-listing
+IDs. Original equity-list, symbol-change and company-name-change files are archived in each
+receipt. Change records lacking ISINs remain unresolved evidence; they do not establish ticker
+continuity by themselves. Issuer/delisting fields stay null. Current observations are valid for
+their observed date only; missing historical days fail explicitly. Dated observations already
+stored survive later removals, without becoming evidence of a delisting date.
+
+See [the identity guide](usage.md#equity-identities-and-dated-reference-observations) and
+[initial live sample](evidence/dsc-27-initial-sample.json). Stable issuer relationships,
+historical alias/ISIN-change backfill, notices/delistings and automatic price joins remain
+pending. This is Limited onboarding, not completion of the DSC-27 acceptance gate.

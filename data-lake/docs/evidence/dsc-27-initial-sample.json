@@ -1,0 +1,54 @@
+{
+  "issue": "DSC-27",
+  "status": "Limited initial slice; historical onboarding acceptance pending",
+  "sample_date": "2026-10-19",
+  "source": "Official NSE public current reference files",
+  "files": [
+    {
+      "url": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
+      "bytes": 184984,
+      "rows": 2619,
+      "sha256": "64bc3997cc8e6d67f77fec2d04e4f74c45d7f7cb712ffd55c0885fb5a56722d8"
+    },
+    {
+      "url": "https://nsearchives.nseindia.com/content/equities/symbolchange.csv",
+      "bytes": 69219,
+      "rows": 1067,
+      "sha256": "69c0c5e18cca3350c2e07f7c8c4c1ebbfe38d81c8fa32c51f6ca9ea332e85f17"
+    },
+    {
+      "url": "https://nsearchives.nseindia.com/content/equities/namechange.csv",
+      "bytes": 240291,
+      "rows": 2329,
+      "sha256": "18abce9a1d3eb8074470104148ec150a4ab5b394e1f083a3e9d1051b7cd22873"
+    }
+  ],
+  "sample_identities": [
+    {
+      "symbol": "RELIANCE",
+      "isin": "INE002A01018",
+      "instrument_id": "sec_aeacad86be835f90b2ddededb2d661d0",
+      "issuer_id": null
+    },
+    {
+      "symbol": "TCS",
+      "isin": "INE467B01029",
+      "instrument_id": "sec_e7ccda345a88564a884bbff1466c3905",
+      "issuer_id": null
+    }
+  ],
+  "verified_behavior": [
+    "Current observation parsed into 2619 typed identity rows",
+    "Current symbol and ISIN resolve to the same identity",
+    "Historical dates cannot be filled from the current list",
+    "Original symbol/name files are archived but not used to infer historical ISIN links"
+  ],
+  "unknowns": [
+    "Independent provider/exchange historical reconciliation",
+    "Issuer relationship evidence",
+    "Historical ISIN/alias continuity and delistings",
+    "Provider publication time",
+    "Firm-use/redistribution rights",
+    "Full 2015-present coverage"
+  ]
+}
