@@ -327,6 +327,10 @@ uv run pytest -m live      # also checks real Yahoo Finance data (needs the inte
 uv run ruff check . && uv run ruff format --check .
 ```
 
+GitHub Actions ([`.github/workflows/data-lake.yml`](../.github/workflows/data-lake.yml)) runs the
+lint checks and unit tests on Python 3.12 and 3.13 for every pull request and push to `main` that
+touches `data-lake/`. Live tests only run when you start the workflow by hand with `live` ticked.
+
 ## Files
 
 ```text
