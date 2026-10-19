@@ -4,6 +4,7 @@ import json
 import logging
 import threading
 from dataclasses import replace
+from datetime import UTC, date
 
 import pytest
 from fake_source import (
@@ -227,3 +228,49 @@ def test_current_security_lists_never_establish_historical_identity_coverage(
         lake.get_security_master("2020-01-01")
     assert calls == []
     assert lake.summary("security_master").empty
+
+
+def test_missing_calendar_evidence_is_never_a_closed_session(make_lake, monkeypatch):
+    from nse_calendar_fixtures import master_json
+
+    from dsc_datalake import FetchFailedError
+    from dsc_datalake.datasets import exchange_calendar
+    from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource
+
+    source = NseExchangeCalendarSource()
+    # 2018: a Muhurat weekday absent from the holiday master, and an unreviewed weekend.
+    pages = {2018: master_json([("08-Nov-2018", "Diwali-Balipratipada")]), 2010: b"{}"}
+    monkeypatch.setattr(source, "_download", lambda url: pages[int(url[-4:])])
+    lake = make_lake()
+    lake.add_dataset(exchange_calendar, source)
+    rows = lake.get_exchange_calendar("2018-11-03", "2018-11-07").set_index("session_date")
+    assert set(rows.trading_status) == {"unknown", "open"}
+    assert rows.loc[rows.index.dayofweek >= 5, "trading_status"].eq("unknown").all()
+    assert (rows.loc["2018-11-07", "trading_status"] == "unknown").all()
+    with pytest.raises(FetchFailedError, match="coverage unavailable"):
+        lake.get_exchange_calendar("2010-01-01", "2010-01-31")
+    assert lake.summary("exchange_calendar").stored_from.tolist() == [date(2018, 1, 1)]
+
+
+def test_session_evidence_delays_but_never_advances_daily_completeness(make_lake, clock):
+    from datetime import datetime
+
+    from dsc_datalake.cache import Cache
+    from dsc_datalake.datasets import stock_daily_prices
+
+    closes = {}
+    lake = make_lake()
+    cache = Cache(lake.storage, lake.settings, clock, lambda seg, day, cache: closes.get(day))
+    key = {"symbol": "NSE:TCS"}
+
+    def last_day():
+        return cache._last_complete_day(stock_daily_prices, FakeSource(), key, clock(), "normal")
+
+    clock.set_india_time(2024, 11, 1, 17, 0)
+    closes[date(2024, 10, 31)] = datetime(2024, 10, 31, 10, 0, tzinfo=UTC)
+    assert last_day() == date(2024, 10, 31)  # an early close can't advance today
+    clock.set_india_time(2024, 11, 1, 18, 31)
+    closes[date(2024, 11, 1)] = datetime(2024, 11, 1, 13, 30, tzinfo=UTC)  # 19:00 IST
+    assert last_day() == date(2024, 10, 31)
+    del closes[date(2024, 11, 1)]  # unknown or closed session: the fixed cutoff applies
+    assert last_day() == date(2024, 11, 1)

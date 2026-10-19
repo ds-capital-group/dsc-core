@@ -1,0 +1,572 @@
+{
+  "issue": "DSC-28",
+  "status": "Limited; owner/permitted use unresolved; 2011-2018 exceptions unreviewed",
+  "sample_date": "2026-10-19",
+  "evidence_version": "2026-10-19.2",
+  "segments": [
+    "CM",
+    "FO"
+  ],
+  "sources": {
+    "holiday_master": "https://www.nseindia.com/api/holiday-master?type=<trading|clearing>&year=<YYYY> (public JSON; reachable without cookies with the library user agent; years 2011-2026 return data, 2010 and earlier return {})",
+    "market_timings_page": "https://www.nseindia.com/static/market-data/market-timings (current only; showed equity derivatives closing 15:40 on the sample date; not used as historical evidence)",
+    "circular_index": "https://www.nseindia.com/api/circulars?fromDate=DD-MM-YYYY&toDate=DD-MM-YYYY (subject search used for the exception audit)",
+    "circular_archive": "https://nsearchives.nseindia.com/content/circulars/<file>"
+  },
+  "holiday_master_files": [
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2019",
+      "bytes": 26882,
+      "sha256": "df86d24932c3ea1ad5b4d76cf0ebec2aab1f70403296555e15a0d541fed5183c",
+      "cm_rows": 21,
+      "fo_rows": 21,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2019",
+      "bytes": 19534,
+      "sha256": "efb44a463c3ed9eda9122dec063733918403b9e0c895577f3423e7de669540b6",
+      "cm_rows": 19,
+      "fo_rows": 19,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2020",
+      "bytes": 29628,
+      "sha256": "592f334da08629c3a18d870f644288638d259502b96b8845ae656734de2914cf",
+      "cm_rows": 19,
+      "fo_rows": 19,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2020",
+      "bytes": 19834,
+      "sha256": "1fc9b2b4e00664a9473f77214a8c1b593095d9a74b5678ef3303515b4f83707b",
+      "cm_rows": 17,
+      "fo_rows": 17,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2021",
+      "bytes": 28754,
+      "sha256": "1cd27065bf5d8be5b6e8c6efbe2cc6857df569a4394d2779b77b91572f67a03b",
+      "cm_rows": 18,
+      "fo_rows": 18,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2021",
+      "bytes": 23164,
+      "sha256": "5b98ba9b3644d6d7fb0ce9119121aba84b7477c3a3d84b2e29ad05b7c3a6a021",
+      "cm_rows": 20,
+      "fo_rows": 20,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2022",
+      "bytes": 27389,
+      "sha256": "911c09514539c033ca8528d33a86733743af1a2ec2e3dab5533ecfcab1bc54e2",
+      "cm_rows": 17,
+      "fo_rows": 17,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2022",
+      "bytes": 19069,
+      "sha256": "6f42196c6579c6f1d99222377f1486af0cc6b0dc50355773573f41d5b16c8c62",
+      "cm_rows": 16,
+      "fo_rows": 16,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2023",
+      "bytes": 29327,
+      "sha256": "78a76bf4ea030e1c294ed9acd6255875d1eae4027bf9ea35ca5b5357e1b73797",
+      "cm_rows": 19,
+      "fo_rows": 19,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2023",
+      "bytes": 14016,
+      "sha256": "4640d11c59793c8e9b1f20a8801a9b6fa8f541ee49a256777d47ec29dbde9434",
+      "cm_rows": 18,
+      "fo_rows": 18,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2024",
+      "bytes": 34640,
+      "sha256": "362ccb232694b28865d1f0e61af3cc3df04e713ccb1769fc2b3bd19aa6614e20",
+      "cm_rows": 22,
+      "fo_rows": 22,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2024",
+      "bytes": 21112,
+      "sha256": "f6d08f0e88d6ed89d13f658187479cd148e59b98569ee2bfac45fbe6060575a7",
+      "cm_rows": 23,
+      "fo_rows": 23,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2025",
+      "bytes": 29521,
+      "sha256": "39836991fe57220b1329452b8e5f3b264d4563238cea7939460529c328661189",
+      "cm_rows": 18,
+      "fo_rows": 18,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2025",
+      "bytes": 17687,
+      "sha256": "2e610ac5f8af1a098fe1703665b7a6b19594cf01fd475d4cba75a7d373e97f4e",
+      "cm_rows": 19,
+      "fo_rows": 19,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=trading&year=2026",
+      "bytes": 31501,
+      "sha256": "b74dce8719ce64ee3655599d4821e6ace7a2e9a294b6a01a3fee93665c399094",
+      "cm_rows": 20,
+      "fo_rows": 20,
+      "cm_equals_fo": true
+    },
+    {
+      "url": "https://www.nseindia.com/api/holiday-master?type=clearing&year=2026",
+      "bytes": 22301,
+      "sha256": "3b73ac1c2fc3d9b8fac74fe0b79af45eadd57a908a9be42e14f46a85d9df37d2",
+      "cm_rows": 20,
+      "fo_rows": 20,
+      "cm_equals_fo": true
+    }
+  ],
+  "reconciliation_annual_circular_vs_holiday_master": [
+    {
+      "year": 2019,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/39612",
+        "NSE/FAOP/39613"
+      ],
+      "annual_days": 19,
+      "master_days": 21,
+      "in_master_not_annual": [
+        {
+          "date": "2019-04-29",
+          "description": "Parliamentary Elections",
+          "explained_by": [
+            "NSE/CMTR/40536",
+            "NSE/FAOP/40537"
+          ]
+        },
+        {
+          "date": "2019-10-21",
+          "description": "General Assembly Elections in Maharashtra",
+          "explained_by": [
+            "NSE/MSD/42319"
+          ]
+        }
+      ],
+      "in_annual_not_master": []
+    },
+    {
+      "year": 2020,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/42877",
+        "NSE/FAOP/42878"
+      ],
+      "annual_days": 19,
+      "master_days": 19,
+      "in_master_not_annual": [],
+      "in_annual_not_master": [],
+      "note": "Saturday 01-Feb-2020 Budget session from NSE/CMTR/43290 and NSE/FAOP/43291; COVID-period timing changes applied only to currency and commodity derivatives (NSE/MSD/44010)"
+    },
+    {
+      "year": 2021,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/46623",
+        "NSE/FAOP/46625"
+      ],
+      "annual_days": 19,
+      "master_days": 18,
+      "in_master_not_annual": [],
+      "in_annual_not_master": [
+        {
+          "date": "2021-11-04",
+          "explained_by": [
+            "NSE/CMTR/50050",
+            "NSE/FAOP/50049"
+          ],
+          "note": "Muhurat weekday omitted from the master"
+        }
+      ]
+    },
+    {
+      "year": 2022,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/50560",
+        "NSE/FAOP/50561"
+      ],
+      "annual_days": 18,
+      "master_days": 17,
+      "in_master_not_annual": [],
+      "in_annual_not_master": [
+        {
+          "date": "2022-10-24",
+          "explained_by": [
+            "NSE/CMTR/54023",
+            "NSE/FAOP/54024"
+          ],
+          "note": "Muhurat weekday omitted from the master"
+        }
+      ]
+    },
+    {
+      "year": 2023,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/54757",
+        "NSE/FAOP/54759"
+      ],
+      "annual_days": 19,
+      "master_days": 19,
+      "in_master_not_annual": [
+        {
+          "date": "2023-06-29",
+          "description": "Bakri Id",
+          "explained_by": [
+            "NSE/CMTR/57285",
+            "NSE/FAOP/57286"
+          ]
+        }
+      ],
+      "in_annual_not_master": [
+        {
+          "date": "2023-06-28",
+          "explained_by": [
+            "NSE/CMTR/57285",
+            "NSE/FAOP/57286"
+          ],
+          "note": "Holiday moved to 29-Jun; 28-Jun reopened (LateOpening)"
+        }
+      ]
+    },
+    {
+      "year": 2024,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/59722",
+        "NSE/FAOP/59723"
+      ],
+      "annual_days": 19,
+      "master_days": 22,
+      "in_master_not_annual": [
+        {
+          "date": "2024-01-22",
+          "description": "Special Holiday",
+          "explained_by": [
+            "NSE/CMTR/60338",
+            "NSE/FAOP/60337"
+          ]
+        },
+        {
+          "date": "2024-03-02",
+          "description": "Special Live Trading",
+          "explained_by": [
+            "NSE/MSD/60677"
+          ],
+          "note": "A Saturday live session (09:15-10:00 and 11:30-12:30) listed in the trading-holiday master; treated as open"
+        },
+        {
+          "date": "2024-05-20",
+          "description": "General Parliamentary Elections",
+          "explained_by": [
+            "NSE/CMTR/61518",
+            "NSE/FAOP/61517"
+          ]
+        },
+        {
+          "date": "2024-11-20",
+          "description": "Assembly Elections in Maharashtra",
+          "explained_by": [
+            "NSE/CMTR/64960",
+            "NSE/FAOP/64959"
+          ]
+        }
+      ],
+      "in_annual_not_master": [
+        {
+          "date": "2024-11-01",
+          "explained_by": [
+            "NSE/CMTR/64628",
+            "NSE/FAOP/64630"
+          ],
+          "note": "Diwali: normal market closed, Muhurat 18:00-19:00; listed only in the clearing master"
+        }
+      ]
+    },
+    {
+      "year": 2025,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/65587",
+        "NSE/FAOP/65588"
+      ],
+      "annual_days": 18,
+      "master_days": 18,
+      "in_master_not_annual": [],
+      "in_annual_not_master": [],
+      "note": "21-Oct-2025 is listed as a holiday in both, but NSE/CMTR/70319 and NSE/FAOP/70320 schedule Muhurat 13:45-14:45"
+    },
+    {
+      "year": 2026,
+      "segments": [
+        "CM",
+        "FO"
+      ],
+      "annual_circulars": [
+        "NSE/CMTR/71775",
+        "NSE/FAOP/71777"
+      ],
+      "annual_days": 19,
+      "master_days": 20,
+      "in_master_not_annual": [
+        {
+          "date": "2026-01-15",
+          "description": "Municipal Corporation Election - Maharashtra",
+          "explained_by": [
+            "NSE/CMTR/72260",
+            "NSE/FAOP/72262"
+          ]
+        }
+      ],
+      "in_annual_not_master": [],
+      "note": "08-Nov-2026 Muhurat timings not yet published on the sample date; stays unknown"
+    }
+  ],
+  "hours_rules": [
+    {
+      "segment": "CM",
+      "effective_from": "2010-10-18",
+      "open": "09:15",
+      "close": "15:30",
+      "evidence": [
+        "NSE/CMTR/15981",
+        "NSE/CMTR/13705"
+      ]
+    },
+    {
+      "segment": "CM",
+      "effective_from": "2026-08-03",
+      "open": "09:15",
+      "close": "15:35",
+      "evidence": [
+        "NSE/CMTR/74466",
+        "NSE/CMTR/75479"
+      ],
+      "note": "Closing auction 15:15-15:35 for derivative-eligible stocks; others end continuous trading at 15:30"
+    },
+    {
+      "segment": "CM",
+      "effective_from": "2026-12-07",
+      "open": "09:15",
+      "close": "15:40",
+      "evidence": [
+        "NSE/CMTR/76963"
+      ],
+      "note": "SEBI-announced; after the review horizon"
+    },
+    {
+      "segment": "FO",
+      "effective_from": "2010-10-18",
+      "open": "09:15",
+      "close": "15:30",
+      "evidence": [
+        "NSE/FAOP/15999",
+        "NSE/FAOP/13704"
+      ]
+    },
+    {
+      "segment": "FO",
+      "effective_from": "2026-08-03",
+      "open": "09:15",
+      "close": "15:40",
+      "evidence": [
+        "NSE/FAOP/74467",
+        "NSE/CMTR/75479"
+      ]
+    },
+    {
+      "segment": "FO",
+      "effective_from": "2026-12-07",
+      "open": "09:15",
+      "close": "15:45",
+      "evidence": [
+        "NSE/CMTR/76963"
+      ],
+      "note": "SEBI-announced; expiring index contracts stop 15:30; after the review horizon"
+    }
+  ],
+  "expiry_adjustments": [
+    {
+      "underlying": "*",
+      "scheduled": "2023-06-29",
+      "effective": "2023-06-28",
+      "evidence": "NSE/FAOP/57286",
+      "published": "2023-06-27",
+      "sha256": "e6fe044201a8de77dd9dbdcb9c11d2566d1982406edf786d80badc5498946ae4",
+      "note": "NIFTY, BANKNIFTY and all stock futures/options"
+    },
+    {
+      "underlying": "MIDCPNIFTY",
+      "scheduled": "2024-01-22",
+      "effective": "2024-01-20",
+      "evidence": "NSE/FAOP/60337",
+      "published": "2024-01-19",
+      "sha256": "5ec3a1540f4d5a3b5796b95e68962efbea4e7e017cb4ff8c9b119f311c151c38",
+      "note": "Moved to the Saturday special session"
+    },
+    {
+      "underlying": "MIDCPNIFTY",
+      "scheduled": "2024-05-20",
+      "effective": "2024-05-17",
+      "evidence": "NSE/FAOP/62001",
+      "published": "2024-05-14",
+      "sha256": "d2f8fb162153a452761196433c8c2b6779f88d61fe327e3a0404a4890d4aa19c",
+      "note": "Not moved to the 18-May Saturday drill session"
+    },
+    {
+      "underlying": "BANKNIFTY",
+      "scheduled": "2025-12-25",
+      "effective": "2025-12-24",
+      "evidence": "NSE/FAOP/65336",
+      "published": "2024-11-29",
+      "sha256": "54371bb2fa00744fb4d6c12b0ab513769b00591da003ac763726febf65962b2a"
+    },
+    {
+      "underlying": "*",
+      "scheduled": "2026-03-31",
+      "effective": "2026-03-30",
+      "evidence": "NSE/FAOP/71876",
+      "published": "2025-12-18",
+      "sha256": "9fd9ecafba6e070458330133a439f83670748d71c431dd57a3ed6abad3fdadd2"
+    },
+    {
+      "underlying": "NIFTY",
+      "scheduled": "2025-10-21",
+      "effective": "2025-10-20",
+      "evidence": "previous regular session rule; no circular recorded",
+      "note": "Muhurat session excluded by rule"
+    }
+  ],
+  "verified_rows": [
+    {
+      "date": "2024-01-10",
+      "segment": "CM",
+      "trading_status": "open",
+      "open_utc": "2024-01-10T03:45:00Z",
+      "close_utc": "2024-01-10T10:00:00Z"
+    },
+    {
+      "date": "2024-01-20",
+      "segment": "CM/FO",
+      "trading_status": "open",
+      "session_type": "special",
+      "status_evidence": "NSE/MSD/59999 (announced 2023-12-28 with split DR timings)",
+      "hours_evidence": "NSE/MSD/60340 (regular timings, 2024-01-19)"
+    },
+    {
+      "date": "2024-01-22",
+      "segment": "CM/FO",
+      "trading_status": "closed",
+      "status_available_at": "2024-01-19T18:30:00Z"
+    },
+    {
+      "date": "2024-02-19",
+      "segment": "CM/FO",
+      "trading_status": "open",
+      "settlement_holiday": true
+    },
+    {
+      "date": "2025-02-01",
+      "segment": "CM/FO",
+      "trading_status": "open",
+      "session_type": "special",
+      "evidence": "NSE/CMTR/65729, NSE/FAOP/65730"
+    },
+    {
+      "date": "2026-02-01",
+      "segment": "CM/FO",
+      "trading_status": "open",
+      "session_type": "special",
+      "evidence": "NSE/CMTR/72349, NSE/FAOP/72352"
+    },
+    {
+      "date": "2026-08-03",
+      "segment": "FO",
+      "close_local": "15:40",
+      "hours_available_at": "2026-07-30T18:30:00Z"
+    }
+  ],
+  "exception_audit": {
+    "method": "Monthly NSE circular-index queries 2011-01 to 2026-10 filtered on session keywords; 2019-2023 also a second pass over every CM/FAOP/MSD subject (session, holiday, timing, hours, Saturday/Sunday, closure, halt, extension, Muhurat, special, outage). CM/FO/MSD candidates read in full for 2019-01-01 to 2026-10-19",
+    "reviewed_window": [
+      "2019-01-01",
+      "2026-10-19"
+    ],
+    "reviewed_with_normal_timings_and_no_calendar_change": [
+      "NSE/CMTR/61302",
+      "NSE/CMTR/64204",
+      "NSE/MSD/70263",
+      "NSE/MSD/73126",
+      "NSE/MSD/76140",
+      "NSE/FAOP/71092 (F&O pre-open 09:00-09:15 from 2025-12-08; normal open unchanged)",
+      "2019-2023 DR-site live sessions (NSE/CMTR/42749, 43665, 45827, 47781, 49707, 51475, 51546, 53573, 55911, 58291 and FAOP counterparts; NSE/MSD/48418)",
+      "NSE/CMTR/40865 and NSE/CMTR/42455 (Gold ETF/SGB-only extended sessions; regular hours unchanged)",
+      "NSE/MSD/44010, 44121, 44204 (2020 timing revisions for currency/commodity only)"
+    ],
+    "pre_window_notices_recorded_without_timings": {
+      "extended_session": 14,
+      "muhurat": 8,
+      "special_session": 8
+    },
+    "window_result_2019_2023": "0 unknown rows and 0 rows without status publication time across CM/FO for 2019-01-01 to 2023-12-31"
+  },
+  "unknowns": [
+    "2011-2018 special/Muhurat session timings, extended-session scope and weekend status (weekends 2011-2018 stay unknown)",
+    "Unplanned intraday outages and hour extensions without circulars (the 24-Feb-2021 extension has no circular in the index)",
+    "Publication time of day for circulars and holiday-master revisions (dates only; available_at is the next India midnight)",
+    "Publication dates for 2011-2018 annual lists and late holidays (available_at null)",
+    "Instrument-level session differences (closing-auction eligibility, expiry-day index cut-offs) beyond hours_note",
+    "Firm-use and redistribution rights; owner",
+    "Dates after the review horizon: weekends and new exceptions require a new circular audit"
+  ],
+  "reproduce": "uv run python -c \"import hashlib; from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource, master_url; s = NseExchangeCalendarSource(); print({y: hashlib.sha256(s._download(master_url('trading', y))).hexdigest() for y in (2024, 2025, 2026)})\"  # hashes change when NSE revises a year's list; compare rows, not only hashes"
+}

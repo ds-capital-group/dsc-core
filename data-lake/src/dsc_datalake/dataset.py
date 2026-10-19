@@ -95,6 +95,14 @@ class Dataset:
     """The local time after which a day's data is complete. Days that aren't complete yet are
     never fetched, so a half-finished day is never stored as if it were final."""
 
+    session_segment: Callable[[dict[str, str]], str | None] | None = None
+    """Optional: the exchange-calendar segment (e.g. "CM") whose session governs a key's days.
+    When set and the lake has session evidence, a day also waits for that session's close plus
+    `publication_lag`. Session evidence can only delay `day_complete_at`, never bring it forward."""
+
+    publication_lag: timedelta = timedelta(hours=3)
+    """Assumed delay between a session's close and the source having that day's final data."""
+
     settle_days: int = 2
     """Sources sometimes correct the last day or two. A day fetched less than this many days
     after it happened is provisional. With revalidate_cached=True it is fetched again after
@@ -184,6 +192,10 @@ class Dataset:
             raise ValueError(
                 f"{self.name}: history_check_columns needs keep_one_continuous_range=True"
             )
+        if self.publication_lag < timedelta(0):
+            raise ValueError(f"{self.name}: publication_lag can't be negative")
+        if self.session_segment is not None and self.cache_mode is not CacheMode.DATE_RANGE:
+            raise ValueError(f"{self.name}: session_segment needs a DATE_RANGE dataset")
         if self.settle_days < 0 or self.history_check_rows < 1:
             raise ValueError(f"{self.name}: settle_days must be >= 0 and history_check_rows >= 1")
         ZoneInfo(self.market_timezone)  # Fails early if the time zone name is wrong.
