@@ -579,10 +579,18 @@ include_history=False, cache="normal", on_error="raise", snapshot_id=None, as_of
   scheduler: if you never ask again, nothing is fetched again.
 - **Corrections** are found only by a new observation: a later request as above, or a
   deliberate `cache="refresh"` (re-observe today). A changed record becomes a new revision of
-  the same action; a record missing from a later observation becomes `withdrawn` from then on.
+  the same action; a record missing from a later observation becomes `withdrawn` from then on,
+  including when NSE lists nothing at all. Every observation, empty or not, is recorded in
+  `corporate_action_observation_log`. A same-day refresh replaces that day's observation; the
+  replaced view stays readable only through the previous revision (`as_of`).
+- A withdrawal on or after the ex-date (an event that already took effect) is not treated as a
+  cancellation: its factor is `unresolved` with `withdrawn_after_ex_date`, so adjusted series
+  raise or flag it instead of silently dropping it. A withdrawal before the ex-date is `inactive`.
   Past observation days can't be fetched again; `lake.refresh("corporate_action_observations")`
   fails for them and keeps what's stored.
-- `cache="offline"` never fetches and raises `CacheMissError` if a symbol was never observed.
+- `cache="offline"` never fetches and raises `CacheMissError` if a symbol was never observed. A
+  symbol observed with no actions returns an empty ledger offline, and isn't fetched again
+  that day.
   `snapshot_id`/`as_of` read the lake's retained revisions and never fetch.
 - Only NSE symbols are accepted; `BSE:` raises `ValueError` before any download.
 
@@ -617,7 +625,7 @@ still only current plus one previous; a pin taken before two later observations 
 `entitlement_id, action_id, revision, component, entitlement_type, status, status_reason,
 dividend_kind, dividend_label, symbol, series, instrument_id, listing_id, isin, identity_basis,
 ex_date, record_date, payment_date, cash_amount, currency, old_shares, new_shares, share_ratio,
-terms, available_at, record_status`.
+terms, available_at, record_status, withdrawn_at`.
 
 - `entitlement_type`: `cash_dividend`, `bonus`, `split`, `consolidation`, `rights`, `demerger`,
   `merger`, `capital_reduction`, `delisting`, `buyback`, `meeting` or `other`.
@@ -727,6 +735,11 @@ Use exactly one of these per calculation:
   payment_date, status, status_reason`. Holdings are shares held at the close before each
   ex-date, carried forward without trades. The same dividend gives a 0.50% return here
   (`(98.5 + 2) / 100 - 1`) because the cash isn't reinvested.
+  After an event that may change the share count without proven terms (rights, mergers,
+  demergers, capital reductions, an unreadable or ambiguous share event, or a share event
+  withdrawn after its ex-date), the count is unknown: that row and every later row for the
+  symbol are `unresolved` (`share_count_unknown_after_<date>`) with null shares and cash. A
+  dividend on the same ex-date as a share event is `unresolved` too.
 
 Valuing entitlement shares or cash at split-adjusted or total-return prices counts the same
 benefit twice. Fractional bonus/split shares are reported in `fractional_shares` and not

@@ -380,8 +380,8 @@ and notices.
 
 ### NSE corporate actions
 
-`corporate_action_observations` and `corporate_action_notices` are one fetched-together group
-keyed by NSE symbol, with `observation_date` as the date column (like the security master: one
+`corporate_action_observations`, `corporate_action_notices` and
+`corporate_action_observation_log` are one fetched-together group keyed by NSE symbol, with `observation_date` as the date column (like the security master: one
 observation per India day, `day_complete_at` midnight, the source refuses any day but today).
 What goes wrong without each guard in `sources/nse_corporate_actions.py`:
 
@@ -407,6 +407,11 @@ order: a changed set of record hashes is a new revision, an observation without 
 withdraws it, two hashes in one observation make it ambiguous. Notice matching needs the
 record date (or book-closure start) written in a record-date/book-closure notice, plus the
 action's purpose word, unless only one action shares that date.
+
+The log has one row per observation even when NSE lists nothing. Without it an empty answer
+leaves no row: earlier actions would stay `active`, offline reads couldn't tell "observed,
+nothing there" from "never observed", and an action-free symbol would be fetched on every call.
+`build_ledger` takes observation times from the log; the lake uses it for freshness and coverage.
 
 `DataLake.get_corporate_action_ledger` reads every stored observation with `Cache.read_stored`,
 which skips the range-coverage check: observation days have gaps, and a range read would fail.
@@ -627,6 +632,16 @@ you make a choice a future reader might otherwise undo.
 33. **Empty corporate-action answers need a current listing.** Today's security master is
     used only to prove a symbol is listed today, never for past identity. A renamed symbol
     fails instead of being cached as having no actions.
+
+34. **Observations are logged separately from records.** An empty answer is an observation
+    too; deriving observation times from record rows lost it (QA found withdrawals missed and
+    empty histories failing offline). One log row per observation fixes both.
+35. **A withdrawal after the ex-date is unresolved, not inactive.** An executed split can't
+    be un-done; NSE dropping it is more likely a data problem than a cancellation, and treating
+    it as inactive would silently change the price basis.
+36. **Holdings stop at an unprovable share change.** Carrying the old share count past a
+    rights issue, merger or unreadable share event made later dividends look supported but
+    wrong. The count becomes unknown and every later row is unresolved.
 
 ## Planned next
 

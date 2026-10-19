@@ -11,6 +11,7 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | `historical_universe` | DSC-29 | Proposed | Preserve additions, deletions and delistings; demonstrate historical membership without current-constituent substitution. |
 | `stock_corporate_actions` | DSC-30 | Limited | Reconcile splits, dividends and other supported actions; distinguish announcement and ex-date; prohibit double adjustment. Yahoo; now the secondary comparison. |
 | `corporate_action_observations` | DSC-30 | Limited | Same as above, plus renamed/reused symbols, ambiguity, duplicates, corrections, cancellations, missing dates, after-close availability, cache reuse, failures, snapshot/as_of and retention. |
+| `corporate_action_observation_log` | DSC-30 | Limited | One row per observation, including empty ones; empty re-observations withdraw actions and empty histories are covered offline. |
 | `corporate_action_notices` | DSC-30 | Limited | Match record-date/book-closure notices by stated date and purpose; never infer publication from an ex-date. |
 | `nse_cm_bhavcopy` | DSC-30 | Limited | Raw reference closes for factors; legacy and UDiFF formats; never cache a missing file on an open or unknown session. |
 | `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. |
@@ -67,7 +68,7 @@ research, trading or sharing. Until it's resolved, treat every dataset as person
 | `stock_daily_prices`, `stock_corporate_actions` | Unassigned | Unverified. Yahoo Finance terms allow personal use; yfinance is unofficial. | Provider changes and rewritten history go unnoticed beyond the automatic overlap checks. |
 | `security_master` | Unassigned | Unverified. Public NSE files; firm-use and redistribution rights not accepted. | Today's list is observed only when someone asks for it; history has gaps. |
 | `exchange_calendar` | Unassigned | Unverified. Public NSE holiday lists and circulars; no displayed charge; redistribution rights not accepted. | A newly announced holiday, special session or hours change is never reviewed. Dates after the review horizon stay unverified, so a backtest could trade on a closed day or at wrong hours. |
-| `corporate_action_observations`, `corporate_action_notices`, `nse_cm_bhavcopy` | Unassigned | Unverified, and restricted by NSE's terms (below). | Nobody reviews rights/demerger terms, so those events stay unresolved; nobody re-observes symbols, so corrections are found only when someone happens to ask. |
+| `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log`, `nse_cm_bhavcopy` | Unassigned | Unverified, and restricted by NSE's terms (below). | Nobody reviews rights/demerger terms, so those events stay unresolved; nobody re-observes symbols, so corrections are found only when someone happens to ask. |
 
 **NSE's own terms restrict this use.** Read on 19-Oct-2026 (page hashes in
 [the DSC-30 sample](evidence/dsc-30-corporate-actions-sample.json)):
@@ -230,4 +231,4 @@ documents were not reconciled. F&O contract adjustments are out of scope.
 **Ownership and permitted-use gaps** are separate and unresolved: no owner, and NSE's terms
 restrict automated collection and simulation use ([above](#ownership-and-permitted-use)).
 
-Readiness stays Limited for all three entries.
+Readiness stays Limited for all four entries.

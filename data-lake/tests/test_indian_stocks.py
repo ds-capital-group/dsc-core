@@ -23,6 +23,7 @@ from dsc_datalake import (
 )
 from dsc_datalake.datasets import (
     CORPORATE_ACTION_NOTICES,
+    CORPORATE_ACTION_OBSERVATION_LOG,
     CORPORATE_ACTION_OBSERVATIONS,
     EXCHANGE_CALENDAR,
     NSE_CM_BHAVCOPY,
@@ -436,6 +437,7 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
         EXCHANGE_CALENDAR,
         CORPORATE_ACTION_OBSERVATIONS,
         CORPORATE_ACTION_NOTICES,
+        CORPORATE_ACTION_OBSERVATION_LOG,
         NSE_CM_BHAVCOPY,
     ]
     assert set(lake.list_datasets()["source"]) == {

@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 
 from dsc_datalake.datasets.corporate_actions import (
     CORPORATE_ACTION_NOTICES,
+    CORPORATE_ACTION_OBSERVATION_LOG,
     CORPORATE_ACTION_OBSERVATIONS,
     corporate_action_notices,
+    corporate_action_observation_log,
     corporate_action_observations,
 )
 from dsc_datalake.datasets.exchange_calendar import EXCHANGE_CALENDAR, exchange_calendar
@@ -25,8 +27,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CORPORATE_ACTION_NOTICES",
+    "CORPORATE_ACTION_OBSERVATION_LOG",
     "CORPORATE_ACTION_OBSERVATIONS",
     "corporate_action_notices",
+    "corporate_action_observation_log",
     "corporate_action_observations",
     "NSE_CM_BHAVCOPY",
     "nse_cm_bhavcopy",
@@ -64,6 +68,7 @@ def add_built_in_datasets(lake: DataLake) -> None:
     actions = NseCorporateActionSource(listing=lake._current_nse_listing, clock=lake._clock)
     lake.add_dataset(corporate_action_observations, actions)
     lake.add_dataset(corporate_action_notices, actions)
+    lake.add_dataset(corporate_action_observation_log, actions)
 
     from dsc_datalake.sources.nse_bhavcopy import NseBhavcopySource
 

@@ -325,6 +325,7 @@ def test_an_empty_action_answer_or_missing_file_never_becomes_no_data(make_lake,
 
     from dsc_datalake.datasets import (
         corporate_action_notices,
+        corporate_action_observation_log,
         corporate_action_observations,
         nse_cm_bhavcopy,
     )
@@ -338,6 +339,7 @@ def test_an_empty_action_answer_or_missing_file_never_becomes_no_data(make_lake,
     lake = make_lake()
     lake.add_dataset(corporate_action_observations, actions)
     lake.add_dataset(corporate_action_notices, actions)
+    lake.add_dataset(corporate_action_observation_log, actions)
     lake.add_dataset(nse_cm_bhavcopy, files)
     with pytest.raises(FetchFailedError):
         lake.get_corporate_action_ledger("TATAMOTORS")  # renamed away: NSE says []

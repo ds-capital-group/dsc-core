@@ -33,6 +33,7 @@ from dsc_datalake.datasets.adjustment_factors import (
 from dsc_datalake.datasets.corporate_actions import (
     CAPITAL_EVENTS,
     CORPORATE_ACTION_NOTICES,
+    CORPORATE_ACTION_OBSERVATION_LOG,
     CORPORATE_ACTION_OBSERVATIONS,
     CorporateActionLedger,
     ReviewedTerms,
@@ -473,8 +474,9 @@ class DataLake:
             today = self._clock().astimezone(observations.timezone).date()
             needed = []
             for key in keys:
-                stored = self._cache.read_stored(group, source, key)[observations.name]
-                latest = None if stored.empty else stored["observation_date"].max().date()
+                # The log has a row for every observation, including those that found nothing.
+                log = self._cache.read_stored(group, source, key)[CORPORATE_ACTION_OBSERVATION_LOG]
+                latest = None if log.empty else log["observation_date"].max().date()
                 if (
                     cache == "refresh"
                     or latest is None
@@ -494,14 +496,14 @@ class DataLake:
                     if on_error == "raise":
                         raise
                     failed = set(error.failures)
-        frames, notices = [], []
+        frames, notices, logs = [], [], []
         for key in keys:
             if key_label(key) in failed:
                 continue
             stored = self._cache.read_stored(
                 group, source, key, snapshot_id=snapshot_id, as_of=as_of
             )
-            if stored[observations.name].empty and cache == "offline" and not historical:
+            if stored[CORPORATE_ACTION_OBSERVATION_LOG].empty and cache == "offline":
                 if on_error == "raise":
                     raise CacheMissError(
                         f"No corporate-action observation stored for {key_label(key)}"
@@ -509,13 +511,16 @@ class DataLake:
                 continue
             frames.append(stored[CORPORATE_ACTION_OBSERVATIONS])
             notices.append(stored[CORPORATE_ACTION_NOTICES])
+            logs.append(stored[CORPORATE_ACTION_OBSERVATION_LOG])
         frames = [f for f in frames if not f.empty]
         if not frames:
             return empty_ledger()
         notice_frames = [f for f in notices if not f.empty]
+        log_frames = [f for f in logs if not f.empty]
         ledger = build_ledger(
             pd.concat(frames, ignore_index=True),
             pd.concat(notice_frames, ignore_index=True) if notice_frames else notices[0],
+            pd.concat(log_frames, ignore_index=True) if log_frames else None,
             known_at=known_at,
             include_history=include_history,
         )

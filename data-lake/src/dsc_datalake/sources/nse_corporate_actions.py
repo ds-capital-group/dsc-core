@@ -26,7 +26,9 @@ import pandas as pd
 
 from dsc_datalake.datasets.corporate_actions import (
     CORPORATE_ACTION_NOTICES,
+    CORPORATE_ACTION_OBSERVATION_LOG,
     CORPORATE_ACTION_OBSERVATIONS,
+    GROUP,
     NOTICE_KEYWORDS,
     canonical_json,
     corporate_action_notices,
@@ -224,8 +226,10 @@ class NseCorporateActionSource(Source):
         return moment.astimezone(UTC)
 
     def fetch(self, request: FetchRequest) -> FetchResult:
-        if set(request.datasets) != {CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_NOTICES}:
-            raise ValueError("NseCorporateActionSource fills observations and notices together")
+        if set(request.datasets) != set(GROUP):
+            raise ValueError(
+                "NseCorporateActionSource fills observations, notices and log together"
+            )
         today = self._now().astimezone(INDIA).date()
         if request.start != today or request.end != today:
             raise SourceError(
@@ -284,8 +288,26 @@ class NseCorporateActionSource(Source):
             if records
             else f"NSE returned no records and {ticker} is in today's NSE equity list"
         )
+        log = pd.DataFrame(
+            [
+                {
+                    "symbol": symbol,
+                    "observation_date": pd.Timestamp(today),
+                    "observed_at": pd.Timestamp(observed_at).tz_convert(UTC),
+                    "record_count": len(records),
+                    "notice_count": len(notices),
+                    "source_url": url,
+                    "response_sha256": files["actions"]["sha256"],
+                    "completeness_evidence": evidence,
+                }
+            ]
+        )
         return FetchResult(
-            {CORPORATE_ACTION_OBSERVATIONS: actions, CORPORATE_ACTION_NOTICES: notices},
+            {
+                CORPORATE_ACTION_OBSERVATIONS: actions,
+                CORPORATE_ACTION_NOTICES: notices,
+                CORPORATE_ACTION_OBSERVATION_LOG: log,
+            },
             raw_payload=json.dumps(
                 {"files": files, "observed_at": observed_at.isoformat()}
             ).encode(),

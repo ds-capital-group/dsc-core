@@ -12,7 +12,7 @@ from dsc_datalake.registry import READY_EVIDENCE, STATES, unresolved_governance
 def test_inventory_covers_every_onboarding_ticket():
     entries = load_registry()
     assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)}
-    assert len(entries) == 20
+    assert len(entries) == 21
     assert {e.metadata["fetch_policy"] for e in entries.values()} == {"on_demand"}
     assert not any(e.status == "Ready" for e in entries.values())
 
@@ -83,6 +83,7 @@ def test_registering_an_unverified_dataset_warns_once_per_process(tmp_path, monk
             "exchange_calendar",
             "corporate_action_observations",
             "corporate_action_notices",
+            "corporate_action_observation_log",
             "nse_cm_bhavcopy",
         ]
     )

@@ -425,6 +425,70 @@
       ]
     },
     {
+      "dataset_id": "corporate_action_observation_log",
+      "title": "NSE corporate-action observation log (one row per observation)",
+      "issue": "DSC-30",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "source": "nse_corporate_actions: official NSE /api/corporates-corporateActions per symbol (whole history plus announced future ex-dates in one call)",
+        "source_capabilities": "One row per observation of a symbol, including observations where NSE listed no records. Proves that an empty answer was observed and when.",
+        "calendar": "Asia/Kolkata observation_date; an observation may be recorded from 00:00 India time and says nothing about price-bar completeness",
+        "schema_version": 1,
+        "coverage": "Sampled 2005-05-12 to 2026-06-19 ex-dates for RELIANCE, HDFCBANK, TATASTEEL and ITC (docs/evidence/dsc-30-corporate-actions-sample.json); completeness for other symbols and earlier years unknown",
+        "frequency": "On-demand per symbol, at most one observation per India day; no scheduled refresh",
+        "latency": null,
+        "effective_at": "Not applicable; the log records observations",
+        "available_at": "observed_at: the lake's own end-of-download time",
+        "revision": "Current plus one previous committed group revision; action corrections and withdrawals are derived event facts across stored observation days",
+        "snapshot": "snapshot_id/as_of supported within existing two-version retention; expired pins fail",
+        "lineage": "Original JSON records with record_sha256 and response_sha256; both API responses archived base64 with URLs and SHA-256 in each receipt",
+        "license": null,
+        "cost": "No displayed download charge; NSE terms restrict automated collection and non-personal use",
+        "quality_status": "Required fields, symbol match, hashes and duplicate collapsing checked; sample reconciled against NSE bhavcopy and Yahoo; full historical reconciliation pending",
+        "storage": "corporate_action_observation_log/nse_corporate_actions/<escaped-symbol>/data-<month>-<id>.parquet; shared _revisions manifest with observations and notices",
+        "consumer_api": "Read through DataLake.get_corporate_action_ledger; raw rows via DataLake.get('corporate_action_observation_log', ...) for observed days",
+        "price_basis": "Not a price dataset",
+        "kind": "raw",
+        "market": "NSE capital-market equities (series as published, normally EQ)",
+        "keys": [
+          "symbol",
+          "observation_date"
+        ],
+        "units": "UTC observation timestamps and record/notice counts",
+        "fetched_at": "UTC receipt time; never a substitute for available_at",
+        "fetch_policy": "on_demand",
+        "missing_data_policy": "Unknown coverage stays unknown. NSE is observed only for requested symbols, at most once per India day and only when a request's ex-date window reaches the latest observation. Source errors, renamed/unknown symbols and empty answers for symbols not in today's NSE list do not establish coverage. No scheduled daily refresh.",
+        "schema": [
+          "symbol",
+          "observation_date",
+          "observed_at",
+          "record_count",
+          "notice_count",
+          "source_url",
+          "response_sha256",
+          "completeness_evidence",
+          "fetched_at"
+        ]
+      },
+      "acceptance": [
+        "An observation with no records must withdraw earlier actions and establish offline coverage without a refetch."
+      ],
+      "evidence": {
+        "quality_checks": "tests/test_corporate_actions.py",
+        "sample_reconciliation": "docs/evidence/dsc-30-corporate-actions-sample.json"
+      },
+      "prohibited_uses": [
+        "No completeness claim: only requested symbols are observed, NSE serves history under the current symbol only, and coverage before about 2005 or for SME/BSE/ETF/REIT listings is not established.",
+        "Rights issues, demergers, mergers, capital reductions, delistings, percent-of-face-value dividends and unrecognized subjects stay unresolved without reviewed terms; adjusted series raise or flag continuity breaks there.",
+        "Do not treat available_at from lake_first_seen as provider publication time; point-in-time studies before the lake's first observation rely only on matched record-date/book-closure notices.",
+        "Do not infer event-time identity from reported_isin, face_value or today's security master; use the ex-date bhavcopy ISIN where verify_identity was requested.",
+        "Do not apply these equity factors to futures or options contracts.",
+        "Payment dates, fractional-entitlement cash and tax treatment are unknown; portfolio cash timing is not supported.",
+        "No commercial, redistribution or automated-collection rights are established; see the NSE terms recorded in docs/catalogue.md."
+      ]
+    },
+    {
       "dataset_id": "nse_cm_bhavcopy",
       "title": "NSE CM bhavcopy per session (raw reference prices)",
       "issue": "DSC-30",

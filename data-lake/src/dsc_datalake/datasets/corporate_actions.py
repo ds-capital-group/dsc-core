@@ -1,11 +1,14 @@
 """An auditable corporate-action ledger built from dated NSE observations.
 
-Two stored datasets hold raw evidence, one row per original record per observation day:
+Three stored datasets, fetched together, hold raw evidence per symbol and observation day:
 
 - `corporate_action_observations`: NSE's corporate-action records for one symbol, exactly as
   served on that day (subject text, ex/record/book-closure dates, reported ISIN).
 - `corporate_action_notices`: the same symbol's record-date and action-related announcements,
   with NSE's dissemination timestamps and attachment links.
+- `corporate_action_observation_log`: one row per observation, even when NSE listed nothing.
+  Without it an empty answer leaves no row, so it could neither withdraw earlier actions nor
+  prove that the symbol was observed.
 
 The ledger is derived on read by `build_ledger`, stamped with `PARSER_VERSION`. Storing raw
 records instead of parsed terms matters: NSE serves only today's view, so a past observation
@@ -35,6 +38,8 @@ from dsc_datalake.datasets.indian_stocks import INDIA_TIMEZONE, clean_symbol
 
 CORPORATE_ACTION_OBSERVATIONS = "corporate_action_observations"
 CORPORATE_ACTION_NOTICES = "corporate_action_notices"
+CORPORATE_ACTION_OBSERVATION_LOG = "corporate_action_observation_log"
+GROUP = [CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_NOTICES, CORPORATE_ACTION_OBSERVATION_LOG]
 PARSER_VERSION = "nse-subject-1"
 """Version of the subject parser and ledger rules. Changing either changes derived rows only."""
 
@@ -145,6 +150,20 @@ corporate_action_notices_columns = pa.schema(
 )
 
 
+corporate_action_observation_log_columns = pa.schema(
+    [
+        ("symbol", pa.string()),
+        ("observation_date", pa.date32()),
+        _timestamp_column("observed_at"),
+        ("record_count", pa.int64()),
+        ("notice_count", pa.int64()),
+        ("source_url", pa.string()),
+        ("response_sha256", pa.string()),
+        ("completeness_evidence", pa.string()),
+    ]
+)
+
+
 def clean_nse_key(key: dict[str, str]) -> dict[str, str]:
     """Only NSE equity symbols: the NSE corporate-action feed does not cover BSE listings."""
     symbol = clean_symbol(key["symbol"])
@@ -184,6 +203,18 @@ def check_notices(frame: pd.DataFrame) -> list[Problem]:
     return [Problem("invalid announcement evidence", True, frame[bad])] if bad.any() else []
 
 
+def check_observation_log(frame: pd.DataFrame) -> list[Problem]:
+    """Exactly one row per observation, with a time, counts and the response hash."""
+    if frame.empty:
+        return []
+    bad = (
+        frame["observed_at"].isna() | ~(frame["record_count"] >= 0) | ~(frame["notice_count"] >= 0)
+    )
+    bad |= ~frame["response_sha256"].astype("string").str.fullmatch(HEX64).fillna(False)
+    bad |= _bad_text(frame, "source_url")
+    return [Problem("invalid observation log", True, frame[bad])] if bad.any() else []
+
+
 corporate_action_observations = Dataset(
     name=CORPORATE_ACTION_OBSERVATIONS,
     description=(
@@ -198,7 +229,7 @@ corporate_action_observations = Dataset(
     market_timezone=INDIA_TIMEZONE,
     # An observation of today's published records; it says nothing about price-bar completeness.
     day_complete_at=time(0),
-    fetched_with=[CORPORATE_ACTION_NOTICES],
+    fetched_with=[CORPORATE_ACTION_NOTICES, CORPORATE_ACTION_OBSERVATION_LOG],
     clean_key=clean_nse_key,
     checks=[check_observations],
 )
@@ -216,9 +247,27 @@ corporate_action_notices = Dataset(
     date_column="observation_date",
     market_timezone=INDIA_TIMEZONE,
     day_complete_at=time(0),
-    fetched_with=[CORPORATE_ACTION_OBSERVATIONS],
+    fetched_with=[CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_OBSERVATION_LOG],
     clean_key=clean_nse_key,
     checks=[check_notices],
+)
+
+corporate_action_observation_log = Dataset(
+    name=CORPORATE_ACTION_OBSERVATION_LOG,
+    description=(
+        "One row per NSE corporate-action observation of a symbol, including observations "
+        "where NSE listed nothing; records when the symbol was observed and what came back."
+    ),
+    columns=corporate_action_observation_log_columns,
+    key_columns=["symbol"],
+    unique_columns=["symbol", "observation_date"],
+    cache_mode=CacheMode.DATE_RANGE,
+    date_column="observation_date",
+    market_timezone=INDIA_TIMEZONE,
+    day_complete_at=time(0),
+    fetched_with=[CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_NOTICES],
+    clean_key=clean_nse_key,
+    checks=[check_observation_log],
 )
 
 
@@ -587,6 +636,7 @@ ENTITLEMENT_COLUMNS = [
     "terms",
     "available_at",
     "record_status",
+    "withdrawn_at",
 ]
 
 
@@ -675,6 +725,7 @@ def _match_notice(row, family: str, notices: pd.DataFrame, shared_dates: dict) -
 def build_ledger(
     observations: pd.DataFrame,
     notices: pd.DataFrame,
+    observation_log: pd.DataFrame | None = None,
     *,
     known_at: str | datetime | None = None,
     include_history: bool = False,
@@ -685,6 +736,8 @@ def build_ledger(
     book-closure start) and action family. A new revision starts whenever the records for
     that action change between observations; an observation without them withdraws it from
     then on. Two different records for one action in one observation make it ambiguous.
+    Observation times come from `observation_log` (one row per observation, including those
+    where NSE listed nothing); without it, only observations that returned records count.
 
     `available_at` is the earliest proven moment the terms were public: the matched
     record-date/book-closure notice for a first revision whose subject is not marked
@@ -719,12 +772,17 @@ def build_ledger(
     ]
     notices = notices.drop_duplicates("notice_sha256") if not notices.empty else notices
 
+    times = rows[["symbol", "observed_at"]]
+    if observation_log is not None and not observation_log.empty:
+        times = pd.concat([times, observation_log[["symbol", "observed_at"]]], ignore_index=True)
+    observed = {symbol: sorted(t.unique()) for symbol, t in times.groupby("symbol")["observed_at"]}
+
     actions, entitlements = [], []
     for (symbol, aid), group in rows.groupby(["symbol", "action_id"], sort=False):
         symbol_rows = rows[rows["symbol"] == symbol]
-        symbol_times = sorted(symbol_rows["observed_at"].unique())
+        symbol_times = observed[symbol]
         shared = {}
-        latest = symbol_rows[symbol_rows["observed_at"] == symbol_times[-1]]
+        latest = symbol_rows[symbol_rows["observed_at"] == symbol_rows["observed_at"].max()]
         for _, other in latest.drop_duplicates("action_id").iterrows():
             for value in (other["record_date"], other["book_closure_start"]):
                 if _date_or_none(value) is not None:
@@ -774,6 +832,7 @@ def build_ledger(
                 action["record_status"] = "superseded"
             for entitlement in rights:
                 entitlement["record_status"] = action["record_status"]
+                entitlement["withdrawn_at"] = action["withdrawn_at"]
             actions.append(action)
             entitlements.extend(rights)
 
@@ -919,6 +978,7 @@ def _revision_rows(aid, revision, notices, shared, parsed, withdrawn_at, total):
                 "terms": component.terms,
                 "available_at": available,
                 "record_status": status,
+                "withdrawn_at": withdrawn_at if is_last else None,
                 "_record_sha256": sha,
             }
         )

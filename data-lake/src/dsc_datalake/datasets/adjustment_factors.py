@@ -37,6 +37,7 @@ import pandas as pd
 
 from dsc_datalake.datasets.corporate_actions import (
     CAPITAL_EVENTS,
+    INDIA_TIMEZONE,
     PARSER_VERSION,
     SHARE_EVENTS,
     ReviewedTerms,
@@ -272,10 +273,17 @@ def event_factors(
             row["dividend_class_basis"] = f"threshold_{extraordinary_threshold:g}"
         row["in_convention"] = _in_convention(e.entitlement_type, kind, convention)
         if e.record_status != "active":
-            reason = "conflicting_records" if e.record_status == "ambiguous" else e.record_status
-            row.update(status="inactive", status_reason=reason, in_convention=False)
             if e.record_status == "ambiguous":
-                row.update(status="unresolved", in_convention=True)
+                row.update(status="unresolved", status_reason="conflicting_records")
+                row["in_convention"] = e.entitlement_type != "cash_dividend" or row["in_convention"]
+            elif _withdrawn_after_ex_date(e):
+                # NSE dropping an event that already took effect is an anomaly, not a cancellation.
+                row.update(status="unresolved", status_reason="withdrawn_after_ex_date")
+                row["in_convention"] = (
+                    e.entitlement_type in SHARE_EVENTS + CAPITAL_EVENTS or (row["in_convention"])
+                )
+            else:
+                row.update(status="inactive", status_reason=e.record_status, in_convention=False)
             rows.append(row)
             continue
         if e.status == "not_adjusted":
@@ -319,6 +327,20 @@ def event_factors(
         rows.append(row)
     frame = pd.DataFrame(rows, columns=FACTOR_COLUMNS)
     return frame.sort_values(["symbol", "ex_date", "entitlement_id"], ignore_index=True)
+
+
+def _withdrawn_after_ex_date(e) -> bool:
+    withdrawn = getattr(e, "withdrawn_at", None)
+    if (
+        e.record_status != "withdrawn"
+        or pd.isna(e.ex_date)
+        or withdrawn is None
+        or pd.isna(withdrawn)
+    ):
+        return False
+    return (
+        pd.Timestamp(withdrawn).tz_convert(INDIA_TIMEZONE).date() >= pd.Timestamp(e.ex_date).date()
+    )
 
 
 def _apply_reviewed(row: dict, terms: ReviewedTerms, reference_close: float | None) -> None:
@@ -484,6 +506,19 @@ HOLDING_COLUMNS = [
 ]
 
 
+NO_SHARE_CHANGE = ("cash_dividend", "meeting", "buyback")
+"""Entitlement types that never change a passive holder's share count."""
+
+
+def _changes_shares_unknowably(e) -> bool:
+    """True when this event may change the share count by an amount the ledger can't prove."""
+    if e.entitlement_type in NO_SHARE_CHANGE:
+        return False
+    if e.record_status == "ambiguous" or _withdrawn_after_ex_date(e):
+        return True
+    return e.record_status == "active" and e.status != "supported"
+
+
 def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, float]) -> pd.DataFrame:
     """Cash and share entitlements for a holder who keeps `holdings` (shares per symbol).
 
@@ -493,14 +528,35 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
     Fractional bonus/split entitlements are reported, not credited (issuers sell fractions and
     pay cash later; that amount is unknown). Cash is due on `payment_date`, which NSE's action
     records do not give, so it stays null rather than being set to the ex-date.
+
+    An event that may change the share count without proven terms (rights, mergers,
+    demergers, capital reductions, unreadable or ambiguous share events, or a share event NSE
+    withdrew after its ex-date) makes the count unknown: that row and every later row for the
+    symbol are unresolved, with null shares and cash, instead of carrying the old count.
+    A dividend on the same ex-date as a share event is unresolved too: its share base isn't
+    stated.
     """
     rows = []
-    active = entitlements[
-        (entitlements["record_status"] == "active") & entitlements["ex_date"].notna()
-    ].sort_values(["symbol", "ex_date", "component"])
+    usable = entitlements["ex_date"].notna() & (
+        entitlements["record_status"].isin(["active", "ambiguous"])
+        | entitlements.apply(_withdrawn_after_ex_date, axis=1).astype(bool)
+        if not entitlements.empty
+        else entitlements["ex_date"].notna()
+    )
+    events = entitlements[usable].sort_values(["symbol", "ex_date", "component"])
     for symbol, shares in holdings.items():
-        held = float(shares)
-        for e in active[active["symbol"] == symbol].itertuples():
+        mine = events[events["symbol"] == symbol]
+        share_days = {
+            e.ex_date
+            for e in mine.itertuples()
+            if e.entitlement_type not in NO_SHARE_CHANGE
+            and (e.status == "supported" or _changes_shares_unknowably(e))
+        }
+        held: float | None = float(shares)
+        unknown_after = None
+        for e in mine.itertuples():
+            if e.record_status != "active" and not _changes_shares_unknowably(e):
+                continue  # e.g. an ambiguous dividend: no share effect, nothing to pay
             row = {
                 "symbol": symbol,
                 "ex_date": e.ex_date,
@@ -510,15 +566,34 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
                 "entitlement_type": e.entitlement_type,
                 "shares_before": held,
                 "shares_after": held,
-                "share_delta": 0.0,
-                "fractional_shares": 0.0,
+                "share_delta": 0.0 if held is not None else None,
+                "fractional_shares": 0.0 if held is not None else None,
                 "cash_amount": None,
                 "currency": None,
                 "payment_date": e.payment_date,
                 "status": e.status,
                 "status_reason": e.status_reason,
             }
-            if e.status == "supported" and e.entitlement_type in SHARE_EVENTS:
+            if held is None:
+                row.update(
+                    status="unresolved", status_reason=f"share_count_unknown_after_{unknown_after}"
+                )
+            elif _changes_shares_unknowably(e):
+                reason = e.status_reason
+                if e.record_status == "ambiguous":
+                    reason = "conflicting_records"
+                elif e.record_status == "withdrawn":
+                    reason = "withdrawn_after_ex_date"
+                row.update(
+                    status="unresolved" if e.status != "unrecognized" else "unrecognized",
+                    status_reason=reason,
+                    shares_after=None,
+                    share_delta=None,
+                    fractional_shares=None,
+                )
+                held = None
+                unknown_after = pd.Timestamp(e.ex_date).date().isoformat()
+            elif e.status == "supported" and e.entitlement_type in SHARE_EVENTS:
                 exact = held * e.new_shares / e.old_shares
                 whole = math.floor(exact + 1e-9)
                 row.update(shares_after=float(whole), share_delta=whole - held)
@@ -527,9 +602,12 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
                     row["status_reason"] = "fractional_entitlement_cash_unknown"
                 held = float(whole)
             elif e.status == "supported" and e.entitlement_type == "cash_dividend":
-                row.update(cash_amount=held * e.cash_amount, currency=e.currency)
-                if pd.isna(e.payment_date):
-                    row["status_reason"] = "payment_date_unknown"
+                if e.ex_date in share_days:
+                    row.update(status="unresolved", status_reason="same_day_cash_and_share_event")
+                else:
+                    row.update(cash_amount=held * e.cash_amount, currency=e.currency)
+                    if pd.isna(e.payment_date):
+                        row["status_reason"] = "payment_date_unknown"
             rows.append(row)
     return pd.DataFrame(rows, columns=HOLDING_COLUMNS)
 

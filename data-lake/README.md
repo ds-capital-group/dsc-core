@@ -324,7 +324,7 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | `stock_corporate_actions` | `symbol, date, dividend, split_ratio, fetched_at` |
 | `security_master` | Dated equity identity rows, validity/knowledge evidence and source hashes; see the identity guide |
 | `exchange_calendar` | NSE CM/FO session status, local and UTC hours, settlement holidays, publication times and evidence; see the calendar guide |
-| `corporate_action_observations`, `corporate_action_notices` | NSE action records and related announcements per symbol and observation day (raw ledger evidence); read with `get_corporate_action_ledger` |
+| `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log` | NSE action records, related announcements and one log row per observation (raw ledger evidence); read with `get_corporate_action_ledger` |
 | `nse_cm_bhavcopy` | NSE's raw CM bhavcopy for one session, keyed by session date; read with `get_bhavcopy` |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and

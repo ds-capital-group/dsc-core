@@ -29,6 +29,7 @@ from dsc_datalake import (
 )
 from dsc_datalake.datasets import (
     corporate_action_notices,
+    corporate_action_observation_log,
     corporate_action_observations,
     nse_cm_bhavcopy,
 )
@@ -326,6 +327,7 @@ def ca_lake(make_lake, clock, http, listing, calendar):
     lake = make_lake()
     lake.add_dataset(corporate_action_observations, actions)
     lake.add_dataset(corporate_action_notices, actions)
+    lake.add_dataset(corporate_action_observation_log, actions)
     lake.add_dataset(nse_cm_bhavcopy, files)
     return lake
 
@@ -348,6 +350,7 @@ def test_one_observation_per_day_is_reused_across_requests_and_restarts(
     source = NseCorporateActionSource(listing=lambda t: listing.get(t, []), clock=clock, http=http)
     restarted.add_dataset(corporate_action_observations, source)
     restarted.add_dataset(corporate_action_notices, source)
+    restarted.add_dataset(corporate_action_observation_log, source)
     again = restarted.get_corporate_action_ledger("ACME")
     assert http.count(ACTIONS_URL) == 1
     pd.testing.assert_frame_equal(first.actions, again.actions)
@@ -534,3 +537,85 @@ def test_ledger_factors_end_to_end_with_one_reused_file_per_ex_date(ca_lake, htt
     assert flagged["continuity_break"].tolist() == [False, True, False]
     with pytest.raises(ValueError, match="price_basis"):
         ca_lake.get_adjusted_prices("ACME", "2025-01-01", "2025-01-08", prices=raw)
+
+
+# ----- Regressions -----
+
+
+def test_an_empty_re_observation_withdraws_every_stored_action(ca_lake, http, clock):
+    serve(http, [record(DIV, "08-Jan-2025"), record("Bonus 1:1", "25-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    clock.advance(days=1)
+    serve(http, [])  # ACME is still listed today, so NSE's [] is a valid answer
+    ledger = ca_lake.get_corporate_action_ledger("ACME")
+    assert set(ledger.actions["record_status"]) == {"withdrawn"}
+    assert set(ledger.entitlements["record_status"]) == {"withdrawn"}
+    observed = pd.Timestamp(clock()).tz_convert(UTC)
+    assert set(ledger.actions["withdrawn_at"]) == {observed}
+    before = ca_lake.get_corporate_action_ledger("ACME", known_at=observed - timedelta(seconds=1))
+    assert set(before.actions["record_status"]) == {"active"}
+
+
+def test_a_withdrawal_after_the_ex_date_is_unresolved_not_silently_dropped(ca_lake, http, clock):
+    serve(http, [record("Bonus 1:1", "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    clock.advance(days=1)
+    serve(http, [])
+    factors = ca_lake.get_adjustment_factors("ACME", convention="split_adjusted")
+    row = factors.iloc[0]
+    assert (row["status"], row["status_reason"], row["in_convention"]) == (
+        "unresolved",
+        "withdrawn_after_ex_date",
+        True,
+    )
+
+
+def test_a_cached_empty_history_is_served_offline_and_not_refetched(ca_lake, http):
+    serve(http, [], symbol="NEWNAME")
+    assert ca_lake.get_corporate_action_ledger("NEWNAME").actions.empty
+    assert ca_lake.get_corporate_action_ledger("NEWNAME", cache="offline").actions.empty
+    assert ca_lake.get_corporate_action_ledger("NEWNAME").actions.empty
+    assert http.count(ACTIONS_URL) == 1
+    with pytest.raises(CacheMissError):
+        ca_lake.get_corporate_action_ledger("ACME", cache="offline")
+
+
+@pytest.mark.parametrize(
+    "blocking",
+    [
+        record("Rights 1:4 @ Premium Rs 40/-", "10-Jan-2025"),
+        record("Bonus", "10-Jan-2025"),  # bonus without a ratio
+        record("Scheme of Amalgamation", "10-Jan-2025"),
+        record("Something new", "10-Jan-2025"),
+    ],
+)
+def test_holdings_stop_after_an_event_that_may_change_the_share_count(blocking):
+    from dsc_datalake import holding_entitlements
+
+    records = [
+        record(DIV, "08-Jan-2025"),
+        blocking,
+        record("Dividend - Rs 3 Per Share", "20-Jan-2025"),
+    ]
+    ledger = ledger_from((DAY3, records, ()))
+    held = holding_entitlements(ledger.entitlements, {"NSE:ACME": 10})
+    first, event, later = held.iloc[0], held.iloc[1], held.iloc[-1]
+    assert (first["cash_amount"], first["status"]) == (20.0, "supported")
+    assert event["status"] in ("unresolved", "unrecognized")
+    assert pd.isna(event["shares_after"])
+    assert later["status"] == "unresolved"
+    assert later["status_reason"] == "share_count_unknown_after_2025-01-10"
+    assert pd.isna(later["shares_before"]) and pd.isna(later["cash_amount"])
+
+
+def test_holdings_stop_after_an_ambiguous_share_event():
+    from dsc_datalake import holding_entitlements
+
+    records = [
+        record("Bonus 1:1", "10-Jan-2025"),
+        record("Bonus 1:2", "10-Jan-2025"),
+        record("Dividend - Rs 3 Per Share", "20-Jan-2025"),
+    ]
+    held = holding_entitlements(ledger_from((DAY3, records, ())).entitlements, {"NSE:ACME": 10})
+    later = held[held["entitlement_type"] == "cash_dividend"].iloc[0]
+    assert later["status"] == "unresolved" and pd.isna(later["cash_amount"])
