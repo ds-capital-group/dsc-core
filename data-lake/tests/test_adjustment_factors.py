@@ -455,3 +455,36 @@ def test_yahoo_style_split_restated_dividends_compare_on_the_raw_basis():
     assert result.loc[("dividend", pd.Timestamp("2025-01-08")), "status"] == "match"
     assert result.loc[("share_ratio", pd.Timestamp("2025-01-20")), "status"] == "match"
     assert result.loc[("dividend", pd.Timestamp("2025-02-03")), "status"] == "missing_in_ledger"
+
+
+@pytest.mark.parametrize(("second", "label"), [(40, "zero"), (60, "negative")])
+def test_combined_dividends_at_or_above_the_reference_close_are_unresolved(second, label):
+    subject = f"Interim Dividend - Rs 60 Per Share/Special Dividend - Rs {second} Per Share"
+    refs = [("2025-01-08", [("ACME", 100.0, 5.0, None)])]
+    raw = prices("NSE:ACME", [("2025-01-07", 100.0, 1), ("2025-01-08", 5.0, 1)])
+    for convention in ("total_return", "special_dividend_adjusted"):
+        factors = factors_for(
+            [record(subject, "08-Jan-2025")], convention=convention, references=refs
+        )
+        assert set(factors["status_reason"]) == {"combined_dividends_not_below_reference"}
+        assert factors["price_factor"].isna().all()
+        with pytest.raises(UnresolvedAdjustmentError):
+            adjusted(raw, factors, convention)
+        flagged = adjusted(raw, factors, convention, on_unresolved="flag")
+        assert (flagged["adj_close"] > 0).all()  # never a zero or negative price
+
+
+def test_separate_records_on_one_ex_date_are_validated_together():
+    records = [
+        record("Dividend - Rs 60 Per Share", "08-Jan-2025"),
+        record("Special Dividend - Rs 40 Per Share", "08-Jan-2025"),
+    ]
+    factors = factors_for(records, references=[("2025-01-08", [("ACME", 100.0, 5.0, None)])])
+    assert set(factors["status"]) == {"unresolved"}
+
+
+def test_a_hand_built_non_positive_day_factor_is_refused():
+    factors = factors_for(DIVIDEND, references=DIVIDEND_REF)
+    factors.loc[0, "price_factor"] = -0.2
+    with pytest.raises(ValueError, match="positive"):
+        adjusted(prices("NSE:ACME", DIVIDEND_PRICES), factors)

@@ -25,7 +25,8 @@ anchor day's prices equal raw prices, and returns do not depend on the anchor.
   factor (held + new) / held. Explicit reviewed factor (e.g. demerger): f as given; volume 1.
 
 A dividend and a share event on the same ex-date are unresolved: the per-share amount's share
-base is not stated. A dividend at or above P is unresolved.
+base is not stated. Dividends whose total on one ex-date is at or above P are unresolved,
+even when each one alone is below P.
 """
 
 from __future__ import annotations
@@ -326,6 +327,17 @@ def event_factors(
             row["status"] = "unresolved" if row["in_convention"] else "not_adjusted"
         rows.append(row)
     frame = pd.DataFrame(rows, columns=FACTOR_COLUMNS)
+    # Dividends on one ex-date are combined as 1 - sum(D)/P, so each one being below P is not
+    # enough: the sum must be too, whatever the convention applies.
+    cash = (frame["entitlement_type"] == "cash_dividend") & frame["price_factor"].notna()
+    totals = frame[cash].groupby(["symbol", "ex_date"])["cash_amount"].transform("sum")
+    over = totals >= frame.loc[cash, "reference_close"]
+    over = over[over].index
+    frame.loc[over, "price_factor"] = None
+    frame.loc[over, "status_reason"] = "combined_dividends_not_below_reference"
+    frame.loc[over, "status"] = frame.loc[over, "in_convention"].map(
+        {True: "unresolved", False: "not_in_convention"}
+    )
     return frame.sort_values(["symbol", "ex_date", "entitlement_id"], ignore_index=True)
 
 
@@ -441,6 +453,11 @@ def adjust_prices(
             dividend = 1 - sum(1 - group.loc[cash, "price_factor"])
             price_day[ex] = other * dividend
             volume_day[ex] = math.prod(group["volume_factor"])
+            if not (price_day[ex] > 0 and volume_day[ex] > 0):
+                raise ValueError(
+                    f"{symbol} {pd.Timestamp(ex).date()}: combined factors must be positive, "
+                    f"got price {price_day[ex]!r} and volume {volume_day[ex]!r}"
+                )
 
         price_factor = _relative_factors(dates, price_day, anchor_day)
         volume_factor = _relative_factors(dates, volume_day, anchor_day)

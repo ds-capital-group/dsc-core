@@ -682,7 +682,8 @@ parser_version`. `status` is `applied`, `not_in_convention`, `not_adjusted`, `un
 - **Cash dividends:** price factor `1 - D/P`, where `P` is the raw close of the last session
   before the ex-date, read from NSE's ex-date bhavcopy (`prev_close`, never adjusted by NSE).
   Dividends on one ex-date are combined as `1 - sum(D)/P`. Volume is unchanged.
-- **Unresolved on purpose:** a dividend without a reference file, a dividend at or above `P`,
+- **Unresolved on purpose:** a dividend without a reference file, dividends whose total on one
+  ex-date is at or above `P` (even if each is below it),
   a dividend and a share event on the same ex-date (the share base isn't stated), percent
   dividends, rights, demergers, mergers, capital reductions, delistings and unrecognized subjects.
 - `extraordinary_threshold=0.25` additionally treats any dividend of at least 25% of `P` as
