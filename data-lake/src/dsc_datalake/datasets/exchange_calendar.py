@@ -233,6 +233,69 @@ def adjust_expiry(
     raise SessionUnknownError(f"No regular FO session within {max_lookback_days} days of {day}")
 
 
+@dataclass(frozen=True)
+class NextSession:
+    available_at: pd.Timestamp
+    segment: str
+    session_date: date
+    session_type: str
+    open_utc: pd.Timestamp | None
+    """None when the session's hours were not known (at `known_at`, or unreviewed)."""
+    close_utc: pd.Timestamp | None
+    evidence: str
+
+
+def next_session(
+    calendar: pd.DataFrame,
+    available_at: str | datetime,
+    *,
+    segment: str = "CM",
+    known_at: str | datetime | None = None,
+) -> NextSession:
+    """The first session that opens strictly after information became available.
+
+    Use it to time event-driven trades: results published Friday 19:00 can first be acted on
+    in the next session, never at Friday's close. A release during a session also maps to the
+    next session, which is conservative for daily strategies. Special and Muhurat sessions
+    count because they trade. Pass `known_at=available_at` to use only the calendar that was
+    published by then. A gap or an unknown day before an open session raises
+    SessionUnknownError rather than skipping it.
+    """
+    moment = pd.Timestamp(available_at)
+    if moment.tzinfo is None:
+        raise ValueError("available_at must be timezone-aware")
+    moment = moment.tz_convert(UTC)
+    if known_at is not None:
+        calendar = as_known_at(calendar, known_at)
+    event_day = moment.tz_convert(INDIA_TIMEZONE).date()
+    rows = calendar.loc[calendar["segment"] == segment].set_index("session_date").sort_index()
+    rows = rows.loc[rows.index >= pd.Timestamp(event_day)]
+    expected = pd.Timestamp(event_day)
+    for when, row in rows.iterrows():
+        if when != expected:
+            raise SessionUnknownError(f"No calendar row for {expected.date()} ({segment})")
+        expected += pd.Timedelta(days=1)
+        if row["trading_status"] == "unknown":
+            raise SessionUnknownError(f"{segment} session on {when.date()} is unknown")
+        if row["trading_status"] == "closed":
+            continue
+        has_hours = pd.notna(row["open_utc"])
+        if has_hours and row["open_utc"] <= moment:
+            continue  # Already open or over when the information arrived.
+        if not has_hours and when.date() == event_day:
+            raise SessionUnknownError(f"{segment} hours on {when.date()} are unknown")
+        return NextSession(
+            moment,
+            segment,
+            when.date(),
+            row["session_type"],
+            row["open_utc"] if has_hours else None,
+            row["close_utc"] if has_hours else None,
+            row["status_evidence"],
+        )
+    raise SessionUnknownError(f"No {segment} session after {moment} in the calendar supplied")
+
+
 def _published(day: date) -> pd.Timestamp:
     """Circular dates are treated as known from the start of the next India day."""
     return pd.Timestamp(day + timedelta(days=1), tz=INDIA_TIMEZONE).tz_convert(UTC)

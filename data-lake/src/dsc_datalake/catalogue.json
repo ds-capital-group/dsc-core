@@ -85,10 +85,10 @@
       "metadata": {
         "owner": null,
         "source": "nse_exchange_calendar: official NSE trading and clearing holiday masters (www.nseindia.com/api/holiday-master) plus hand-reviewed, SHA-256-pinned NSE circulars in sources/nse_calendar_evidence.py",
-        "source_capabilities": "NSE CM (equities) and FO (index/stock futures and options) only. Holiday masters cover calendar years 2011 onward; earlier years fail as unavailable. Circular exceptions (special/Muhurat sessions, changed hours, late holidays) reviewed for 2024-01-01 to 2026-10-19 only.",
+        "source_capabilities": "NSE CM (equities) and FO (index/stock futures and options) only. Holiday masters cover calendar years 2011 onward; earlier years fail as unavailable. Circular exceptions (special/Muhurat sessions, changed hours, late or cancelled holidays) reviewed for 2019-01-01 to 2026-10-19 only.",
         "calendar": "Asia/Kolkata session_date; a date's published schedule may be recorded from 00:00 India time; future dates are never stored",
         "schema_version": 1,
-        "coverage": "2011-01-01 to the request date for holiday-master status; exception review 2024-01-01 to 2026-10-19. Outside the review window weekends, Muhurat days and session-like holiday rows are unknown and weekday hours are flagged unreviewed.",
+        "coverage": "2011-01-01 to the request date for holiday-master status; exception review 2019-01-01 to 2026-10-19. Outside the review window weekends, Muhurat days and session-like holiday rows are unknown and weekday hours are flagged unreviewed.",
         "frequency": "On-demand per calendar year; no scheduled refresh",
         "latency": "Annual holiday lists are published in December for the next year; late holidays and special sessions days to weeks ahead; changed hours months ahead. Recorded per row as status_available_at/hours_available_at.",
         "effective_at": "Session date in Asia/Kolkata; open/close in local and UTC; hours rules effective from dated circulars",
@@ -98,7 +98,7 @@
         "lineage": "Both holiday-master JSON responses per year archived with URLs and SHA-256 in each receipt; rows cite status_evidence, status_evidence_url, status_evidence_sha256 and hours_evidence circular references",
         "license": null,
         "cost": "Public NSE pages and circulars have no displayed download charge; firm-use and redistribution rights remain unaccepted",
-        "quality_status": "Status/session-type consistency, hour/local/UTC consistency, evidence hashes and publication ordering checked; 2024-2026 annual lists reconciled to holiday masters (docs/evidence/dsc-28-calendar-sample.json); pre-2024 sessions not reconciled",
+        "quality_status": "Status/session-type consistency, hour/local/UTC consistency, evidence hashes and publication ordering checked; 2019-2026 annual lists reconciled to holiday masters with zero unexplained differences (docs/evidence/dsc-28-calendar-sample.json); 2011-2018 sessions not reconciled",
         "storage": "exchange_calendar/nse_exchange_calendar/all/data-<month>-<id>.parquet; _revisions manifests/receipts",
         "consumer_api": "DataLake.get_exchange_calendar(start, end, segments=..., known_at=...); DataLake.daily_completeness(symbols, start, end, segment=...); DataLake.expiry_session(underlying, scheduled, known_at=...); as_known_at; adjust_expiry; daily_completeness",
         "price_basis": "Not a price dataset",
@@ -151,7 +151,7 @@
         "sample_reconciliation": "docs/evidence/dsc-28-calendar-sample.json"
       },
       "prohibited_uses": [
-        "Do not treat unknown rows as closed or open; outside 2024-01-01 to 2026-10-19 weekends, Muhurat days and session-like holiday rows are unknown.",
+        "Do not treat unknown rows as closed or open; outside 2019-01-01 to 2026-10-19 weekends, Muhurat days and session-like holiday rows are unknown.",
         "Do not use hours_basis standard_rule_unreviewed or exception_notice_unreviewed hours as verified history.",
         "Do not infer instrument-level suspension or no-trade from the calendar; a missing bar on an open session is a missing report or an instrument event.",
         "Unplanned intraday outages and hour extensions without a circular (for example 24-Feb-2021) are not captured.",

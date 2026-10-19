@@ -6,7 +6,7 @@ from dataclasses import asdict, replace
 import pytest
 
 from dsc_datalake import DataLake, load_registry
-from dsc_datalake.registry import READY_EVIDENCE, STATES
+from dsc_datalake.registry import READY_EVIDENCE, STATES, unresolved_governance
 
 
 def test_inventory_covers_every_onboarding_ticket():
@@ -54,6 +54,42 @@ def test_unknown_states_and_scheduled_fetch_policy_are_rejected():
         replace(entry, status="Done")
     with pytest.raises(ValueError, match="on_demand"):
         replace(entry, metadata={**entry.metadata, "fetch_policy": "daily"})
+
+
+def test_unresolved_ownership_and_permitted_use_are_listed():
+    entries = load_registry()
+    assert unresolved_governance(entries["exchange_calendar"]) == [
+        "owner",
+        "license",
+        "rights_evidence",
+        "status=Limited",
+    ]
+    assert unresolved_governance(None) == ["registry_entry"]
+
+
+def test_registering_an_unverified_dataset_warns_once_per_process(tmp_path, monkeypatch, caplog):
+    import dsc_datalake.data_lake as module
+
+    monkeypatch.setattr(module, "_GOVERNANCE_WARNED", set())
+    with caplog.at_level("WARNING", logger="dsc_datalake"):
+        DataLake(root=tmp_path)
+        DataLake(root=tmp_path / "second")
+    warned = [r for r in caplog.records if getattr(r, "event", "") == "governance_unverified"]
+    assert sorted(r.dataset for r in warned) == sorted(
+        ["stock_daily_prices", "stock_corporate_actions", "security_master", "exchange_calendar"]
+    )
+    assert "owner" in warned[0].missing
+
+
+def test_custom_dataset_without_a_registry_entry_is_unverified(make_lake, monkeypatch, caplog):
+    from fake_source import DAILY_VALUES, FakeSource
+
+    import dsc_datalake.data_lake as module
+
+    monkeypatch.setattr(module, "_GOVERNANCE_WARNED", set())
+    with caplog.at_level("WARNING", logger="dsc_datalake"):
+        make_lake().add_dataset(DAILY_VALUES, FakeSource())
+    assert "registry_entry" in caplog.text and "daily_values" in caplog.text
 
 
 @pytest.mark.parametrize("mutation", ["duplicate", "format", "metadata", "evidence"])

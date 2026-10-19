@@ -4,11 +4,13 @@ NSE's holiday master lists declared holidays. Session hours, weekend and Muhurat
 short-notice holidays are announced by circulars, which have no machine-readable feed. Every
 entry here was read from the cited circular, whose SHA-256 was recorded at review time.
 
-Exceptions (special sessions, changed hours, late holidays) were reviewed for every NSE circular
-whose subject matched session keywords between EXCEPTIONS_REVIEWED_FROM and
-EXCEPTIONS_REVIEWED_THROUGH. Outside that window only the notices listed in
-UNREVIEWED_NOTICES are known, without their timings, and weekends stay unknown.
-Extend the window only after re-auditing the circular index, then bump EVIDENCE_VERSION.
+Exceptions (special sessions, changed hours, late or cancelled holidays) were reviewed for every
+NSE circular whose subject matched session keywords between EXCEPTIONS_REVIEWED_FROM and
+EXCEPTIONS_REVIEWED_THROUGH. 2019-2023 also had a wider second pass over every CM, F&O and
+member-services subject. Before the window only the notices listed in UNREVIEWED_NOTICES are
+known, without their timings, and weekends stay unknown. Extend the window only after
+re-auditing the circular index, then bump EVIDENCE_VERSION. Who does that is an open ownership
+decision (docs/catalogue.md#ownership-and-permitted-use).
 """
 
 from __future__ import annotations
@@ -17,8 +19,8 @@ from dataclasses import dataclass
 from datetime import date, time
 
 ARCHIVE = "https://nsearchives.nseindia.com/content/circulars/"
-EVIDENCE_VERSION = "2026-10-19"
-EXCEPTIONS_REVIEWED_FROM = date(2024, 1, 1)
+EVIDENCE_VERSION = "2026-10-19.2"
+EXCEPTIONS_REVIEWED_FROM = date(2019, 1, 1)
 EXCEPTIONS_REVIEWED_THROUGH = date(2026, 10, 19)
 SEGMENTS = ("CM", "FO")
 """CM: equities (capital market). FO: equity index and stock futures and options."""
@@ -75,6 +77,25 @@ class LateHoliday:
     day: date
     segment: str
     name: str
+    evidence: Circular
+
+
+@dataclass(frozen=True)
+class LateOpening:
+    """A day the annual list closed that a later circular reopened for trading."""
+
+    day: date
+    segment: str
+    evidence: Circular
+
+
+@dataclass(frozen=True)
+class InstrumentSession:
+    """Extra hours for named instruments only; the segment's regular session is unchanged."""
+
+    day: date
+    segment: str
+    note: str
     evidence: Circular
 
 
@@ -212,7 +233,54 @@ _LIST_2026 = _days(
     "2026-11-08",
 )  # fmt: skip
 
+_LIST_2019 = _days(
+    "2019-03-04", "2019-03-21", "2019-04-17", "2019-04-19", "2019-05-01", "2019-06-05",
+    "2019-08-12", "2019-08-15", "2019-09-02", "2019-09-10", "2019-10-02", "2019-10-08",
+    "2019-10-28", "2019-11-12", "2019-12-25", "2019-01-26", "2019-04-13", "2019-04-14",
+    "2019-10-27",
+)  # fmt: skip
+_LIST_2020 = _days(
+    "2020-02-21", "2020-03-10", "2020-04-02", "2020-04-06", "2020-04-10", "2020-04-14",
+    "2020-05-01", "2020-05-25", "2020-10-02", "2020-11-16", "2020-11-30", "2020-12-25",
+    "2020-01-26", "2020-08-01", "2020-08-15", "2020-08-22", "2020-08-30", "2020-10-25",
+    "2020-11-14",
+)  # fmt: skip
+_LIST_2021 = _days(
+    "2021-01-26", "2021-03-11", "2021-03-29", "2021-04-02", "2021-04-14", "2021-04-21",
+    "2021-05-13", "2021-07-21", "2021-08-19", "2021-09-10", "2021-10-15", "2021-11-04",
+    "2021-11-05", "2021-11-19", "2021-04-25", "2021-05-01", "2021-08-15", "2021-10-02",
+    "2021-12-25",
+)  # fmt: skip
+_LIST_2022 = _days(
+    "2022-01-26", "2022-03-01", "2022-03-18", "2022-04-14", "2022-04-15", "2022-05-03",
+    "2022-08-09", "2022-08-15", "2022-08-31", "2022-10-05", "2022-10-24", "2022-10-26",
+    "2022-11-08", "2022-04-10", "2022-05-01", "2022-07-10", "2022-10-02", "2022-12-25",
+)  # fmt: skip
+_LIST_2023 = _days(
+    "2023-01-26", "2023-03-07", "2023-03-30", "2023-04-04", "2023-04-07", "2023-04-14",
+    "2023-05-01", "2023-06-28", "2023-08-15", "2023-09-19", "2023-10-02", "2023-10-24",
+    "2023-11-14", "2023-11-27", "2023-12-25", "2023-02-18", "2023-04-22", "2023-07-29",
+    "2023-11-12",
+)  # fmt: skip
+_ANNUAL_2019_2023 = [
+    (2019, _LIST_2019, "39612", "39613", "2018-12-07", "3fe8f7356085b75a14efec16e765216d09b99be6f00ff2305d813a864394ab88", "5ef09a535b2502fbefd6ddbac24c3ff6302f08361dc82b2806cb293391922aa3"),
+    (2020, _LIST_2020, "42877", "42878", "2019-12-11", "635535e35ddc37e79b188d9f21409210cfdef00f44cde1cb980c4f64ed005eaf", "099ba0e5149c77ada93a97b3f1cf30f5b9e5cc06b56618cb0fe25ea84a9b3e83"),
+    (2021, _LIST_2021, "46623", "46625", "2020-12-11", "3c922e234ad2cbe8320cc34507e281477e0ce273ba9ee39d73da2a49d5629add", "dbaa2c14d720bf4902dc1a286d6972ae245b261d75582ea5927b7fcd435b8ca1"),
+    (2022, _LIST_2022, "50560", "50561", "2021-12-10", "731a4f0f3b3633e53ff344ffda23dab0277c4a6608f5a6da8874f931c9be4ead", "8f86da811cd7eb59a4c376e729d87ea55f0051834ce36f715c7f30d082fba8d7"),
+    (2023, _LIST_2023, "54757", "54759", "2022-12-08", "035ea9a4178e322549b87c6d72f7fc74c7cec06e2d6074c01ac2a7e6a5a7b621", "a371ae8764cf270e563335a3240a75ecdcc4cecfbb17495788828e6c77024e2e"),
+]  # fmt: skip
+
 ANNUAL_LISTS = (
+    *(
+        AnnualList(
+            year,
+            segment,
+            _c(f"NSE/{dept}/{number}", published, f"{dept}{number}.pdf", sha),
+            days,
+        )
+        for year, days, cm, fo, published, cm_sha, fo_sha in _ANNUAL_2019_2023
+        for segment, dept, number, sha in [("CM", "CMTR", cm, cm_sha), ("FO", "FAOP", fo, fo_sha)]
+    ),
     AnnualList(
         2024,
         "CM",
@@ -284,6 +352,12 @@ ANNUAL_LISTS = (
 # ----- Late holidays (reviewed window) -----
 
 _LATE = [
+    ("2019-04-29", "Parliamentary Elections", "CM", "NSE/CMTR/40536", "2019-03-26", "CMTR40536.pdf", "0ffd5d5c6f2e967947b0fafc45f285c2eff70abbde138b06e35d4ac8169ebc65"),
+    ("2019-04-29", "Parliamentary Elections", "FO", "NSE/FAOP/40537", "2019-03-26", "FAOP40537.pdf", "280cb6d14799a9b969eae446d5d7582ca785fc7679551d19ce3da7b28c49d3bc"),
+    ("2019-10-21", "Assembly Elections in Maharashtra", "CM", "NSE/MSD/42319", "2019-10-07", "MSD42319.pdf", "bc49d7698fefa2b9ed3a5fbb2477dd74e5ed04dc69cec3ff5e9aca074fcc1b8a"),
+    ("2019-10-21", "Assembly Elections in Maharashtra", "FO", "NSE/MSD/42319", "2019-10-07", "MSD42319.pdf", "bc49d7698fefa2b9ed3a5fbb2477dd74e5ed04dc69cec3ff5e9aca074fcc1b8a"),
+    ("2023-06-29", "Bakri Id (moved from 28-Jun)", "CM", "NSE/CMTR/57285", "2023-06-27", "CMTR57285.zip", "3fb71dc522449ca306e0e947f56cfba9e41016a54042689659bc85d35f38615d"),
+    ("2023-06-29", "Bakri Id (moved from 28-Jun)", "FO", "NSE/FAOP/57286", "2023-06-27", "FAOP57286.zip", "e6fe044201a8de77dd9dbdcb9c11d2566d1982406edf786d80badc5498946ae4"),
     ("2024-01-22", "Special Holiday (Negotiable Instruments Act)", "CM", "NSE/CMTR/60338", "2024-01-19", "CMTR60338.zip", "c70a96e353be65fa1905057300ddd0cb8823fb8398bb3b9e13d95fbe166888b2"),
     ("2024-01-22", "Special Holiday (Negotiable Instruments Act)", "FO", "NSE/FAOP/60337", "2024-01-19", "FAOP60337.zip", "5ec3a1540f4d5a3b5796b95e68962efbea4e7e017cb4ff8c9b119f311c151c38"),
     ("2024-05-20", "General Parliamentary Elections", "CM", "NSE/CMTR/61518", "2024-04-08", "CMTR61518.pdf", "8f44e5dab885e081e9809aa41cbc6017309cf35281d29655a219d822e6f31a39"),
@@ -296,6 +370,39 @@ _LATE = [
 LATE_HOLIDAYS = tuple(
     LateHoliday(date.fromisoformat(day), segment, name, _c(ref, published, file, sha))
     for day, name, segment, ref, published, file, sha in _LATE
+)
+
+LATE_OPENINGS = tuple(
+    LateOpening(h.day.replace(day=28), h.segment, h.evidence)
+    for h in LATE_HOLIDAYS
+    if h.day == date(2023, 6, 29)
+)
+"""28-Jun-2023: the annual-list Bakri Id holiday moved to 29-Jun by the same circulars."""
+
+_GOLD = "Regular session unchanged; extended session {} for Gold ETFs and Sovereign Gold Bonds only"
+INSTRUMENT_SESSIONS = (
+    InstrumentSession(
+        date(2019, 5, 7),
+        "CM",
+        _GOLD.format("16:30-19:00"),
+        _c(
+            "NSE/CMTR/40865",
+            "2019-04-30",
+            "CMTR40865.pdf",
+            "f79561487ab8a997957ac080f86de94bc77fa713d8b91c37384db2ed013af3ce",
+        ),
+    ),
+    InstrumentSession(
+        date(2019, 10, 25),
+        "CM",
+        _GOLD.format("17:00-19:00"),
+        _c(
+            "NSE/CMTR/42455",
+            "2019-10-18",
+            "CMTR42455.pdf",
+            "5b3259ab7efdb860e90bc4b8590cdbe7d6b283b5f53067d33cd7358c2446a20f",
+        ),
+    ),
 )
 
 # ----- Special sessions (reviewed window) -----
@@ -333,7 +440,51 @@ def _annual(year: int, segment: str) -> Circular:
     return next(a.circular for a in ANNUAL_LISTS if a.year == year and a.segment == segment)
 
 
+_MUHURAT_2019_2023 = [
+    # Every annual list in these years announced the Muhurat session; timings came later.
+    ("2019-10-27", "NSE/CMTR/42483", "2019-10-23", "CMTR42483.pdf", "933768f41a67a216b04531374751afeb79af0f53b025685328b166dd6c33ef23", "NSE/FAOP/42404", "2019-10-15", "FAOP42404.pdf", "6d5699673089e169855c9cdb455c9ef217269f1c64eef98139806f37dfeb26de"),
+    ("2020-11-14", "NSE/CMTR/46230", "2020-11-02", "CMTR46230.pdf", "dc545416272a0da2d7465e66b879f884fa6c49bdead5b9e0cc5ae15d1e5672be", "NSE/FAOP/46231", "2020-11-02", "FAOP46231.pdf", "98a121ec66c77c6394f97e7911722dbeebd70d5bc9f0ecfef653c0bf412148ff"),
+    ("2021-11-04", "NSE/CMTR/50050", "2021-10-21", "CMTR50050.pdf", "5ac9d2034e5dc3bb22632fd1b0e46a2acfae49f71e1126897e7e13bcd52d6803", "NSE/FAOP/50049", "2021-10-21", "FAOP50049.pdf", "2c3d068518d3a8554336842bb9c94e738c56522fb9a01d257e578907f18f0881"),
+    ("2022-10-24", "NSE/CMTR/54023", "2022-10-11", "CMTR54023.pdf", "01e579eac8e2dd4a870a9ebc9f08d60bc26fae28d0d35cf58891bf2a2964e0c7", "NSE/FAOP/54024", "2022-10-11", "FAOP54024.pdf", "b5d0714192bd14e0f2f1c9186b01fb6363ac54c033aad8f7e18d945a26ff01ae"),
+    ("2023-11-12", "NSE/CMTR/59124", "2023-10-27", "CMTR59124.pdf", "09f80430f3ec95aeaeeb98938124273892abccc38a7aaa440b38a6426b428c21", "NSE/FAOP/59126", "2023-10-27", "FAOP59126.pdf", "6c12da2fd692b4ba0560b5bdfc67e5f0b75f909a37441d81b47dc2e0710cafed"),
+]  # fmt: skip
+_BUDGET_2020 = {
+    "CM": _c(
+        "NSE/CMTR/43290",
+        "2020-01-22",
+        "CMTR43290.pdf",
+        "2f667503047c3399bc7c013271dd64b3119bc532b0cbb6d988d4d9a6998da4a9",
+    ),
+    "FO": _c(
+        "NSE/FAOP/43291",
+        "2020-01-22",
+        "FAOP43291.pdf",
+        "0ad8d9eb169857bcccbaa005d2592ad6e2e26296b499fc3ad0bf270137d5c39c",
+    ),
+}
+
 SPECIAL_SESSIONS = (
+    *(
+        SpecialSession(
+            date.fromisoformat(day),
+            segment,
+            "muhurat",
+            _MUHURAT,
+            time(18, 15),
+            time(19, 15),
+            None,
+            _annual(int(day[:4]), segment),
+            _c(ref, published, file, sha),
+        )
+        for day, *both in _MUHURAT_2019_2023
+        for segment, (ref, published, file, sha) in [("CM", both[:4]), ("FO", both[4:])]
+    ),
+    *(
+        SpecialSession(
+            date(2020, 2, 1), segment, "special", _BUDGET, time(9, 15), time(15, 30), None, c, c
+        )
+        for segment, c in _BUDGET_2020.items()
+    ),
     *(
         SpecialSession(
             date(2024, 1, 20),
@@ -489,8 +640,6 @@ _NOTICES = [
     ("2017-10-17", ("CM",), "extended_session", "NSE/CMTR/36003", "2017-10-04", "CMTR36003.pdf", None),
     ("2018-04-18", ("CM",), "extended_session", "NSE/CMTR/37495", "2018-04-11", "CMTR37495.pdf", None),
     ("2018-11-05", ("CM",), "extended_session", "NSE/CMTR/39215", "2018-10-23", "CMTR39215.pdf", None),
-    ("2019-05-07", ("CM",), "extended_session", "NSE/CMTR/40865", "2019-04-30", "CMTR40865.pdf", None),
-    ("2019-10-25", ("CM",), "extended_session", "NSE/CMTR/42455", "2019-10-18", "CMTR42455.pdf", None),
     # Muhurat sessions; several weekday ones are absent from the holiday master.
     ("2011-10-26", SEGMENTS, "muhurat", "NSE/CMTR/19187", "2011-10-20", "CMTR19187.pdf", "b5639b0f3af5c7597f78bfe29546cc4c7ff56b2962dcd79eb54f4cd4e11904d5"),
     ("2012-11-13", SEGMENTS, "muhurat", "NSE/CMTR/22027", "2012-10-30", "CMTR22027.pdf", "cecbadc1bb0904efe41025d5fe573115d1b8ccf495de0206a67828f35efeb050"),
@@ -500,11 +649,6 @@ _NOTICES = [
     ("2016-10-30", SEGMENTS, "muhurat", "NSE/FAOP/33425", "2016-10-17", "FAOP33425.pdf", "2b0bfff36c3577e6469756102c83dbd29215c3f64d6133e597191e75da4af14a"),
     ("2017-10-19", SEGMENTS, "muhurat", "NSE/FAOP/35994", "2017-10-04", "FAOP35994.pdf", "dc206010c72308e4357c8c8c648535aa05f4f188610ab6b23b8c98e17299d5cb"),
     ("2018-11-07", SEGMENTS, "muhurat", "NSE/FAOP/39218", "2018-10-23", "FAOP39218.pdf", "cbdde12b4a7172f174c640ce6cef9eeb6a93015be28b7a7e97cb9e6bedf084f2"),
-    ("2019-10-27", SEGMENTS, "muhurat", "NSE/FAOP/42404", "2019-10-15", "FAOP42404.pdf", "6d5699673089e169855c9cdb455c9ef217269f1c64eef98139806f37dfeb26de"),
-    ("2020-11-14", SEGMENTS, "muhurat", "NSE/FAOP/46231", "2020-11-02", "FAOP46231.pdf", "98a121ec66c77c6394f97e7911722dbeebd70d5bc9f0ecfef653c0bf412148ff"),
-    ("2021-11-04", SEGMENTS, "muhurat", "NSE/CMTR/50050", "2021-10-21", "CMTR50050.pdf", "5ac9d2034e5dc3bb22632fd1b0e46a2acfae49f71e1126897e7e13bcd52d6803"),
-    ("2022-10-24", SEGMENTS, "muhurat", "NSE/FAOP/54024", "2022-10-11", "FAOP54024.pdf", "b5d0714192bd14e0f2f1c9186b01fb6363ac54c033aad8f7e18d945a26ff01ae"),
-    ("2023-11-12", SEGMENTS, "muhurat", "NSE/CMTR/59124", "2023-10-27", "CMTR59124.pdf", "09f80430f3ec95aeaeeb98938124273892abccc38a7aaa440b38a6426b428c21"),
     # Weekend live sessions (weekends outside the window are unknown anyway; kept for lineage).
     ("2012-01-07", SEGMENTS, "special_session", "NSE/CMTR/19734", "2012-01-03", "CMTR19734.pdf", None),
     ("2012-03-03", SEGMENTS, "special_session", "NSE/CMTR/20063", "2012-02-21", "CMTR20063.pdf", None),
@@ -514,7 +658,6 @@ _NOTICES = [
     ("2013-05-11", SEGMENTS, "special_session", "NSE/CMTR/23302", "2013-04-30", "CMTR23302.pdf", None),
     ("2014-03-22", SEGMENTS, "special_session", "NSE/CMTR/26045", "2014-03-04", "CMTR26045.pdf", None),
     ("2015-02-28", SEGMENTS, "special_session", "NSE/FAOP/28940", "2015-02-20", "FAOP28940.pdf", None),
-    ("2020-02-01", SEGMENTS, "special_session", "NSE/FAOP/43291", "2020-01-22", "FAOP43291.pdf", None),
 ]  # fmt: skip
 UNREVIEWED_NOTICES = tuple(
     ExceptionNotice(date.fromisoformat(day), segments, kind, _c(ref, published, file, sha))
@@ -552,6 +695,13 @@ EXPIRY_NOTICES = (
             "FAOP62001.pdf",
             "d2f8fb162153a452761196433c8c2b6779f88d61fe327e3a0404a4890d4aa19c",
         ),
+    ),
+    # Holiday moved from 28 to 29 June: Thursday expiries moved back to the reopened 28 June.
+    ExpiryNotice(
+        "*",
+        date(2023, 6, 29),
+        date(2023, 6, 28),
+        next(h.evidence for h in LATE_HOLIDAYS if h.day == date(2023, 6, 29) and h.segment == "FO"),
     ),
     ExpiryNotice(
         "BANKNIFTY",

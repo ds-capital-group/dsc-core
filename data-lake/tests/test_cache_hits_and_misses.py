@@ -24,8 +24,16 @@ def lake(make_lake, source):
 
 
 def events(caplog) -> list[str]:
-    """The cache events logged so far, e.g. ["cache_miss", "cache_saved"]."""
-    return [record.event for record in caplog.records if hasattr(record, "event")]
+    """The cache events logged so far, e.g. ["cache_miss", "cache_saved"].
+
+    The once-per-process governance warning depends on test order, so it is left out here and
+    tested in test_registry.py.
+    """
+    return [
+        record.event
+        for record in caplog.records
+        if getattr(record, "event", "governance_unverified") != "governance_unverified"
+    ]
 
 
 def get_apples(lake, start="2025-01-01", end="2025-01-05", **options):

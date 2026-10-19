@@ -238,16 +238,18 @@ def test_missing_calendar_evidence_is_never_a_closed_session(make_lake, monkeypa
     from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource
 
     source = NseExchangeCalendarSource()
-    # 2022: a Muhurat weekday absent from the holiday master, and an unreviewed weekend.
-    pages = {2022: master_json([("26-Oct-2022", "Diwali-Balipratipada")]), 2010: b"{}"}
+    # 2018: a Muhurat weekday absent from the holiday master, and an unreviewed weekend.
+    pages = {2018: master_json([("08-Nov-2018", "Diwali-Balipratipada")]), 2010: b"{}"}
     monkeypatch.setattr(source, "_download", lambda url: pages[int(url[-4:])])
     lake = make_lake()
     lake.add_dataset(exchange_calendar, source)
-    rows = lake.get_exchange_calendar("2022-10-22", "2022-10-24").set_index("session_date")
-    assert set(rows.trading_status) == {"unknown"}
+    rows = lake.get_exchange_calendar("2018-11-03", "2018-11-07").set_index("session_date")
+    assert set(rows.trading_status) == {"unknown", "open"}
+    assert rows.loc[rows.index.dayofweek >= 5, "trading_status"].eq("unknown").all()
+    assert (rows.loc["2018-11-07", "trading_status"] == "unknown").all()
     with pytest.raises(FetchFailedError, match="coverage unavailable"):
         lake.get_exchange_calendar("2010-01-01", "2010-01-31")
-    assert lake.summary("exchange_calendar").stored_from.tolist() == [date(2022, 1, 1)]
+    assert lake.summary("exchange_calendar").stored_from.tolist() == [date(2018, 1, 1)]
 
 
 def test_session_evidence_delays_but_never_advances_daily_completeness(make_lake, clock):

@@ -12,6 +12,7 @@ returns it.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -28,9 +29,12 @@ from dsc_datalake.datasets.exchange_calendar import (
     DEFAULT_PUBLICATION_LAG,
     EXCHANGE_CALENDAR,
     ExpiryAdjustment,
+    NextSession,
+    SessionUnknownError,
     adjust_expiry,
     as_known_at,
     daily_completeness,
+    next_session,
 )
 from dsc_datalake.datasets.indian_stocks import clean_symbol
 from dsc_datalake.datasets.security_master import (
@@ -39,8 +43,12 @@ from dsc_datalake.datasets.security_master import (
     resolve_security,
 )
 from dsc_datalake.date_ranges import to_date
+from dsc_datalake.registry import load_registry, unresolved_governance
 from dsc_datalake.settings import Settings
-from dsc_datalake.sources.nse_calendar_evidence import EXPIRY_NOTICES
+from dsc_datalake.sources.nse_calendar_evidence import (
+    EXCEPTIONS_REVIEWED_THROUGH,
+    EXPIRY_NOTICES,
+)
 from dsc_datalake.sources.source import Source
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
@@ -78,6 +86,8 @@ class DataLake:
         self._clock = clock or _utc_now
         self._cache = Cache(self.storage, settings, self._clock, self._session_close)
         self._datasets: dict[str, tuple[Dataset, Source]] = {}
+        self._warned: set[tuple] = set()
+        self._warned_lock = threading.Lock()
         if add_built_in_datasets:
             add_built_ins(self)
 
@@ -87,7 +97,11 @@ class DataLake:
     # ----- Datasets -----
 
     def add_dataset(self, dataset: Dataset, source: Source) -> None:
-        """Make a dataset available, filled by `source`."""
+        """Make a dataset available, filled by `source`.
+
+        Logs `governance_unverified` once per process when the onboarding registry does not
+        show a resolved owner, permitted use (license and rights evidence) and Ready status.
+        """
         if not NAME_PATTERN.match(source.name or ""):
             raise ValueError(
                 f"Source name {source.name!r} must use only lowercase letters, digits and _"
@@ -95,6 +109,7 @@ class DataLake:
         if dataset.name in self._datasets:
             raise ValueError(f"A dataset called {dataset.name!r} has already been added")
         self._datasets[dataset.name] = (dataset, source)
+        _warn_unverified_governance(dataset.name)
 
     def list_datasets(self) -> pd.DataFrame:
         """A table of every dataset this lake knows, with its source and how it is cached."""
@@ -307,7 +322,43 @@ class DataLake:
         frame = frame.loc[
             days.between(pd.Timestamp(first), pd.Timestamp(last)) & frame["segment"].isin(wanted)
         ].reset_index(drop=True)
+        self._warn_unverified_calendar(frame)
         return as_known_at(frame, known_at) if known_at is not None else frame
+
+    def next_session(
+        self,
+        available_at: str | datetime,
+        *,
+        segment: str = "CM",
+        known_at: str | datetime | None = None,
+        cache: str = "normal",
+    ) -> NextSession:
+        """The first NSE session opening strictly after `available_at`, e.g. for earnings.
+
+        Results published Friday 19:00 map to the next session, never Friday's close. Raises
+        SessionUnknownError when an unknown day comes first, and ValueError when the answer
+        lies after today, which the calendar does not store.
+        """
+        dataset, _ = self._find(EXCHANGE_CALENDAR)
+        moment = pd.Timestamp(available_at)
+        if moment.tzinfo is None:
+            raise ValueError("available_at must be timezone-aware")
+        day = moment.tz_convert(dataset.timezone).date()
+        today = self._clock().astimezone(dataset.timezone).date()
+        if day > today:
+            raise ValueError("available_at is in the future; the calendar stops at today")
+        calendar = self.get_exchange_calendar(
+            day, min(day + timedelta(days=14), today), segments=segment, cache=cache
+        )
+        try:
+            return next_session(calendar, moment, segment=segment, known_at=known_at)
+        except SessionUnknownError:
+            if calendar["session_date"].max() >= pd.Timestamp(today):
+                if (calendar["trading_status"] != "unknown").all():
+                    raise ValueError(
+                        "The next session is after today; the calendar stops at today"
+                    ) from None
+            raise
 
     def expiry_session(
         self,
@@ -415,6 +466,62 @@ class DataLake:
 
     # ----- Helpers -----
 
+    def _warn_once(self, key: tuple, event: str, message: str, **details: Any) -> None:
+        with self._warned_lock:
+            if key in self._warned:
+                return
+            self._warned.add(key)
+        logger.warning(
+            "%s: %s",
+            event,
+            message,
+            extra={"event": event, "dataset": EXCHANGE_CALENDAR, **details},
+        )
+
+    def _warn_unverified_calendar(self, frame: pd.DataFrame) -> None:
+        """Call out calendar rows that the reviewed evidence cannot vouch for."""
+        if frame.empty:
+            return
+        horizon = pd.Timestamp(EXCEPTIONS_REVIEWED_THROUGH)
+        if (frame["session_date"] > horizon).any():
+            self._warn_once(
+                ("calendar_review_stale",),
+                "calendar_review_stale",
+                f"dates after {horizon.date()} have not had their circulars reviewed; new "
+                "special sessions, hour changes or short-notice holidays may be missing until "
+                "the calendar owner re-audits (docs/catalogue.md#ownership-and-permitted-use)",
+                reviewed_through=str(horizon.date()),
+            )
+        unknown = frame.loc[frame["trading_status"] == "unknown", "session_date"]
+        for year, days in unknown.groupby(unknown.dt.year):
+            self._warn_once(
+                ("calendar_unverified", year),
+                "calendar_unverified",
+                f"{len(days)} {year} session rows are unknown (no reviewed evidence); "
+                "they are not treated as closed",
+                year=int(year),
+                rows=len(days),
+            )
+        changed = frame.loc[
+            (frame["status_basis"] == "conflicting_evidence")
+            | (
+                frame["exceptions_reviewed"]
+                & (frame["trading_status"] == "closed")
+                & frame["status_available_at"].isna()
+            )
+        ]
+        for _, row in changed.iterrows():
+            day = row["session_date"].date()
+            self._warn_once(
+                ("calendar_unreviewed_change", day, row["segment"]),
+                "calendar_unreviewed_change",
+                f"NSE's holiday list for {row['segment']} {day} differs from the reviewed "
+                "circular evidence; the calendar owner must review and update "
+                "nse_calendar_evidence",
+                day=str(day),
+                segment=row["segment"],
+            )
+
     def _session_close(self, segment: str, day: date, cache: str) -> datetime | None:
         """Close time of an open session from stored or on-demand calendar evidence.
 
@@ -504,3 +611,26 @@ def to_wide(
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+_GOVERNANCE_WARNED: set[str] = set()
+_GOVERNANCE_LOCK = threading.Lock()
+
+
+def _warn_unverified_governance(name: str) -> None:
+    with _GOVERNANCE_LOCK:
+        if name in _GOVERNANCE_WARNED:
+            return
+        _GOVERNANCE_WARNED.add(name)
+    try:
+        missing = unresolved_governance(load_registry().get(name))
+    except ValueError as error:
+        missing = [f"registry unreadable: {error}"]
+    if missing:
+        logger.warning(
+            "governance_unverified: %s: ownership and permitted use are not verified (%s); "
+            "see docs/catalogue.md#ownership-and-permitted-use",
+            name,
+            ", ".join(missing),
+            extra={"event": "governance_unverified", "dataset": name, "missing": missing},
+        )

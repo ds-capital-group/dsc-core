@@ -120,6 +120,7 @@ def session_row(
     notice = _NOTICES.get((day, segment)) if not in_window else None
     late = _LATE.get((day, segment)) if in_window else None
     annual = _ANNUAL.get((year, segment)) if in_window else None
+    opening = _OPENINGS.get((day, segment)) if in_window else None
     master = f"NSE holiday master (trading, {year})"
     row = {
         "exchange": "NSE",
@@ -192,13 +193,16 @@ def session_row(
         else:
             row.update(trading_status="unknown", session_type="unknown")
             row["status_basis"] = "weekend_unreviewed"
-    elif annual is not None and day in annual.days:
+    elif annual is not None and day in annual.days and opening is None:
         # The annual list closed this day but today's master does not, and no circular says why.
         row.update(trading_status="unknown", session_type="unknown")
         row["status_basis"] = "conflicting_evidence"
     else:
         row.update(trading_status="open", session_type="regular", status_basis="holiday_master")
-        if annual is not None:
+        if opening is not None:
+            row["status_evidence"] = f"{opening.evidence.ref}; {master}"
+            row["status_available_at"] = _moment(opening.evidence.published)
+        elif annual is not None:
             row["status_available_at"] = _moment(annual.circular.published)
         rule = evidence.hours_rule(segment, day)
         if notice is not None:
@@ -214,6 +218,10 @@ def session_row(
                 max(c.published for c in rule.evidence),
                 rule.note,
             )
+            extra = _INSTRUMENT.get((day, segment)) if in_window else None
+            if extra is not None:
+                row["hours_note"] = extra.note
+                row["hours_evidence"] = f"{row['hours_evidence']}; {extra.evidence.ref}"
 
     settled = clearing.get(segment)
     if settled is not None and day in settled:
@@ -237,6 +245,8 @@ _SPECIAL = {(s.day, s.segment): s for s in evidence.SPECIAL_SESSIONS}
 _LATE = {(h.day, h.segment): h for h in evidence.LATE_HOLIDAYS}
 _ANNUAL = {(a.year, a.segment): a for a in evidence.ANNUAL_LISTS}
 _NOTICES = {(n.day, s): n for n in evidence.UNREVIEWED_NOTICES for s in n.segments}
+_OPENINGS = {(o.day, o.segment): o for o in evidence.LATE_OPENINGS}
+_INSTRUMENT = {(i.day, i.segment): i for i in evidence.INSTRUMENT_SESSIONS}
 
 
 class NseExchangeCalendarSource(Source):

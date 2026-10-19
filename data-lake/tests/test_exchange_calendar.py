@@ -19,6 +19,7 @@ from dsc_datalake import (
     adjust_expiry,
     as_known_at,
     daily_completeness,
+    next_session,
 )
 from dsc_datalake.checks import find_problems, fix_column_types
 from dsc_datalake.datasets import (
@@ -244,29 +245,29 @@ def test_current_hours_are_never_projected_before_the_first_dated_rule():
 
 
 def test_unreviewed_weekend_and_muhurat_days_are_unknown():
-    weekend = row("2023-06-10")
+    weekend = row("2018-06-09")
     assert (weekend["trading_status"], weekend["status_basis"]) == (
         "unknown",
         "weekend_unreviewed",
     )
-    # 24-Oct-2022 Muhurat is absent from the 2022 holiday master; the circular index proves a
+    # 7-Nov-2018 Muhurat is absent from the 2018 holiday master; the circular index proves a
     # session, but its timings were not reviewed.
-    muhurat = row("2022-10-24", "FO")
-    assert (muhurat["trading_status"], muhurat["status_evidence"]) == ("unknown", "NSE/FAOP/54024")
+    muhurat = row("2018-11-07", "FO")
+    assert (muhurat["trading_status"], muhurat["status_evidence"]) == ("unknown", "NSE/FAOP/39218")
     assert pd.isna(muhurat["open_utc"])
 
 
 def test_unreviewed_weekdays_keep_status_but_flag_or_drop_hours():
-    regular = row("2019-10-24")
+    regular = row("2018-11-02")
     assert regular["hours_basis"] == "standard_rule_unreviewed"
     assert regular["available_at"] is None
-    extended = row("2019-10-25")
+    extended = row("2018-11-05")
     assert (extended["trading_status"], extended["hours_basis"]) == (
         "open",
         "exception_notice_unreviewed",
     )
     assert pd.isna(extended["close_utc"])
-    assert row("2019-10-25", "FO")["hours_basis"] == "standard_rule_unreviewed"
+    assert row("2018-11-05", "FO")["hours_basis"] == "standard_rule_unreviewed"
 
 
 def test_session_like_holiday_rows_and_post_review_dates_are_unknown():
@@ -462,12 +463,12 @@ def test_completeness_reports_closed_unknown_and_awaiting_publication():
         row("2024-01-26", trading=lists(TRADING_2024)),
         row("2024-01-29"),
         row("2024-01-30"),
-        row("2023-06-10"),
+        row("2018-06-09"),
     )
     bars = pd.DataFrame(
         {
             "symbol": ["NSE:TCS"] * 2,
-            "date": pd.to_datetime(["2024-01-26", "2023-06-10"]),
+            "date": pd.to_datetime(["2024-01-26", "2018-06-09"]),
             "volume": [10, 10],
             "fetched_at": [utc("2024-02-01")] * 2,
         }
@@ -480,8 +481,8 @@ def test_completeness_reports_closed_unknown_and_awaiting_publication():
     assert status["NSE:SBIN", pd.Timestamp("2024-01-29")] == "missing"
     # Closed at 15:30; the bar is not expected before 18:30.
     assert status["NSE:SBIN", pd.Timestamp("2024-01-30")] == "awaiting_publication"
-    assert status["NSE:TCS", pd.Timestamp("2023-06-10")] == "calendar_unknown"
-    assert status["NSE:SBIN", pd.Timestamp("2023-06-10")] == "calendar_unknown"
+    assert status["NSE:TCS", pd.Timestamp("2018-06-09")] == "calendar_unknown"
+    assert status["NSE:SBIN", pd.Timestamp("2018-06-09")] == "calendar_unknown"
     later = daily_completeness(calendar, bars, ["NSE:SBIN"], now, publication_lag=timedelta(0))
     assert later.set_index("date").status[pd.Timestamp("2024-01-30")] == "missing"
 
@@ -604,10 +605,10 @@ def test_session_cutoff_settings_are_validated():
 # ----- Holiday-adjusted expiry -----
 
 
-def calendar_between(first, last, trading=None):
+def calendar_between(first, last, trading=None, segment="FO"):
     start, end = date.fromisoformat(first), date.fromisoformat(last)
     days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
-    return frame_of(*(row(day.isoformat(), "FO", trading=trading) for day in days))
+    return frame_of(*(row(day.isoformat(), segment, trading=trading) for day in days))
 
 
 def test_late_holiday_expiry_follows_the_circular_not_a_generic_rule():
@@ -677,9 +678,9 @@ def test_regular_expiry_day_is_unchanged_and_unknown_days_raise():
         False,
         "scheduled_session",
     )
-    unreviewed = calendar_between("2022-10-20", "2022-10-24")
+    unreviewed = calendar_between("2018-11-01", "2018-11-07")
     with pytest.raises(SessionUnknownError):
-        adjust_expiry(unreviewed, "NIFTY", "2022-10-24")
+        adjust_expiry(unreviewed, "NIFTY", "2018-11-07")
 
 
 def test_lake_expiry_session_uses_stored_calendar_and_refuses_future(calendar_lake, nse):
@@ -692,3 +693,135 @@ def test_lake_expiry_session_uses_stored_calendar_and_refuses_future(calendar_la
 def test_every_expiry_notice_has_a_pinned_circular():
     for notice in evidence.EXPIRY_NOTICES:
         assert len(notice.circular.sha256) == 64 and notice.effective < notice.scheduled
+
+
+# ----- After-close earnings: event time to first tradable session -----
+
+
+def india(text):
+    return pd.Timestamp(text, tz="Asia/Kolkata")
+
+
+def entry_price(bars, calendar, published_at, **options):
+    """A toy event strategy: buy at the close of the first session after the results."""
+    session = next_session(calendar, published_at, **options)
+    return bars.set_index("date").close[pd.Timestamp(session.session_date)], session
+
+
+def test_friday_evening_results_trade_in_the_next_session_not_at_fridays_close():
+    calendar = calendar_between("2024-10-25", "2024-10-28", segment="CM")
+    bars = pd.DataFrame(
+        {"date": pd.to_datetime(["2024-10-25", "2024-10-28"]), "close": [100.0, 110.0]}
+    )
+    price, session = entry_price(bars, calendar, india("2024-10-25 19:00"))
+    assert session.session_date == date(2024, 10, 28)
+    assert price == 110.0  # never Friday's 100, which predates the results
+    assert session.open_utc == utc("2024-10-28 03:45") > india("2024-10-25 19:00")
+    # A release during Friday's session is also first actionable on Monday.
+    assert next_session(calendar, india("2024-10-25 11:00")).session_date == date(2024, 10, 28)
+    # A pre-open release on Monday trades the same day.
+    assert next_session(calendar, india("2024-10-28 08:00")).session_date == date(2024, 10, 28)
+
+
+def test_results_before_a_holiday_skip_to_the_next_open_session():
+    calendar = calendar_between("2024-11-14", "2024-11-18", lists(TRADING_2024))
+    session = next_session(calendar, india("2024-11-14 19:00"), segment="FO")
+    assert session.session_date == date(2024, 11, 18)  # 15 Nov holiday, then the weekend
+
+
+def test_results_before_a_special_session_use_it_even_if_hours_were_published_later():
+    calendar = frame_of(row("2024-01-19"), row("2024-01-20"))
+    published = india("2024-01-19 19:00")
+    session = next_session(calendar, published, known_at=published)
+    # Announced on 28 Dec; final timings came on 19 Jan, after the results.
+    assert (session.session_date, session.session_type) == (date(2024, 1, 20), "special")
+    assert session.open_utc is None
+    assert next_session(calendar, published).open_utc == utc("2024-01-20 03:45")
+
+
+def test_results_before_an_unknown_day_raise_instead_of_guessing():
+    calendar = frame_of(row("2018-06-08"), row("2018-06-09"), row("2018-06-10"), row("2018-06-11"))
+    with pytest.raises(SessionUnknownError):
+        next_session(calendar, india("2018-06-08 19:00"))
+    with pytest.raises(SessionUnknownError, match="No calendar row"):
+        next_session(frame_of(row("2024-10-25"), row("2024-10-28")), india("2024-10-25 19:00"))
+    with pytest.raises(ValueError, match="timezone-aware"):
+        next_session(calendar, "2018-06-08 19:00")
+
+
+def test_lake_next_session_reads_the_stored_calendar(calendar_lake, nse, clock):
+    clock.set_india_time(2024, 11, 20, 12, 0)
+    session = calendar_lake.next_session(india("2024-11-14 19:00"))
+    assert session.session_date == date(2024, 11, 18)
+    with pytest.raises(ValueError, match="after today"):
+        calendar_lake.next_session(india("2024-11-20 16:00"))  # tomorrow isn't stored
+    with pytest.raises(ValueError, match="future"):
+        calendar_lake.next_session(india("2024-11-21 09:00"))
+
+
+# ----- Calling out unverified calendar evidence -----
+
+
+def test_unknown_rows_and_unreviewed_changes_are_logged(calendar_lake, nse, caplog):
+    _, _, payloads = nse
+    extra = [*TRADING_2024, ("05-Jun-2024", "Newly announced holiday")]
+    payloads[master_url("trading", 2024)] = master_json(extra)
+    with caplog.at_level("WARNING", logger="dsc_datalake"):
+        calendar_lake.get_exchange_calendar("2024-06-01", "2024-06-07")
+        calendar_lake.get_exchange_calendar("2024-06-01", "2024-06-07")
+    changes = [r for r in caplog.records if getattr(r, "event", "") == "calendar_unreviewed_change"]
+    assert {r.day for r in changes} == {"2024-06-05"} and len(changes) == 2  # CM and FO, once
+
+
+def test_rows_after_the_review_horizon_are_called_out(make_lake, clock, monkeypatch, caplog):
+    assert evidence.EXCEPTIONS_REVIEWED_THROUGH < date(2026, 11, 14)
+    source = NseExchangeCalendarSource()
+    monkeypatch.setattr(source, "_download", lambda url: master_json([]))
+    clock.set_india_time(2026, 11, 20, 12, 0)
+    lake = make_lake()
+    lake.add_dataset(exchange_calendar, source)
+    with caplog.at_level("WARNING", logger="dsc_datalake"):
+        frame = lake.get_exchange_calendar("2026-11-14", "2026-11-16")
+    events = {getattr(r, "event", "") for r in caplog.records}
+    assert {"calendar_review_stale", "calendar_unverified"} <= events
+    assert set(frame[frame.session_date.dt.dayofweek >= 5].trading_status) == {"unknown"}
+
+
+# ----- 2019-2023 reviewed exceptions -----
+
+
+def test_holiday_moved_by_one_day_reopens_the_annual_list_date():
+    trading = lists([("29-Jun-2023", "Bakri Id")], 2023)
+    reopened, moved = row("2023-06-28", trading=trading), row("2023-06-29", trading=trading)
+    assert (reopened["trading_status"], reopened["status_basis"]) == ("open", "holiday_master")
+    assert reopened["status_evidence"].startswith("NSE/CMTR/57285")
+    assert reopened["status_available_at"] == utc("2023-06-27 18:30")
+    assert moved["trading_status"] == "closed"
+    calendar = calendar_between("2023-06-22", "2023-06-29", trading)
+    expiry = adjust_expiry(calendar, "NIFTY", "2023-06-29", notices=evidence.EXPIRY_NOTICES)
+    assert (expiry.effective, expiry.evidence) == (date(2023, 6, 28), "NSE/FAOP/57286")
+
+
+def test_gold_etf_extended_session_keeps_regular_equity_hours():
+    session = row("2019-10-25")
+    assert session["close_local"].time() == time(15, 30)
+    assert "Gold ETFs" in session["hours_note"] and "NSE/CMTR/42455" in session["hours_evidence"]
+
+
+def test_2019_to_2023_special_and_muhurat_sessions_have_reviewed_hours():
+    budget = row("2020-02-01", "FO")
+    assert (budget["session_type"], budget["status_evidence"]) == ("special", "NSE/FAOP/43291")
+    for day in ("2019-10-27", "2020-11-14", "2021-11-04", "2022-10-24", "2023-11-12"):
+        muhurat = row(day)
+        assert muhurat["session_type"] == "muhurat"
+        assert (muhurat["open_local"].time(), muhurat["close_local"].time()) == (
+            time(18, 15),
+            time(19, 15),
+        )
+    # The Sunday 2019 Muhurat timings were revised a week after first notice.
+    assert row("2019-10-27")["hours_evidence"] == "NSE/CMTR/42483"
+
+
+def test_weekends_from_2019_are_closed_by_reviewed_rule():
+    assert row("2019-01-05")["trading_status"] == "closed"
+    assert row("2018-12-29")["trading_status"] == "unknown"

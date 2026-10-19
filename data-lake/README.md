@@ -104,11 +104,13 @@ One row per segment (`CM` equities, `FO` futures and options) and India date: `o
 `closed` or `unknown`, local and UTC open/close, settlement holidays, NSE publication times and
 the evidence used. Whole years are fetched once from NSE's holiday lists and reused by every
 instrument. Weekend, Budget-day and Muhurat sessions and changed hours come from hand-reviewed
-circulars for 2024-01-01 to 2026-10-19; outside that window weekends and Muhurat days are
+circulars for 2019-01-01 to 2026-10-19; outside that window weekends and Muhurat days are
 `unknown`, never assumed closed. `daily_completeness` separates closed days, sessions not yet
 published and missing bars, without inferring suspensions. Daily NSE prices wait for the
 session close, and `lake.expiry_session("MIDCPNIFTY", "2024-01-22")` returns where a holiday
-expiry actually fell, with its circular. See the
+expiry actually fell, with its circular. `lake.next_session(published_at)` gives the first
+session after an event such as after-close earnings, so a backtest never buys at a close that
+predates the news. See the
 [calendar guide](docs/usage.md#exchange-calendar-and-trading-sessions).
 
 ## Dataset catalogue
@@ -239,7 +241,8 @@ flowchart TD
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
 `cache_hit` (DEBUG), `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`,
 `cutoff_delayed` (INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`,
-`skipped`, `calendar_unavailable` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
+`skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`,
+`calendar_unverified`, `calendar_unreviewed_change` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
 `dataset`, `key` and `source`, so the logs can be sent somewhere as JSON later without code changes.
 
 ## Where the data is stored
@@ -385,6 +388,11 @@ AGENTS.md             where agents should start
 
 ## Known limits
 
+- **Ownership and permitted use are unresolved for every dataset.** Nobody is assigned to keep
+  them correct (for example, to add a newly announced NSE holiday), and no provider's terms
+  have been accepted for firm use or sharing. The lake logs `governance_unverified` and the
+  `calendar_*` warnings until this is fixed. See
+  [Ownership and permitted use](docs/catalogue.md#ownership-and-permitted-use).
 - **Licensing.** Yahoo Finance's terms allow personal use only, and yfinance is unofficial. That's
   fine for building and research, but switch to a licensed source before trading real money.
   That means writing a new `Source` class, not changing the lake.
@@ -394,7 +402,7 @@ AGENTS.md             where agents should start
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 - **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed
-  for 2024-01-01 to 2026-10-19; unplanned outages without circulars aren't captured, and late
+  for 2019-01-01 to 2026-10-19; unplanned outages without circulars aren't captured, and late
   sessions outside that window fall back to the fixed price cutoff.
 
 ## What's next

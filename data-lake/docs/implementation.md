@@ -30,7 +30,7 @@ flowchart TD
 | `data_lake.py` | `DataLake`: holds the dataset registry, turns user input into standard keys, builds the "fetched together" group, and runs a dataset's `after_read` step. No caching logic. |
 | `cache.py` | `Cache`: everything about deciding what to fetch, fetching it, checking it and saving it. The heart of the library. |
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
-| `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate; separate from runtime cache coverage. |
+| `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate, separate from runtime cache coverage; `unresolved_governance` feeds the `governance_unverified` warning. |
 | `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
@@ -40,7 +40,7 @@ flowchart TD
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
 | `datasets/security_master.py` | Dated equity identity schema, ISIN/UUID checks and explicit interval resolver. |
 | `sources/nse_security_master.py` | Current NSE list observations plus original unresolved change-file evidence. |
-| `datasets/exchange_calendar.py` | Session schema and checks, `as_known_at`, `adjust_expiry` and the pure `daily_completeness` classifier. |
+| `datasets/exchange_calendar.py` | Session schema and checks, `as_known_at`, `adjust_expiry`, `next_session` and the pure `daily_completeness` classifier. |
 | `sources/nse_exchange_calendar.py` | NSE trading/clearing holiday masters per year, combined row by row with reviewed evidence. |
 | `sources/nse_calendar_evidence.py` | Hand-reviewed, hash-pinned NSE circulars: hours rules, special/Muhurat sessions, late holidays, annual lists, expiry notices, pre-window notices and the review window. |
 
@@ -327,7 +327,7 @@ listing, weekend, annual-list conflict, regular weekday. What goes wrong without
 - An empty trading document (any year before 2011) would cache a year of open weekdays. It
   raises `SourceError` instead; an empty clearing document only makes settlement unknown.
 - The trading master listed the 02-Mar-2024 Saturday live session as a holiday, and omits some
-  Muhurat weekdays entirely (01-Nov-2024 and seven pre-2024 years). Session-like descriptions
+  Muhurat weekdays entirely (01-Nov-2024 and seven earlier years). Session-like descriptions
   (`SESSION_WORDS`) become unknown unless a reviewed circular says otherwise, and listed
   Muhurat notices override the master.
 - Weekends outside the review window were sometimes live (2012, 2014, 2015, 2020), so they are
@@ -511,6 +511,19 @@ you make a choice a future reader might otherwise undo.
 22. **Expiry uses circulars first, then the previous regular session.** NSE treated two
     Saturday special sessions differently, so no rule over special sessions is safe. The rule
     answer is labelled as derived; scheduled expiry dates stay the caller's (DSC-32) concern.
+23. **Event timing uses the next session that opens after publication.** `next_session` maps
+    intraday releases to the following session too, because a daily strategy can't trade a
+    close it didn't know about beforehand. Session hours published after the event don't stop
+    a session counting, but they're reported as unknown under `known_at`.
+24. **Unverified ownership is logged, not enforced.** `governance_unverified` fires once per
+    process per dataset at registration, and the calendar warns about rows it can't vouch for.
+    Raising instead would make every dataset unusable until owners and rights are assigned. The
+    warnings keep the gap visible without blocking research. The once-per-process set makes
+    the governance event order-dependent in tests, so exact event-list assertions filter it.
+25. **The reviewed window grows backward year by year.** 2019-2023 was added with a second,
+    wider subject pass and a zero-difference reconciliation against the live holiday masters.
+    A cancelled annual-list holiday (28-Jun-2023) is a `LateOpening`, not a conflict, and
+    instrument-only extensions (Gold ETF sessions) keep regular hours with a note.
 
 ## Planned next
 

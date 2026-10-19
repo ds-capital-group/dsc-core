@@ -398,9 +398,9 @@ but is a settlement holiday; 21-Oct-2025 had a Muhurat session but no settlement
 13:45-14:45) are open rows. From 3-Aug-2026 the CM close is 15:35 (closing auction for
 derivative-eligible stocks) and the FO close is 15:40. Dates before 18-Oct-2010 have no hours rule.
 
-**What is unknown.** Circulars were reviewed for 2024-01-01 to 2026-10-19. Outside that window,
+**What is unknown.** Circulars were reviewed for 2019-01-01 to 2026-10-19. Outside that window,
 weekends, Muhurat days and holiday-list rows that describe a session are `unknown`, and
-weekday hours carry `hours_basis="standard_rule_unreviewed"`. Known pre-2024 extended sessions
+weekday hours carry `hours_basis="standard_rule_unreviewed"`. Known 2011-2018 extended sessions
 have no hours. Unplanned outages without a circular are not captured. Years before 2011 have
 no NSE list, so asking for them raises `FetchFailedError` and stores nothing.
 
@@ -452,6 +452,33 @@ read failure logs `calendar_unavailable`. A delay logs `cutoff_delayed`. `cache=
 price reads use only the stored calendar and never download it. BSE symbols keep the fixed
 cutoff. Normal price requests may fetch the current calendar year once (two small NSE files).
 
+### Timing event-driven trades (earnings after the close)
+
+```python
+import pandas as pd
+
+published = pd.Timestamp("2024-10-25 19:00", tz="Asia/Kolkata")  # Friday, after the close
+first = lake.next_session(published, known_at=published)
+first.session_date  # date(2024, 10, 28): Monday, never Friday's close
+```
+
+`next_session(available_at, *, segment="CM", known_at=None, cache="normal")` returns a
+`NextSession` with `available_at, segment, session_date, session_type, open_utc, close_utc,
+evidence`. It's the first session that opens strictly after `available_at`:
+
+- Results released during a session map to the next session. That's conservative for daily
+  strategies, which can't trade at a close they didn't know about in advance.
+- A pre-open release (e.g. 08:00) maps to the same day's session.
+- Holidays and weekends are skipped. Special and Muhurat sessions count, because they trade
+  (Friday 19-Jan-2024 results map to Saturday 20-Jan-2024).
+- Pass `known_at=available_at` to use only calendar evidence published by then. If a session
+  was announced but its hours came later, `open_utc` is `None` and the session still counts.
+- An unknown day before the answer raises `SessionUnknownError`. An answer after today raises
+  `ValueError`. The pure `next_session(calendar, available_at, ...)` works on a frame you supply.
+
+The lake doesn't hold earnings timestamps yet (DSC-34). Supply the verified publication time
+yourself.
+
 ### Holiday-adjusted expiry
 
 ```python
@@ -474,7 +501,7 @@ available_at`. You supply the scheduled expiry from the contract specification (
   Treat this as a derived answer and check the exchange contract file when it matters.
 - `basis="scheduled_session"`: the scheduled day was a regular session.
 
-An unknown day on the way (for example an unreviewed pre-2024 Muhurat day) raises
+An unknown day on the way (for example an unreviewed 2018 Muhurat day) raises
 `SessionUnknownError`. `known_at` hides holidays and circulars not yet published: on
 19-Jan-2024 the 22-Jan holiday was unknown, so the adjustment raises. Future dates raise
 `ValueError` because the calendar stops at today. The pure function `adjust_expiry(calendar,
@@ -520,7 +547,7 @@ All of these can be imported from `dsc_datalake`.
 | `DataIntegrityError` | Stored data bytes fail hash verification, or a committed manifest is missing. |
 | `UnknownIdentityError` | No proven symbol/ISIN mapping for the requested date and knowledge selection. |
 | `AmbiguousIdentityError` | Several identities/series match; reconcile evidence or specify series. |
-| `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment depends on. |
+| `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment or next-session lookup depends on. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |
 | `TemporarySourceError` | A rate limit or network problem. Trying again later may work. Yahoo calls are already retried a few times before this is raised. |
@@ -547,11 +574,18 @@ logging.basicConfig(level=logging.INFO)
 | --- | --- |
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable` |
+| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change` |
 | ERROR | `data_rejected` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
 `seconds` or `missing` for some events), for anyone who wants to send logs on as JSON.
+
+`governance_unverified` is logged once per process for each dataset whose owner and permitted
+use aren't verified in the registry, which is currently every dataset. The three `calendar_*`
+warnings say the calendar can't vouch for some rows: dates after the review horizon, unknown
+rows, or NSE holiday-list changes nobody has reviewed. See
+[Ownership and permitted use](catalogue.md#ownership-and-permitted-use) for what they mean and
+how to resolve them.
 
 `data_warning` means the data was kept but looks odd: zero volume, an open or close outside the
 day's high-low range, or a close that moved more than 40% in a day. It's worth a look for small
@@ -609,8 +643,10 @@ lake won't ask for those days again.
 
 ## Known limits
 
+- No dataset has a named owner or a verified permitted use; treat all data as personal research
+  data until [that is resolved](catalogue.md#ownership-and-permitted-use).
 - Yahoo has little data for delisted Indian stocks, so backtests over it look better than reality.
 - Dated NSE equity observations support separate identity lookup. Historical rename/issuer/merger evidence and automatic joins to legacy Yahoo prices remain incomplete.
-- The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2024-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
+- The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2019-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
 - v1 stores data only on this computer.

@@ -111,6 +111,22 @@ class RegistryEntry:
                 )
 
 
+GOVERNANCE_FIELDS = ("owner", "license")
+"""Metadata that must be resolved before ownership and permitted use count as verified."""
+
+
+def unresolved_governance(entry: RegistryEntry | None) -> list[str]:
+    """What stops ownership/permitted use being verified; empty only for a resolved Ready entry."""
+    if entry is None:
+        return ["registry_entry"]
+    missing = [name for name in GOVERNANCE_FIELDS if not entry.metadata.get(name)]
+    if "rights" not in entry.evidence:
+        missing.append("rights_evidence")
+    if entry.status != "Ready":
+        missing.append(f"status={entry.status}")
+    return missing
+
+
 def load_registry(path: str | Path | None = None) -> dict[str, RegistryEntry]:
     """Load packaged catalogue, or a custom JSON catalogue. Unknowns are JSON null.
 
