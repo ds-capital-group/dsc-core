@@ -90,7 +90,8 @@ This is dated reference evidence for daily research. ISIN-scoped IDs survive a t
 when ISIN is unchanged; venue listings have separate IDs. Current lists cannot establish old
 aliases, historical universes or issuer links. Missing historical observation dates fail rather
 than using today's constituents. The [full identity guide](docs/usage.md#equity-identities-and-dated-reference-observations)
-describes nulls, validity/knowledge time, raw change evidence and pending DSC-27 work.
+describes nulls, validity/knowledge time, raw change evidence and pending DSC-27 work. Read its
+[guidelines](docs/usage.md#guidelines-for-using-identities) before building on the IDs.
 
 ## Dataset catalogue
 

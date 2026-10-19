@@ -295,6 +295,60 @@ while distinct dated observations in the current state remain ordinary dataset f
 Raw payloads outside the two-version window are pruned even when their hashes remain on rows.
 Historical backfill, delisting/issuer evidence and acceptance reconciliation remain pending.
 
+### Guidelines for using identities
+
+**History only exists from the days you asked.** The source can only record today's list, so
+your identity history starts from the first day anyone called `get_security_master()` or
+`resolve_security(..., on=today)` against this lake folder. If you want a running record, call
+`lake.get_security_master()` once on each day you work. There is no background job to do it for you.
+
+**Read one day at a time.** A range such as `lake.get("security_master", start=a, end=b)` fails
+if any day in it was never observed, even with `cache="offline"`. `lake.summary()` shows only
+the first and last stored day, not the gaps between them. To collect what you have, loop over
+days offline and skip the missing ones:
+
+```python
+import pandas as pd
+from dsc_datalake import CacheMissError
+
+frames = []
+for day in pd.date_range("2025-01-01", "2025-01-31").date:
+    try:
+        frames.append(lake.get_security_master(day, cache="offline"))
+    except CacheMissError:
+        pass  # not observed that day; don't fill it from another day
+observed = pd.concat(frames) if frames else pd.DataFrame()
+```
+
+**Store IDs, not tickers.** Save `instrument_id` (the security) or `listing_id` (the security on
+one exchange) in your own tables. A ticker can be renamed or reused; the ID only changes when
+the ISIN changes. When an ISIN changes (merger, demerger, share-class change), you get a new
+ID with no link to the old one. Don't join the two by company name.
+
+**Resolve on the date you mean.** Pass the trading date you care about as `on`, not today's
+date. An `UnknownIdentityError` for an old date means "not observed", not "didn't exist".
+Don't retry with today's date and assume it applies to the past.
+
+**Handle ambiguity explicitly.** If you get `AmbiguousIdentityError`, pass `series=` (for
+example `"EQ"`) or look at the rows with `get_security_master(day)`. The resolver never picks
+one for you.
+
+**Joining to prices is manual.** `get_stock_prices` still uses Yahoo tickers. To price a
+resolved security, pass `f"{identity.exchange}:{identity.symbol}"` for the same date. A renamed
+stock may have its whole Yahoo history under the new ticker, so check the dates you get back.
+
+**Don't use it as a universe.** A day's list contains securities listed on that day. It doesn't
+show which stocks existed in the past, and a symbol missing from a later list hasn't
+necessarily been delisted. Backtests that pick stocks from today's list have survivorship bias.
+
+**Only fix today.** `get_security_master(cache="refresh")` re-downloads today's list. Past days
+can't be corrected from this source; a refresh that includes them fails and leaves the stored
+data as it was.
+
+**Coverage.** NSE mainboard equities only (series such as `EQ`, `BE`, `BZ`). SME, ETFs, BSE
+and derivatives aren't included. NSE's files are public reference data; check NSE's terms
+before redistributing them.
+
 ## Onboarding registry
 
 ```python
