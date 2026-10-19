@@ -23,6 +23,9 @@ flowchart TD
     Source --> Yahoo["YahooFinanceSource"]
     Registry --> Stocks["datasets/indian_stocks.py"]
     Stocks --> Dividends["datasets/dividend_adjustment.py"]
+    DataLake --> Ledger["datasets/corporate_actions.py: ledger on read"]
+    Ledger --> Factors["datasets/adjustment_factors.py: factors, basis checks"]
+    Factors --> Bhavcopy["nse_cm_bhavcopy: raw reference closes"]
 ```
 
 | File | Its job |
@@ -43,6 +46,12 @@ flowchart TD
 | `datasets/exchange_calendar.py` | Session schema and checks, `as_known_at`, `adjust_expiry`, `next_session` and the pure `daily_completeness` classifier. |
 | `sources/nse_exchange_calendar.py` | NSE trading/clearing holiday masters per year, combined row by row with reviewed evidence. |
 | `sources/nse_calendar_evidence.py` | Hand-reviewed, hash-pinned NSE circulars: hours rules, special/Muhurat sessions, late holidays, annual lists, expiry notices, pre-window notices and the review window. |
+| `datasets/corporate_actions.py` | Observation/notice schemas, the NSE subject parser, notice date matching, `ReviewedTerms` and `build_ledger` (actions, entitlements, revisions, availability). |
+| `datasets/adjustment_factors.py` | Conventions, `reference_prices`, `event_factors`, basis-checked `adjust_prices`, `holding_entitlements` and `compare_provider_actions`. |
+| `datasets/nse_bhavcopy.py` | The per-session raw reference-price dataset. |
+| `sources/nse_corporate_actions.py` | NSE action list plus announcements for one symbol, observed today only; empty answers need a current listing. |
+| `sources/nse_bhavcopy.py` | Legacy and UDiFF bhavcopy files; a 404 counts only on a closed session. |
+| `sources/nse_http.py` | Shared identified, spaced, retried GET for the new NSE sources (no cookies, no redirects). |
 
 Rule of thumb: `Cache` knows nothing about stocks or Yahoo, and `DataLake` knows nothing about
 how caching works. Anything specific to one kind of data goes into its `Dataset` definition
@@ -369,6 +378,69 @@ Muhurat day. Without circulars it would miss the one Saturday NSE did use (20-Ja
 days raise `SessionUnknownError` instead of skipping, and `known_at` filters both calendar rows
 and notices.
 
+### NSE corporate actions
+
+`corporate_action_observations`, `corporate_action_notices` and
+`corporate_action_observation_log` are one fetched-together group keyed by NSE symbol, with `observation_date` as the date column (like the security master: one
+observation per India day, `day_complete_at` midnight, the source refuses any day but today).
+What goes wrong without each guard in `sources/nse_corporate_actions.py`:
+
+- NSE returns `[]` for unknown, renamed-away and action-free symbols alike. Without the
+  `listing` callback (`DataLake._current_nse_listing`, today's security master) a renamed symbol
+  would be cached as "never had an action" and a backtest would silently skip its splits.
+- The default query returns only recent rows; `from_date=01-01-1990` and a `to_date` a year
+  ahead return the whole history and announced future ex-dates.
+- `caBroadcastDate` is always null, and `isin`/`faceVal` are not event-time values (HDFCBANK's
+  2023 records show its pre-2011 ISIN with today's face value). They are stored as reported
+  and never used for timing, identity or percent-dividend amounts.
+- Records for another symbol reject the response, so a server-side mix-up can't enter a key.
+- Announcements are fetched from 120 days before the earliest action date. Only action-related
+  categories become rows; the whole response is archived in the receipt.
+- Keep `NseCorporateActionSource.settings()` and the two datasets' `version` stable. A change
+  makes every stored observation day outdated, and those days can never be fetched again.
+  Change parsing in `build_ledger` (bump `PARSER_VERSION`) instead.
+
+Rows hold the original record text and hashes. `build_ledger` parses on read, so a parser fix
+(`PARSER_VERSION`) re-reads old observations, which NSE can never serve again. The action key
+is symbol, series, effective date and family; per symbol, observations are walked in time
+order: a changed set of record hashes is a new revision, an observation without the action
+withdraws it, two hashes in one observation make it ambiguous. Notice matching needs the
+record date (or book-closure start) written in a record-date/book-closure notice, plus the
+action's purpose word, unless only one action shares that date.
+
+The log has one row per observation even when NSE lists nothing. Without it an empty answer
+leaves no row: earlier actions would stay `active`, offline reads couldn't tell "observed,
+nothing there" from "never observed", and an action-free symbol would be fetched on every call.
+`build_ledger` takes observation times from the log; the lake uses it for freshness and coverage.
+
+`DataLake.get_corporate_action_ledger` reads every stored observation with `Cache.read_stored`,
+which skips the range-coverage check: observation days have gaps, and a range read would fail.
+It observes again only when the window reaches the latest observation day.
+
+### NSE bhavcopy
+
+`nse_cm_bhavcopy` is a SNAPSHOT dataset keyed by session date, so a read loads one day, not every
+session ever stored. A 404 is ambiguous (holiday, not yet published, missing archive), so the
+source asks the calendar (`DataLake._cm_session_row`) only after a 404 or for today: `closed`
+stores an empty item; `open` or `unknown` fails. Legacy files end on 5-Jul-2024 and UDiFF starts
+the same day; `UDIFF_FROM` is 8-Jul-2024, the first session with no legacy file. UDiFF rows
+outside `Sgmt == "CM"` are dropped. Early legacy files have no ISIN column, so `isin` is null.
+
+## Corporate-action factors are computed when reading
+
+Factors are derived from stored evidence on each call, never stored, for the same reason as
+dividend adjustment below: cumulative factors depend on the anchor, and per-event factors depend
+on the parser and on reference files. Outputs carry `factor_version` and `parser_version`.
+
+- A dividend factor needs a raw reference price; the ex-date bhavcopy's `prev_close` is NSE's
+  unadjusted last close. `1 - D/P` is then basis-free and can multiply any price series.
+- `adjust_prices` refuses anything but `raw` and `provider_adjusted`, frames with `adj_`
+  columns or contradicting `attrs["price_basis"]`, and F&O columns. On `provider_adjusted`
+  prices share factors are skipped and counted; reviewed capital factors are refused because
+  Yahoo applies its own (see the reconciliation sample).
+- Unresolved events the convention needs raise `UnresolvedAdjustmentError` unless the caller
+  asks to flag them. A silent skip would produce a plausible but discontinuous series.
+
 ## Dividend adjustment is done when reading
 
 `adjust="total_return"` is an `after_read` step, not stored data. Total-return prices are pinned
@@ -434,6 +506,12 @@ and the folder README.
 - `tests/nse_calendar_fixtures.py` has the real 2024 trading/clearing holiday-master rows and
   `master_json`, which encodes rows like NSE does. `test_exchange_calendar.py` calls
   `session_row` directly for single-day rules and uses a monkeypatched `_download` for cache tests.
+- `tests/corporate_action_fixtures.py` builds NSE-shaped action/announcement JSON, legacy and
+  UDiFF bhavcopy zips and `FakeHttp` (answers by URL prefix, records calls).
+  `test_adjustment_factors.py` holds the hand-checkable numbers for every convention;
+  `test_corporate_actions.py` covers parsing, revisions, timing, sources and cache behaviour.
+- `examples/corporate_actions_reconciliation.py` is the live reconciliation that wrote
+  `docs/evidence/dsc-30-corporate-actions-sample.json`; it is not run by `pytest`.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -460,6 +538,7 @@ you make a choice a future reader might otherwise undo.
    returns nothing, the lake raises instead of replacing stored history with nothing.
 10. **Yahoo Finance for v1, knowingly.** It's personal-use only and has survivorship bias. It's
     behind the `Source` interface so it can be swapped for a licensed source or NSE bhavcopy files.
+    (Its corporate actions are now a secondary comparison; see decisions 26-33.)
 
 11. **Just-in-time by default.** `Dataset.revalidate_cached=False` prevents `_needed_days` from
     including stale ranges and prevents snapshot age expiry. Only a missing request, explicit
@@ -525,9 +604,49 @@ you make a choice a future reader might otherwise undo.
     A cancelled annual-list holiday (28-Jun-2023) is a `LateOpening`, not a conflict, and
     instrument-only extensions (Gold ETF sessions) keep regular hours with a note.
 
+26. **Corporate actions are stored as raw observations and parsed on read.** NSE only serves
+    today's view, so a stored observation is irreplaceable. Parsing at fetch time would put
+    the parser in `settings()`, and a parser fix would then invalidate data no one can fetch
+    again. `PARSER_VERSION` and `FACTOR_VERSION` version the interpretation instead.
+27. **Event revisions are facts; dataset revisions are retention.** Corrections and
+    withdrawals are derived from every stored observation day in the current revision, so they
+    survive the two-version window. Pins still expire normally.
+28. **Observe again only when the window reaches the latest observation.** A full-history
+    response makes an older window complete enough for the lake's knowledge; refetching on
+    every read would be a hidden daily refresh. Corrections need a later window or
+    `cache="refresh"`. Rejected: per-ex-date-range caching, which misses events announced
+    outside the window and can't see a correction to an old ex-date.
+29. **Availability comes from record-date notices or the lake's first sight, never an ex-date.**
+    A notice proves the event was announced, not when terms were first known, so "revised"
+    subjects and later revisions fall back to `lake_first_seen`. Board-meeting notices are not
+    matched: their text doesn't name a record date, and guessing would leak future knowledge.
+30. **Rights, demergers and mergers need reviewed terms.** NSE's subject gives a ratio and
+    premium at best, not partly-paid status or discovered prices. The lake ships no reviewed
+    terms; `ReviewedTerms` requires a hashed document so a factor can always be traced.
+31. **Dividend references come from the ex-date bhavcopy.** One file per session gives every
+    symbol's raw previous close, so one download serves all instruments with that ex-date.
+    Its ISIN is dated evidence for identity, unlike the record's `isin` or today's list.
+32. **Yahoo is `provider_adjusted`, not just split-adjusted.** Reconciliation showed Yahoo
+    applies its own factors to rights issues and demergers. So on Yahoo prices the lake adds
+    dividends only, refuses reviewed capital factors and still flags unresolved capital events.
+33. **Empty corporate-action answers need a current listing.** Today's security master is
+    used only to prove a symbol is listed today, never for past identity. A renamed symbol
+    fails instead of being cached as having no actions.
+
+34. **Observations are logged separately from records.** An empty answer is an observation
+    too; deriving observation times from record rows lost it (QA found withdrawals missed and
+    empty histories failing offline). One log row per observation fixes both.
+35. **A withdrawal after the ex-date is unresolved, not inactive.** An executed split can't
+    be un-done; NSE dropping it is more likely a data problem than a cancellation, and treating
+    it as inactive would silently change the price basis.
+36. **Holdings stop at an unprovable share change.** Carrying the old share count past a
+    rights issue, merger or unreadable share event made later dividends look supported but
+    wrong. The count becomes unknown and every later row is unresolved.
+
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
-broker transactions, NSE bhavcopy);
+broker transactions, a full NSE bhavcopy price history built on `nse_cm_bhavcopy`); reviewed
+rights/demerger terms and F&O contract adjustments;
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

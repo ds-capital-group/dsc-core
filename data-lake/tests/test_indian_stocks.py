@@ -22,7 +22,11 @@ from dsc_datalake import (
     UnknownKeyError,
 )
 from dsc_datalake.datasets import (
+    CORPORATE_ACTION_NOTICES,
+    CORPORATE_ACTION_OBSERVATION_LOG,
+    CORPORATE_ACTION_OBSERVATIONS,
     EXCHANGE_CALENDAR,
+    NSE_CM_BHAVCOPY,
     SECURITY_MASTER,
     STOCK_CORPORATE_ACTIONS,
     STOCK_DAILY_PRICES,
@@ -431,11 +435,17 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
         STOCK_CORPORATE_ACTIONS,
         SECURITY_MASTER,
         EXCHANGE_CALENDAR,
+        CORPORATE_ACTION_OBSERVATIONS,
+        CORPORATE_ACTION_NOTICES,
+        CORPORATE_ACTION_OBSERVATION_LOG,
+        NSE_CM_BHAVCOPY,
     ]
     assert set(lake.list_datasets()["source"]) == {
         "yahoo_finance",
         "nse_security_master",
         "nse_exchange_calendar",
+        "nse_corporate_actions",
+        "nse_bhavcopy",
     }
 
 

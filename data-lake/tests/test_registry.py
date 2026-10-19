@@ -12,7 +12,7 @@ from dsc_datalake.registry import READY_EVIDENCE, STATES, unresolved_governance
 def test_inventory_covers_every_onboarding_ticket():
     entries = load_registry()
     assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)}
-    assert len(entries) == 17
+    assert len(entries) == 21
     assert {e.metadata["fetch_policy"] for e in entries.values()} == {"on_demand"}
     assert not any(e.status == "Ready" for e in entries.values())
 
@@ -76,7 +76,16 @@ def test_registering_an_unverified_dataset_warns_once_per_process(tmp_path, monk
         DataLake(root=tmp_path / "second")
     warned = [r for r in caplog.records if getattr(r, "event", "") == "governance_unverified"]
     assert sorted(r.dataset for r in warned) == sorted(
-        ["stock_daily_prices", "stock_corporate_actions", "security_master", "exchange_calendar"]
+        [
+            "stock_daily_prices",
+            "stock_corporate_actions",
+            "security_master",
+            "exchange_calendar",
+            "corporate_action_observations",
+            "corporate_action_notices",
+            "corporate_action_observation_log",
+            "nse_cm_bhavcopy",
+        ]
     )
     assert "owner" in warned[0].missing
 

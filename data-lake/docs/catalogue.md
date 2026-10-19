@@ -9,7 +9,11 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | `security_master` | DSC-27 | Limited | Test ticker reuse, symbol changes, multiple share classes, issuer versus listing joins and delisted names. |
 | `exchange_calendar` | DSC-28 | Limited | Test trading versus settlement holidays, exceptional closures, weekend/Muhurat sessions, changed hours, India date-to-UTC conversion, publication/as-of timing, cache reuse, unavailable coverage and revision retention; DST only for non-India venues. |
 | `historical_universe` | DSC-29 | Proposed | Preserve additions, deletions and delistings; demonstrate historical membership without current-constituent substitution. |
-| `stock_corporate_actions` | DSC-30 | Limited | Reconcile splits, dividends and other supported actions; distinguish announcement and ex-date; prohibit double adjustment. |
+| `stock_corporate_actions` | DSC-30 | Limited | Reconcile splits, dividends and other supported actions; distinguish announcement and ex-date; prohibit double adjustment. Yahoo; now the secondary comparison. |
+| `corporate_action_observations` | DSC-30 | Limited | Same as above, plus renamed/reused symbols, ambiguity, duplicates, corrections, cancellations, missing dates, after-close availability, cache reuse, failures, snapshot/as_of and retention. |
+| `corporate_action_observation_log` | DSC-30 | Limited | One row per observation, including empty ones; empty re-observations withdraw actions and empty histories are covered offline. |
+| `corporate_action_notices` | DSC-30 | Limited | Match record-date/book-closure notices by stated date and purpose; never infer publication from an ex-date. |
+| `nse_cm_bhavcopy` | DSC-30 | Limited | Raw reference closes for factors; legacy and UDiFF formats; never cache a missing file on an open or unknown session. |
 | `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. |
 | `futures_specifications` | DSC-32 | Proposed | Validate contract value and tick PnL, specification changes, delivery cutoffs and expiry calendars. |
 | `futures_prices` | DSC-33 | Proposed | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. |
@@ -64,6 +68,30 @@ research, trading or sharing. Until it's resolved, treat every dataset as person
 | `stock_daily_prices`, `stock_corporate_actions` | Unassigned | Unverified. Yahoo Finance terms allow personal use; yfinance is unofficial. | Provider changes and rewritten history go unnoticed beyond the automatic overlap checks. |
 | `security_master` | Unassigned | Unverified. Public NSE files; firm-use and redistribution rights not accepted. | Today's list is observed only when someone asks for it; history has gaps. |
 | `exchange_calendar` | Unassigned | Unverified. Public NSE holiday lists and circulars; no displayed charge; redistribution rights not accepted. | A newly announced holiday, special session or hours change is never reviewed. Dates after the review horizon stay unverified, so a backtest could trade on a closed day or at wrong hours. |
+| `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log`, `nse_cm_bhavcopy` | Unassigned | Unverified, and restricted by NSE's terms (below). | Nobody reviews rights/demerger terms, so those events stay unresolved; nobody re-observes symbols, so corrections are found only when someone happens to ask. |
+
+**NSE's own terms restrict this use.** Read on 19-Oct-2026 (page hashes in
+[the DSC-30 sample](evidence/dsc-30-corporate-actions-sample.json)):
+
+- The [Terms of Use](https://www.nseindia.com/static/nse-terms-of-use) prohibit "any systematic
+  or automated data collection activities (including scraping, data mining, data extraction and
+  data harvesting)", reproduction or redistribution without prior written permission, and use
+  "for any gaming, virtual trading or simulation activities".
+- The [copyright policy](https://www.nseindia.com/static/nse-copyright) allows download "for
+  personal, non-commercial or educational purpose" with acknowledgement.
+- The [data policy](https://www.nseindia.com/static/market-data/nse-data-policy) licenses
+  commercial market data through NSE Data and forbids subscribers to redistribute.
+
+This applies to every NSE source in the lake, including the existing calendar and security
+master. On-demand, cached, identified requests reduce load but don't make automated collection
+or backtest (simulation) use permitted. The lake doesn't bypass anything: no cookies, browser
+impersonation or retry around a 401/403. Whether this use is allowed, or needs an NSE Data
+licence, is an owner decision that is **not made**.
+
+**Corporate-action maintenance an owner must take on:** review and record `ReviewedTerms`
+(with document hashes) for rights issues, demergers and mergers that matter to research;
+decide when symbols are re-observed to pick up corrections; re-run
+`examples/corporate_actions_reconciliation.py` and review its differences.
 
 **Calendar maintenance an owner must take on:**
 
@@ -115,7 +143,8 @@ they must not inherit daily-price clipping or settlement rules.
 
 ## Current implementation boundary
 
-Yahoo daily prices/actions, NSE security observations and the NSE exchange calendar are callable; the other entries are specifications. Current symbols
+Yahoo daily prices/actions, NSE security observations, the NSE exchange calendar, NSE
+corporate-action evidence and NSE bhavcopy reference files are callable; the other entries are specifications. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and
@@ -173,3 +202,33 @@ Readiness stays Limited: owner and rights are unresolved (see
 (their late sessions keep the fixed cutoff), unplanned outages without circulars are not
 captured, and real earnings timestamps await DSC-34. See the
 [calendar guide](usage.md#exchange-calendar-and-trading-sessions).
+
+## DSC-30 corporate-action slice
+
+An auditable ledger from official NSE records: each symbol's corporate-action list and its
+action-related announcements, observed at most once per India day on demand and stored as raw
+records with hashes. The ledger (issuer-level actions, security-level entitlements, revisions,
+withdrawals, availability) and the factors are derived on read under `PARSER_VERSION` and
+`FACTOR_VERSION`. Dividend references and ex-date ISINs come from the official CM bhavcopy of
+the ex-date session; prices are never overwritten. Conventions, price basis and portfolio
+accounting are described in [the usage guide](usage.md#corporate-actions-and-adjustment-factors).
+
+**What the sample shows** ([evidence](evidence/dsc-30-corporate-actions-sample.json)): four
+symbols (RELIANCE, HDFCBANK, TATASTEEL, ITC), ex-dates 2005-05-12 to 2026-06-19, factors for
+2017-2026 against 56 bhavcopy files. Every split/bonus factor matches NSE's ex-date close over
+previous close within the day's market move. HDFCBANK's Yahoo closes convert back to NSE raw
+closes exactly. For the other three, all Yahoo differences come from rights issues and demergers
+that Yahoo adjusts with its own factors and the ledger leaves unresolved. A renamed symbol
+(TATAMOTORS) fails without coverage; an action-free current listing (ETERNAL) is accepted.
+
+**Technical and data gaps:** coverage is only what was requested; NSE serves history under the
+current symbol only and gives no publication time on action records, no payment dates and no
+event-time ISIN or face value. Rights, demergers, mergers, capital reductions, delistings and
+percent dividends need reviewed terms (none are recorded). Availability before the lake's first
+observation relies on record-date/book-closure notices matched by text. BSE filings and issuer
+documents were not reconciled. F&O contract adjustments are out of scope.
+
+**Ownership and permitted-use gaps** are separate and unresolved: no owner, and NSE's terms
+restrict automated collection and simulation use ([above](#ownership-and-permitted-use)).
+
+Readiness stays Limited for all four entries.

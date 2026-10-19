@@ -43,6 +43,11 @@ DAY_COMPLETE_AT = time(18, 30)
 Later sessions (Muhurat evenings, the 15:35 close from Aug 2026) delay this via session_segment."""
 
 ADJUST_CHOICES = ("none", "total_return")
+PRICE_BASIS = {
+    "none": "provider_adjusted",
+    "total_return": "provider_adjusted_yahoo_total_return",
+}
+"""Declared in the result's `attrs["price_basis"]` so later adjustment can't double-adjust."""
 
 
 def clean_symbol(raw: str) -> str:
@@ -101,6 +106,7 @@ def adjust_prices_after_read(prices: pd.DataFrame, request: ReadRequest) -> pd.D
     if adjust not in ADJUST_CHOICES:
         raise ValueError(f"adjust must be one of {ADJUST_CHOICES}, not {adjust!r}")
     if adjust == "none" or prices.empty:
+        prices.attrs["price_basis"] = PRICE_BASIS[adjust]
         return prices
 
     # The hook must not read today's actions alongside prices from another revision.
@@ -113,7 +119,9 @@ def adjust_prices_after_read(prices: pd.DataFrame, request: ReadRequest) -> pd.D
         start=prices["date"].min(),
         end=prices["date"].max(),
     )
-    return adjust_for_dividends(prices, actions)
+    adjusted = adjust_for_dividends(prices, actions)
+    adjusted.attrs["price_basis"] = PRICE_BASIS[adjust]
+    return adjusted
 
 
 stock_daily_prices = Dataset(

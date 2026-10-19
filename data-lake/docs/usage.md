@@ -32,8 +32,9 @@ lake = DataLake(settings=Settings(max_parallel_fetches=8))
 | `DSC_DATALAKE_MAX_PARALLEL_FETCHES` | `4` | How many keys are fetched at the same time |
 | `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait while another process fetches the same item |
 
-A new lake knows Yahoo daily prices/actions, the NSE equity security-master observations and the
-NSE exchange calendar. Pass `add_built_in_datasets=False` if you only want your own.
+A new lake knows Yahoo daily prices/actions, the NSE equity security-master observations, the
+NSE exchange calendar, NSE corporate-action evidence and NSE bhavcopy reference prices. Pass
+`add_built_in_datasets=False` if you only want your own.
 
 Several programs can share one data folder at the same time. If two of them ask for the same
 missing data, only one fetches it and the other waits, then reads what was stored.
@@ -202,15 +203,22 @@ in the `symbol` column. `RELIANCE` on its own means NSE. `reliance`, `RELIANCE.N
 `RELIANCE.BO` are accepted too. Symbols may contain capital letters, digits, `&` and `-` (for
 example `M&M`, `BAJAJ-AUTO`). Anything else raises `ValueError` before any fetch.
 
-**Prices** are Yahoo's: adjusted for splits and bonus issues, not for dividends.
-`adjust="total_return"` also adjusts for dividends, as if every dividend were reinvested. The
+**Prices** are Yahoo's: adjusted for splits and bonus issues, not for dividends. Yahoo also
+applies its own factors to some rights issues and demergers (see
+[corporate actions](#corporate-actions-and-adjustment-factors)), so these are not raw exchange
+prices. `adjust="total_return"` also adjusts for dividends, as if every dividend were reinvested. The
 adjusted prices are pinned to the last day in the result, so asking for a different window gives
 different price levels but the same day-to-day returns. Never mix adjusted prices from two
-different calls in one series.
+different calls in one series. The result declares its basis in `prices.attrs["price_basis"]`
+(`provider_adjusted`, or `provider_adjusted_yahoo_total_return` with `adjust="total_return"`), which
+the factor functions below check so they never adjust twice.
 
 **Corporate actions** have one row per day with a dividend or a split. On a split-only day
 `dividend` is 0.0; on a dividend-only day `split_ratio` is 1.0. A 1:1 bonus issue is a split
-ratio of 2.
+ratio of 2. Yahoo restates past dividends for later splits, and the rows carry no announcement
+time or identity. For an auditable ledger use
+[`get_corporate_action_ledger`](#corporate-actions-and-adjustment-factors); keep this dataset
+as a secondary comparison.
 
 **Prices and corporate actions are fetched, stored and deleted together**, because they come
 from the same Yahoo call. Asking for one stores both.
@@ -507,6 +515,282 @@ An unknown day on the way (for example an unreviewed 2018 Muhurat day) raises
 `ValueError` because the calendar stops at today. The pure function `adjust_expiry(calendar,
 underlying, scheduled, *, notices=(), known_at=None)` works on a calendar frame you supply.
 
+## Corporate actions and adjustment factors
+
+```python
+from dsc_datalake import DataLake, holding_entitlements
+
+lake = DataLake()
+
+# Actions (issuer level) and entitlements (security level) with ex-dates in the window.
+ledger = lake.get_corporate_action_ledger("HDFCBANK", "2019-01-01", "2025-12-31")
+ledger.actions  # one row per action: dates, status, announcement evidence, lineage
+ledger.entitlements  # one row per component: cash per share, share ratio, status
+
+# Only what had been published by a moment (point-in-time research).
+known = lake.get_corporate_action_ledger("HDFCBANK", known_at="2025-07-01T00:00+05:30")
+
+# Per-event factors under one convention, with NSE's raw reference close for dividends.
+factors = lake.get_adjustment_factors(
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+)
+
+# Adjusted columns next to untouched raw ones. Without `prices`, Yahoo prices are used.
+adjusted = lake.get_adjusted_prices(
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+)
+
+# Cash and shares a holder received; value them with raw prices only.
+held = holding_entitlements(ledger.entitlements, {"NSE:HDFCBANK": 100})
+
+raw_file = lake.get_bhavcopy("2024-10-28")  # NSE's raw end-of-day prices for one session
+```
+
+`examples/corporate_actions.py` runs these steps against real NSE data, and
+`examples/corporate_actions_reconciliation.py` re-creates the
+[reconciliation sample](evidence/dsc-30-corporate-actions-sample.json).
+
+### Where the data comes from
+
+The ledger is built from official NSE records: the corporate-action list for a symbol and its
+action-related announcements (record date, book closure, dividend, bonus, rights, scheme...).
+NSE serves **today's view only, under the symbol's current name**, so the lake stores one
+observation per symbol and India day and derives the ledger from every stored observation.
+Dividend reference prices and ex-date ISINs come from NSE's CM bhavcopy for the ex-date session.
+Yahoo is not used except for `compare_provider_actions`. BSE filings and issuer documents are not
+read. No paid account or cookie is used; an access refusal fails the fetch.
+
+NSE answers `[]` alike for an unknown symbol, a renamed-away symbol (`TATAMOTORS`, now `TMPV`)
+and a stock that never had an action, so an empty answer is stored only when today's security
+master lists the symbol. Otherwise the call fails with `FetchFailedError` and nothing is stored.
+Look up a renamed stock under its current symbol; its older actions are listed there.
+
+### Query axis, fetching and corrections
+
+`get_corporate_action_ledger(symbols, start=None, end=None, *, known_at=None,
+include_history=False, cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+
+- **Query axis is the ex-date** (else record date, else book-closure start). Leave out `start`
+  and `end` for the whole history. Because each observation holds the symbol's whole list,
+  events announced long before (or after) their ex-date are found whatever the window.
+- **Fetching.** A symbol with no stored observation is observed now. A stored symbol is observed
+  again only when the window reaches the day of its latest observation (or has no end), at most
+  once per India day. An old window is answered from storage with no download. There is no
+  scheduler: if you never ask again, nothing is fetched again.
+- **Corrections** are found only by a new observation: a later request as above, or a
+  deliberate `cache="refresh"` (re-observe today). A changed record becomes a new revision of
+  the same action; a record missing from a later observation becomes `withdrawn` from then on,
+  including when NSE lists nothing at all. Every observation, empty or not, is recorded in
+  `corporate_action_observation_log`. A same-day refresh replaces that day's observation; the
+  replaced view stays readable only through the previous revision (`as_of`).
+- A withdrawal on or after the ex-date (an event that already took effect) is not treated as a
+  cancellation: its factor is `unresolved` with `withdrawn_after_ex_date`, so adjusted series
+  raise or flag it instead of silently dropping it. A withdrawal before the ex-date is `inactive`.
+  Past observation days can't be fetched again; `lake.refresh("corporate_action_observations")`
+  fails for them and keeps what's stored.
+- `cache="offline"` never fetches and raises `CacheMissError` if a symbol was never observed. A
+  symbol observed with no actions returns an empty ledger offline, and isn't fetched again
+  that day.
+  `snapshot_id`/`as_of` read the lake's retained revisions and never fetch.
+- Only NSE symbols are accepted; `BSE:` raises `ValueError` before any download.
+
+**Two kinds of history.** An action's revisions and withdrawal are *event facts*: every stored
+observation day stays in the current dataset revision. The lake's own *dataset revisions* are
+still only current plus one previous; a pin taken before two later observations expires with
+`HistoryUnavailableError`, while the facts it saw remain in today's ledger (`include_history=True`).
+
+### Action columns (`ledger.actions`)
+
+| Column | Meaning |
+| --- | --- |
+| `action_id` | Stable ID from provider, listing symbol, series, effective date and action family. Same on every machine and observation. A symbol rename gives new IDs. |
+| `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so) or `ambiguous` (two different records for one action). |
+| `processing_status` | `supported`, `partially_supported`, `unresolved`, `not_adjusted` (meetings, buybacks) or `unrecognized`. |
+| `action_type` | Family, e.g. `cash_dividend`, `bonus`, `split`, `rights`, `demerger`, `bonus+cash_dividend`. |
+| `symbol`, `series`, `reported_isin` | The queried NSE symbol and NSE's record fields. `reported_isin` is **not** an event-time ISIN. |
+| `issuer_id`, `issuer_name_reported` | Issuer ID is always null: a company name doesn't establish an issuer. |
+| `served_isin`, `served_instrument_id`, `served_listing_id` | Today's security-master identity of the symbol NSE served the record under. Provenance only. |
+| `original_description`, `provider`, `provider_record_id`, `source_record_sha256` | NSE's subject text; `nse`; null (NSE has no record ID); hashes of the original records. |
+| `ex_date`, `record_date`, `book_closure_start`, `book_closure_end` | As published; null when NSE shows `-`. |
+| `payment_date`, `effective_date` | Null: NSE's action records don't give them. |
+| `announced_at`, `timestamp_confidence` | Time of the matched record-date or book-closure notice, and how exact it is: `exchange_dissemination`, `exchange_announcement_time`, `announcement_date_only` (counted from the next India day) or `lake_first_seen` (no notice matched). |
+| `announcement_category`, `announcement_seq_id`, `announcement_url`, `announcement_sha256` | The notice and its attachment link. |
+| `first_seen_at`, `last_seen_at`, `superseded_at`, `withdrawn_at` | When this lake observed the revision. |
+| `available_at`, `availability_basis` | The earliest proven time the terms were public, used by `known_at`. See below. |
+| `source_url`, `response_sha256`, `parser_version`, `lineage` | Where it came from, the response hash, the parser version and a JSON list of observation dates and hashes. |
+| `derivatives_note` | Equity factors never apply to F&O contracts; see below. |
+
+### Entitlement columns (`ledger.entitlements`)
+
+`entitlement_id, action_id, revision, component, entitlement_type, status, status_reason,
+dividend_kind, dividend_label, symbol, series, instrument_id, listing_id, isin, identity_basis,
+ex_date, record_date, payment_date, cash_amount, currency, old_shares, new_shares, share_ratio,
+terms, available_at, record_status, withdrawn_at`.
+
+- `entitlement_type`: `cash_dividend`, `bonus`, `split`, `consolidation`, `rights`, `demerger`,
+  `merger`, `capital_reduction`, `delisting`, `buyback`, `meeting` or `other`.
+- `status`: `supported` (terms read), `unresolved` (with `status_reason`), `not_adjusted` or
+  `unrecognized`. One record can hold several entitlements, e.g. a final and a special dividend.
+- `dividend_kind` is `special` when NSE labels it so, else `ordinary`; `cash_amount` is INR per
+  share as published. Percent dividends ("Dividend-45%") are `unresolved`
+  (`percent_of_face_value`): the record's face value is today's, not the event's.
+- Share terms: a holder of `old_shares` ends with `new_shares`. NSE writes "Bonus a:b" as a new
+  shares for every b held (Bonus 1:1 is 1 to 2; Bonus 10:1 is 1 to 11). "Face Value Split from
+  Rs 10 to Rs 2" is 1 to 5; a consolidation from Rs 1 to Rs 10 is 10 to 1.
+- Identity is `unverified` in the ledger. `get_adjustment_factors(verify_identity=True)` adds the
+  ISIN NSE reported in the ex-date bhavcopy and the IDs derived from it
+  (`identity_basis="nse_bhavcopy_isin_on_ex_date"`). Today's security master is never used.
+
+### Information availability
+
+An ex-date is when an event takes effect, not when anyone knew about it. `available_at` is:
+
+- for a first revision, the dissemination time of a record-date or book-closure notice whose text
+  names the action's record date (or book-closure start) and its purpose, if one is found and
+  the subject isn't marked "revised";
+- otherwise the moment this lake first observed the revision (`lake_first_seen`), so history
+  downloaded today can't appear in an earlier `known_at` query.
+
+The notice proves the event had been announced by then; it doesn't prove when the exact terms
+were first published (often earlier, at a board meeting). `known_at` keeps only revisions
+available by then, the revision current at that moment, and ignores later withdrawals. Map an
+availability time to the first session you could trade with `lake.next_session(available_at)`:
+the RELIANCE 2024 bonus notice came at 20:04 India time on 16-Oct-2024, so it maps to 17-Oct.
+
+### Conventions and factors
+
+`get_adjustment_factors(symbols, start=None, end=None, *, convention="total_return",
+known_at=None, reviewed_terms=(), extraordinary_threshold=None, verify_identity=False,
+cache="normal", on_error="raise", snapshot_id=None, as_of=None)` returns one row per
+entitlement: `symbol, ex_date, action_id, entitlement_id, entitlement_type, dividend_kind,
+dividend_class_basis, cash_amount, share_ratio, reference_close, reference_status, reference_url,
+reference_sha256, price_factor, volume_factor, in_convention, status, status_reason,
+instrument_id, listing_id, isin, identity_basis, evidence_ref, convention, factor_version,
+parser_version`. `status` is `applied`, `not_in_convention`, `not_adjusted`, `unresolved` or
+`inactive` (withdrawn, cancelled or superseded).
+
+| Convention | Adjusts for | A dividend shows up as |
+| --- | --- | --- |
+| `split_adjusted` | splits, consolidations, bonus issues | a price drop on its ex-date |
+| `special_dividend_adjusted` | the above plus special dividends | a drop, unless labelled special |
+| `total_return` | the above plus every cash dividend | reinvested: no drop |
+
+- **Direction and anchor.** Prices before an ex-date are multiplied by the event's factor; the
+  ex-date session is already on the new basis. Adjusted prices equal raw prices on the anchor
+  (default: each symbol's last date), and returns don't depend on the anchor.
+- **Share events:** price factor `old/new` (Bonus 1:1 gives 0.5), volume factor `new/old`.
+- **Cash dividends:** price factor `1 - D/P`, where `P` is the raw close of the last session
+  before the ex-date, read from NSE's ex-date bhavcopy (`prev_close`, never adjusted by NSE).
+  Dividends on one ex-date are combined as `1 - sum(D)/P`. Volume is unchanged.
+- **Unresolved on purpose:** a dividend without a reference file, dividends whose total on one
+  ex-date is at or above `P` (even if each is below it),
+  a dividend and a share event on the same ex-date (the share base isn't stated), percent
+  dividends, rights, demergers, mergers, capital reductions, delistings and unrecognized subjects.
+- `extraordinary_threshold=0.25` additionally treats any dividend of at least 25% of `P` as
+  special; the row says so in `dividend_class_basis`. By default only NSE's label counts.
+- **Reviewed terms.** Pass `ReviewedTerms(symbol, ex_date, entitlement_type, evidence_ref,
+  evidence_url, evidence_sha256, price_factor=...)` for a demerger (for example the
+  discovered-price ratio), or `rights_new=, rights_held=, issue_price=` for a rights issue
+  (factor TERP/P). They apply in every convention. The lake ships none: no rights or demerger
+  terms have been reviewed yet.
+
+### Adjusted prices and price basis
+
+`get_adjusted_prices(symbols, start, end, *, convention="total_return", prices=None,
+price_basis=None, anchor=None, known_at=None, reviewed_terms=(), extraordinary_threshold=None,
+on_unresolved="raise", cache="normal")` and the pure `adjust_prices(prices, factors, *,
+price_basis, convention, anchor=None, on_unresolved="raise")` keep `open, high, low, close,
+volume` unchanged and add `adj_open, adj_high, adj_low, adj_close, adj_volume, price_factor,
+volume_factor, continuity_break, price_basis, adjustment_convention, anchor_date,
+factor_version`.
+
+| `price_basis` | Means | What is applied |
+| --- | --- | --- |
+| `raw` | Exchange prices as traded, e.g. built from `get_bhavcopy` | every factor of the convention |
+| `provider_adjusted` | A provider already applied splits/bonuses (Yahoo `stock_daily_prices`) | dividends only; share factors are counted in `attrs["dsc_adjustment"]` as already applied |
+| anything else | e.g. Yahoo total return, or output of `adjust_prices` | rejected with `IncompatibleAdjustmentError` |
+
+Caller-supplied prices must declare `price_basis`; a frame whose `attrs["price_basis"]`
+disagrees, a frame with `adj_` columns and frames with futures/options columns (`expiry`,
+`strike`, ...) are rejected. Reviewed rights/demerger factors are rejected on
+`provider_adjusted` prices, because Yahoo applies its own: the reconciliation found Yahoo's
+RELIANCE closes 8.57% below NSE's before the 2020 rights issue and 7.7% before the 2023
+demerger, TATASTEEL 4.73% before its 2018 rights issue and ITC 3.71% before its 2025 demerger.
+
+An unresolved event the convention needs raises `UnresolvedAdjustmentError` (its `events`
+attribute lists them). `on_unresolved="flag"` returns the series instead, with
+`continuity_break=True` on the first session on or after each such ex-date; returns across that
+row are not comparable.
+
+### Prices, total returns and portfolio accounting
+
+Use exactly one of these per calculation:
+
+- **Split-adjusted prices** for price-return comparisons. Dividends are not included.
+- **Total-return prices** for performance including dividends. The factor convention equals
+  reinvesting each dividend at `P - D` at the ex-date: a Rs 2 dividend on a Rs 100 close with a
+  Rs 98.50 ex-date close is a 0.51% total return (`98.5 / 98 - 1`).
+- **Portfolio accounting** with raw prices plus `holding_entitlements(entitlements, holdings)`:
+  rows `symbol, ex_date, record_date, action_id, entitlement_id, entitlement_type,
+  shares_before, shares_after, share_delta, fractional_shares, cash_amount, currency,
+  payment_date, status, status_reason`. Holdings are shares held at the close before each
+  ex-date, carried forward without trades. The same dividend gives a 0.50% return here
+  (`(98.5 + 2) / 100 - 1`) because the cash isn't reinvested.
+  After an event that may change the share count without proven terms (rights, mergers,
+  demergers, capital reductions, an unreadable or ambiguous share event, or a share event
+  withdrawn after its ex-date), the count is unknown: that row and every later row for the
+  symbol are `unresolved` (`share_count_unknown_after_<date>`) with null shares and cash. A
+  dividend on the same ex-date as a share event is `unresolved` too.
+
+Valuing entitlement shares or cash at split-adjusted or total-return prices counts the same
+benefit twice. Fractional bonus/split shares are reported in `fractional_shares` and not
+credited (issuers sell fractions and pay the cash later). `payment_date` stays null, so cash
+timing is unknown; don't assume it is paid on the ex-date.
+
+### Futures and options
+
+Equity factors are never applied to F&O contracts. NSE adjusts F&O contracts for corporate
+actions through separate F&O circulars, which this ledger doesn't ingest; the `derivatives_note`
+column says so. `adjust_prices` rejects frames with contract columns.
+
+### Reference prices (`nse_cm_bhavcopy`)
+
+`lake.get_bhavcopy(session, *, cache="normal", snapshot_id=None, as_of=None)` returns NSE's CM
+bhavcopy for one session: `session, trade_date, symbol, series, isin, open, high, low, close,
+last, prev_close, volume, turnover, trades, file_format, evidence_url, evidence_sha256,
+fetched_at`. One file serves every instrument and is fetched once. Prices are raw. `isin` is
+null in early legacy files. A closed session (per the exchange calendar) stores an empty item;
+a missing file on an open or unknown day fails and stores nothing. Today's file is fetched only
+after 18:30 and the CM close plus 3 hours. Only sessions you ask for are stored; this is not a
+price history.
+
+### Comparing with Yahoo
+
+`compare_provider_actions(entitlements, provider_actions, *, tolerance=0.005)` compares ledger
+dividends and share ratios with a provider's rows (`symbol, date, dividend, split_ratio`), after
+converting Yahoo's restated dividends back with the ledger's later share ratios. Statuses are
+`match`, `mismatch`, `missing_in_provider` and `missing_in_ledger`. A mismatch needs a person to
+look; neither side is assumed right.
+
+### What works and what doesn't
+
+**Works:** cash dividends with a stated amount, splits, consolidations and bonus issues on NSE
+equity symbols, with corrections, withdrawals, ambiguity, notice-based availability and raw
+reference prices. The [sample](evidence/dsc-30-corporate-actions-sample.json) reconciled four
+symbols (RELIANCE, HDFCBANK, TATASTEEL, ITC) with ex-dates 2005-05-12 to 2026-06-19, and their
+factors against 56 official bhavcopy files for ex-dates 2017-01-01 to 2026-06-19.
+
+**Unknown:** completeness of NSE's feed for other symbols, before about 2005, for delisted
+securities and after renames; payment dates; fractional cash; when NSE edits a record in place
+(seen only at the next observation); BSE and issuer documents.
+
+**Unsupported backtest uses:** survivorship-free universes (only requested symbols are
+observed); adjusting across unresolved rights issues or demergers; using `lake_first_seen`
+availability as historical publication time; cash-timing studies needing payment dates; event
+studies on board-meeting announcement times (only record-date/book-closure notices are matched);
+F&O, BSE, SME, ETF or REIT units. NSE's terms restrict automated collection and simulation use;
+see [Ownership and permitted use](catalogue.md#ownership-and-permitted-use).
+
 ## Onboarding registry
 
 ```python
@@ -548,6 +832,8 @@ All of these can be imported from `dsc_datalake`.
 | `UnknownIdentityError` | No proven symbol/ISIN mapping for the requested date and knowledge selection. |
 | `AmbiguousIdentityError` | Several identities/series match; reconcile evidence or specify series. |
 | `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment or next-session lookup depends on. |
+| `IncompatibleAdjustmentError` | The prices' basis can't take the requested adjustment without double-counting (already adjusted, mislabelled, provider total return, derivatives, or reviewed capital factors on provider-adjusted prices). A `ValueError`. |
+| `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |
 | `TemporarySourceError` | A rate limit or network problem. Trying again later may work. Yahoo calls are already retried a few times before this is raised. |
@@ -644,9 +930,14 @@ lake won't ask for those days again.
 ## Known limits
 
 - No dataset has a named owner or a verified permitted use; treat all data as personal research
-  data until [that is resolved](catalogue.md#ownership-and-permitted-use).
+  data until [that is resolved](catalogue.md#ownership-and-permitted-use). NSE's terms of use
+  prohibit systematic or automated collection and simulation use; that applies to every NSE
+  source here (calendar, security master, corporate actions, bhavcopy).
 - Yahoo has little data for delisted Indian stocks, so backtests over it look better than reality.
 - Dated NSE equity observations support separate identity lookup. Historical rename/issuer/merger evidence and automatic joins to legacy Yahoo prices remain incomplete.
+- The corporate-action ledger covers NSE equity symbols you ask for. Rights issues, demergers and
+  mergers stay unresolved without reviewed terms; payment dates are unknown. See
+  [What works and what doesn't](#what-works-and-what-doesnt).
 - The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2019-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
 - v1 stores data only on this computer.

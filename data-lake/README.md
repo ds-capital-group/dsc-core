@@ -6,7 +6,8 @@ You ask for data. If it's already stored, you get it straight from storage. If i
 cache miss, fetches only the missing part from the data source, stores it, and returns it.
 
 v1 stores data on this computer and comes with daily prices and corporate actions for Indian
-stocks (NSE and BSE) from Yahoo Finance. Any other kind of data can be added: mutual fund NAVs,
+stocks (NSE and BSE) from Yahoo Finance, plus official NSE identity, calendar, corporate-action
+and bhavcopy evidence. Any other kind of data can be added: mutual fund NAVs,
 transactions, reference lists, and so on.
 
 For the full guide, see [`docs/usage.md`](docs/usage.md). To change the library, start with
@@ -113,6 +114,27 @@ session after an event such as after-close earnings, so a backtest never buys at
 predates the news. See the
 [calendar guide](docs/usage.md#exchange-calendar-and-trading-sessions).
 
+## Corporate actions and adjustment factors
+
+```python
+ledger = lake.get_corporate_action_ledger("HDFCBANK", "2019-01-01", "2025-12-31")
+factors = lake.get_adjustment_factors(
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+)
+prices = lake.get_adjusted_prices("HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return")
+```
+
+An auditable ledger from official NSE records: issuer-level actions and security-level
+entitlements (cash per share, share ratios) with ex/record dates, NSE's original text, hashes,
+corrections and withdrawals, and when each became public (a matched record-date notice's
+dissemination time, else when the lake first saw it). Each symbol is observed at most once per
+day, only when a request needs it. Factors are computed separately, with the raw reference
+close from NSE's ex-date bhavcopy, under `split_adjusted`, `special_dividend_adjusted` or
+`total_return`; raw prices stay untouched, and adjusted or mislabelled prices are refused.
+Cash dividends, splits and bonus issues work. Rights issues and demergers stay unresolved without reviewed
+terms. See the [corporate-action guide](docs/usage.md#corporate-actions-and-adjustment-factors)
+and `examples/corporate_actions.py`.
+
 ## Dataset catalogue
 
 Initial price onboarding is **daily (1d) only** across supported instruments, starting with
@@ -121,7 +143,8 @@ intraday, ticks and live feeds are deferred. Options datasets below remain propo
 
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
-Yahoo daily prices/actions, NSE security observations and the NSE exchange calendar are callable; all remain Limited. Unknown fields are null.
+Yahoo daily prices/actions, NSE security observations, the NSE exchange calendar, NSE
+corporate-action evidence and NSE bhavcopy reference files are callable; all remain Limited. Unknown fields are null.
 Snapshot pins and historical reads are supported with current-plus-one-previous retention.
 Provider reconciliation and verified rights/coverage are still required before any dataset is Ready.
 
@@ -236,6 +259,20 @@ flowchart TD
    Muhurat) holds back that day's prices until close plus publication lag. Holidays, unknown
    days and calendar failures keep the fixed 18:30 cutoff.
 
+12. **Capital events without reviewed terms never become factors.** Rights issues, demergers,
+   mergers and unreadable subjects are unresolved; an adjusted series raises or flags a
+   continuity break there instead of guessing.
+
+13. **Prices are never adjusted twice.** Only declared `raw` or `provider_adjusted` prices are
+   adjusted; adjusted output, Yahoo total-return frames, contradicting basis labels and
+   futures/options frames are refused, and provider-applied splits are not reapplied.
+
+14. **An empty or missing answer is not "no actions".** An empty NSE action list is stored only
+   for a symbol listed today, and a missing bhavcopy only for a session the calendar shows closed.
+
+15. **Point-in-time ledgers never see later information.** `known_at` uses notice dissemination
+   times or the lake's first sight of each revision, never an ex-date.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
@@ -287,6 +324,8 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | `stock_corporate_actions` | `symbol, date, dividend, split_ratio, fetched_at` |
 | `security_master` | Dated equity identity rows, validity/knowledge evidence and source hashes; see the identity guide |
 | `exchange_calendar` | NSE CM/FO session status, local and UTC hours, settlement holidays, publication times and evidence; see the calendar guide |
+| `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log` | NSE action records, related announcements and one log row per observation (raw ledger evidence); read with `get_corporate_action_ledger` |
+| `nse_cm_bhavcopy` | NSE's raw CM bhavcopy for one session, keyed by session date; read with `get_bhavcopy` |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
   Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
@@ -377,10 +416,10 @@ src/dsc_datalake/
   checks.py           data checks (errors and warnings)
   settings.py         settings from environment variables
   storage/            the Storage interface, LocalStorage, safe folder names
-  sources/            Source, Yahoo, NSE security-master and NSE calendar sources, reviewed circulars
-  datasets/           daily prices/actions, security identities, exchange sessions and completeness
+  sources/            Source, Yahoo, NSE security-master, calendar, corporate-action and bhavcopy sources
+  datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors
 tests/                unit tests, plus live tests marked "live"
-examples/quickstart.py
+examples/             quickstart, corporate actions, and the live corporate-action reconciliation
 docs/                 usage guide and implementation notes
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
@@ -398,7 +437,13 @@ AGENTS.md             where agents should start
   That means writing a new `Source` class, not changing the lake.
 - **Survivorship bias.** Yahoo has little data for delisted Indian stocks, so backtests over
   Yahoo data look better than reality.
+- **NSE terms.** NSE's terms of use prohibit systematic or automated data collection and use for
+  simulation, and allow downloads for personal, non-commercial or educational purposes. That
+  covers every NSE source here; whether this use is permitted is an open owner decision.
 - **Corporate events.** NSE change files are retained as unresolved evidence. Historical alias/issuer/merger coverage and automatic identity joins to Yahoo prices are not complete.
+  The corporate-action ledger covers requested NSE symbols only; rights issues, demergers and
+  mergers need reviewed terms, payment dates are unknown, and F&O contract adjustments are out
+  of scope. Yahoo's prices include its own unverified rights/demerger factors.
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 - **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed

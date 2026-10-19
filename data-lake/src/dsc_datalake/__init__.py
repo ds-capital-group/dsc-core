@@ -4,6 +4,24 @@ from dsc_datalake.cache import CacheMissError, FetchFailedError
 from dsc_datalake.checks import DataCheckError, Problem
 from dsc_datalake.data_lake import DataLake, to_wide
 from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
+from dsc_datalake.datasets.adjustment_factors import (
+    CONVENTIONS,
+    FACTOR_VERSION,
+    IncompatibleAdjustmentError,
+    UnresolvedAdjustmentError,
+    adjust_prices,
+    compare_provider_actions,
+    event_factors,
+    holding_entitlements,
+    reference_prices,
+)
+from dsc_datalake.datasets.corporate_actions import (
+    PARSER_VERSION,
+    CorporateActionLedger,
+    ReviewedTerms,
+    build_ledger,
+    parse_subject,
+)
 from dsc_datalake.datasets.exchange_calendar import (
     ExpiryAdjustment,
     NextSession,
@@ -34,6 +52,20 @@ from dsc_datalake.sources.source import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "CONVENTIONS",
+    "FACTOR_VERSION",
+    "PARSER_VERSION",
+    "CorporateActionLedger",
+    "ReviewedTerms",
+    "IncompatibleAdjustmentError",
+    "UnresolvedAdjustmentError",
+    "adjust_prices",
+    "build_ledger",
+    "compare_provider_actions",
+    "event_factors",
+    "holding_entitlements",
+    "parse_subject",
+    "reference_prices",
     "SecurityIdentity",
     "UnknownIdentityError",
     "AmbiguousIdentityError",

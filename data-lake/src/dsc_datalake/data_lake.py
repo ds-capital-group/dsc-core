@@ -22,9 +22,24 @@ from typing import Any
 import pandas as pd
 
 from dsc_datalake.cache import Cache, CacheMissError, FetchFailedError, logger
-from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest
+from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest, key_label
 from dsc_datalake.datasets import STOCK_DAILY_PRICES
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
+from dsc_datalake.datasets.adjustment_factors import (
+    adjust_prices,
+    event_factors,
+    reference_prices,
+)
+from dsc_datalake.datasets.corporate_actions import (
+    CAPITAL_EVENTS,
+    CORPORATE_ACTION_NOTICES,
+    CORPORATE_ACTION_OBSERVATION_LOG,
+    CORPORATE_ACTION_OBSERVATIONS,
+    CorporateActionLedger,
+    ReviewedTerms,
+    build_ledger,
+    empty_ledger,
+)
 from dsc_datalake.datasets.exchange_calendar import (
     DEFAULT_PUBLICATION_LAG,
     EXCHANGE_CALENDAR,
@@ -37,6 +52,7 @@ from dsc_datalake.datasets.exchange_calendar import (
     next_session,
 )
 from dsc_datalake.datasets.indian_stocks import clean_symbol
+from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     SecurityIdentity,
@@ -44,6 +60,7 @@ from dsc_datalake.datasets.security_master import (
 )
 from dsc_datalake.date_ranges import to_date
 from dsc_datalake.registry import load_registry, unresolved_governance
+from dsc_datalake.revisions import HistoryUnavailableError
 from dsc_datalake.settings import Settings
 from dsc_datalake.sources.nse_calendar_evidence import (
     EXCEPTIONS_REVIEWED_THROUGH,
@@ -416,6 +433,262 @@ class DataLake:
             publication_lag=publication_lag,
         )
 
+    # ----- Corporate actions and adjustment factors -----
+
+    def get_corporate_action_ledger(
+        self,
+        symbols: Keys,
+        start: str | date | None = None,
+        end: str | date | None = None,
+        *,
+        known_at: str | datetime | None = None,
+        include_history: bool = False,
+        cache: str = "normal",
+        on_error: str = "raise",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> CorporateActionLedger:
+        """NSE corporate actions and entitlements whose ex-date falls in [start, end].
+
+        The query axis is the ex-date (else record date, else book-closure start); leave out
+        start/end for a symbol's whole history. NSE is observed at most once per India day per
+        symbol, and only when the window reaches the latest stored observation's day: an old
+        window is answered from what's stored. `cache="refresh"` re-observes today to pick up
+        corrections deliberately. `known_at` hides what wasn't available yet; `as_of` and
+        `snapshot_id` pick the lake's own retained revisions. Never fetches for those.
+        """
+        observations, source = self._find(CORPORATE_ACTION_OBSERVATIONS)
+        group = self._group(observations, source)
+        keys = self._make_keys(observations, symbols)
+        first = to_date(start) if start is not None else None
+        last = to_date(end) if end is not None else None
+        if first is not None and last is not None and first > last:
+            raise ValueError("start must not be after end")
+        historical = snapshot_id is not None or as_of is not None
+        if historical and cache not in ("normal", "offline"):
+            raise ValueError("Historical reads never refresh or fetch")
+        if cache not in ("normal", "refresh", "offline"):
+            raise ValueError("cache must be 'normal', 'refresh' or 'offline'")
+        failed: set[str] = set()
+        if not historical and cache != "offline":
+            today = self._clock().astimezone(observations.timezone).date()
+            needed = []
+            for key in keys:
+                # The log has a row for every observation, including those that found nothing.
+                log = self._cache.read_stored(group, source, key)[CORPORATE_ACTION_OBSERVATION_LOG]
+                latest = None if log.empty else log["observation_date"].max().date()
+                if (
+                    cache == "refresh"
+                    or latest is None
+                    or (latest < today and (last is None or last >= latest))
+                ):
+                    needed.append(key)
+            if needed:
+                try:
+                    self.get(
+                        CORPORATE_ACTION_OBSERVATIONS,
+                        keys=needed,
+                        start=today,
+                        end=today,
+                        cache="refresh" if cache == "refresh" else "normal",
+                    )
+                except FetchFailedError as error:
+                    if on_error == "raise":
+                        raise
+                    failed = set(error.failures)
+        frames, notices, logs = [], [], []
+        for key in keys:
+            if key_label(key) in failed:
+                continue
+            stored = self._cache.read_stored(
+                group, source, key, snapshot_id=snapshot_id, as_of=as_of
+            )
+            if stored[CORPORATE_ACTION_OBSERVATION_LOG].empty and cache == "offline":
+                if on_error == "raise":
+                    raise CacheMissError(
+                        f"No corporate-action observation stored for {key_label(key)}"
+                    )
+                continue
+            frames.append(stored[CORPORATE_ACTION_OBSERVATIONS])
+            notices.append(stored[CORPORATE_ACTION_NOTICES])
+            logs.append(stored[CORPORATE_ACTION_OBSERVATION_LOG])
+        frames = [f for f in frames if not f.empty]
+        if not frames:
+            return empty_ledger()
+        notice_frames = [f for f in notices if not f.empty]
+        log_frames = [f for f in logs if not f.empty]
+        ledger = build_ledger(
+            pd.concat(frames, ignore_index=True),
+            pd.concat(notice_frames, ignore_index=True) if notice_frames else notices[0],
+            pd.concat(log_frames, ignore_index=True) if log_frames else None,
+            known_at=known_at,
+            include_history=include_history,
+        )
+        actions = ledger.actions
+        when = (
+            actions["ex_date"].fillna(actions["record_date"]).fillna(actions["book_closure_start"])
+        )
+        keep = pd.Series(True, index=actions.index)
+        if first is not None:
+            keep &= when >= pd.Timestamp(first)
+        if last is not None:
+            keep &= when <= pd.Timestamp(last)
+        actions = actions[keep].reset_index(drop=True)
+        rows = ledger.entitlements
+        rows = rows[
+            rows.set_index(["action_id", "revision"]).index.isin(
+                actions.set_index(["action_id", "revision"]).index
+            )
+        ].reset_index(drop=True)
+        return CorporateActionLedger(actions, rows)
+
+    def get_bhavcopy(
+        self,
+        session: str | date,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """NSE's raw CM bhavcopy for one session, fetched once and shared by every instrument.
+
+        Empty for a session the calendar shows closed. Prices are never adjusted.
+        """
+        return self.get(
+            NSE_CM_BHAVCOPY,
+            keys=to_date(session).isoformat(),
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+
+    def get_adjustment_factors(
+        self,
+        symbols: Keys,
+        start: str | date | None = None,
+        end: str | date | None = None,
+        *,
+        convention: str = "total_return",
+        known_at: str | datetime | None = None,
+        reviewed_terms: Iterable[ReviewedTerms] = (),
+        extraordinary_threshold: float | None = None,
+        verify_identity: bool = False,
+        cache: str = "normal",
+        on_error: str = "raise",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Per-event price and volume factors for NSE symbols under one convention.
+
+        Cash dividends (and reviewed rights) take their raw reference close from the ex-date
+        bhavcopy, fetched on demand once per session. `verify_identity=True` also fetches the
+        ex-date files for share events, so each factor carries the ISIN NSE reported that day.
+        See `adjustment_factors.event_factors` for the columns and statuses.
+        """
+        reviewed = list(reviewed_terms)
+        ledger = self.get_corporate_action_ledger(
+            symbols,
+            start,
+            end,
+            known_at=known_at,
+            cache=cache,
+            on_error=on_error,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+        rows = ledger.entitlements
+        dataset, _ = self._find(NSE_CM_BHAVCOPY)
+        today = self._clock().astimezone(dataset.timezone).date()
+        needs = rows["record_status"].eq("active") & rows["ex_date"].notna()
+        if not verify_identity:
+            cash = rows["entitlement_type"].eq("cash_dividend") & rows["status"].eq("supported")
+            if convention == "special_dividend_adjusted":
+                cash &= rows["dividend_kind"].eq("special") | (extraordinary_threshold is not None)
+            elif convention == "split_adjusted":
+                cash &= False
+            capital = rows["entitlement_type"].isin(CAPITAL_EVENTS)
+            needs &= cash | capital
+        sessions = sorted(
+            {
+                pd.Timestamp(d).date()
+                for d in rows.loc[needs, "ex_date"]
+                if pd.Timestamp(d).date() <= today
+            }
+        )
+        policy = "offline" if snapshot_id is not None else cache
+        if policy == "refresh":
+            policy = "normal"
+        files: dict[str, pd.DataFrame | Exception] = {}
+        for session in sessions:
+            try:
+                files[session.isoformat()] = self.get_bhavcopy(
+                    session, cache=policy, as_of=None if snapshot_id else as_of
+                )
+            except (FetchFailedError, CacheMissError, HistoryUnavailableError) as error:
+                if on_error == "raise":
+                    raise
+                files[session.isoformat()] = error
+        isins = dict(zip(ledger.actions["action_id"], ledger.actions["reported_isin"], strict=True))
+        reference = reference_prices(rows, files, isins)
+        return event_factors(
+            rows,
+            reference,
+            convention=convention,
+            reviewed_terms=reviewed,
+            extraordinary_threshold=extraordinary_threshold,
+        )
+
+    def get_adjusted_prices(
+        self,
+        symbols: Keys,
+        start: str | date,
+        end: str | date,
+        *,
+        convention: str = "total_return",
+        prices: pd.DataFrame | None = None,
+        price_basis: str | None = None,
+        anchor: str | date | None = None,
+        known_at: str | datetime | None = None,
+        reviewed_terms: Iterable[ReviewedTerms] = (),
+        extraordinary_threshold: float | None = None,
+        on_unresolved: str = "raise",
+        cache: str = "normal",
+    ) -> pd.DataFrame:
+        """Prices with adjusted columns next to the raw ones, using NSE ledger factors.
+
+        Without `prices`, uses Yahoo `stock_daily_prices`, whose basis is provider_adjusted
+        (Yahoo's own split/bonus and some rights/demerger factors): share factors are then
+        recorded as already applied and only dividends are added. Caller-supplied prices must
+        declare `price_basis` ("raw" for exchange prices such as the NSE bhavcopy).
+        Adjusted input is rejected.
+        """
+        if prices is None:
+            if price_basis not in (None, "provider_adjusted"):
+                raise ValueError("Yahoo prices are provider_adjusted")
+            prices = self.get_stock_prices(symbols, start, end, cache=cache)
+            price_basis = "provider_adjusted"
+        elif price_basis is None:
+            raise ValueError("Declare price_basis for caller-supplied prices, e.g. 'raw'")
+        last = max(to_date(end), to_date(anchor)) if anchor is not None else to_date(end)
+        factors = self.get_adjustment_factors(
+            symbols,
+            start,
+            last,
+            convention=convention,
+            known_at=known_at,
+            reviewed_terms=reviewed_terms,
+            extraordinary_threshold=extraordinary_threshold,
+            cache=cache,
+        )
+        return adjust_prices(
+            prices,
+            factors,
+            price_basis=price_basis,
+            convention=convention,
+            anchor=anchor,
+            on_unresolved=on_unresolved,
+        )
+
     def snapshot(self, dataset: str, keys: Keys = None) -> str:
         """Pin currently stored keys, including their fetched-together partners. Never fetches.
 
@@ -547,6 +820,41 @@ class DataLake:
             return None
         close = rows["close_utc"].iloc[0]
         return None if pd.isna(close) else close.to_pydatetime()
+
+    def _current_nse_listing(self, ticker: str) -> list[dict] | None:
+        """Today's NSE security-master rows for a ticker: [] if unlisted, None if unknown.
+
+        Proves only that the symbol is listed today. It is never used for past identity.
+        """
+        if SECURITY_MASTER not in self._datasets:
+            return None
+        try:
+            master = self.get_security_master()
+        except (FetchFailedError, CacheMissError):
+            return None
+        rows = master[(master["exchange"] == "NSE") & (master["symbol"] == ticker)]
+        return [
+            {
+                "series": row.series,
+                "isin": row.isin,
+                "instrument_id": row.instrument_id,
+                "listing_id": row.listing_id,
+            }
+            for row in rows.itertuples()
+        ]
+
+    def _cm_session_row(self, day: date) -> tuple[str, datetime | None]:
+        """CM trading status and close for one day; ("unknown", None) when it can't be read."""
+        if EXCHANGE_CALENDAR not in self._datasets:
+            return "unknown", None
+        try:
+            rows = self.get_exchange_calendar(day, day, segments="CM")
+        except (FetchFailedError, CacheMissError):
+            return "unknown", None
+        if rows.empty:
+            return "unknown", None
+        close = rows["close_utc"].iloc[0]
+        return rows["trading_status"].iloc[0], None if pd.isna(close) else close.to_pydatetime()
 
     def _find(self, name: str) -> tuple[Dataset, Source]:
         try:
