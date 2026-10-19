@@ -396,6 +396,17 @@ def _check_basis(prices: pd.DataFrame, price_basis: str) -> None:
         )
     if prices.attrs.get("dsc_adjustment") or any(c.startswith("adj_") for c in prices.columns):
         raise IncompatibleAdjustmentError("These prices were already adjusted by the lake")
+    if prices.attrs.get("dsc_frame") == "nse_equity_prices":
+        # Its `symbol` is the ticker as published that day, not the ledger's NSE:<current>
+        # symbol, so factors would silently match nothing.
+        raise IncompatibleAdjustmentError(
+            "Pass NSE equity bars through raw_prices_for_adjustment(bars) first"
+        )
+    if "symbol" in prices and any(":" not in str(s) for s in prices["symbol"].dropna().unique()):
+        # Ledger factors use NSE:<symbol>; a bare bhavcopy symbol would match none of them.
+        raise IncompatibleAdjustmentError(
+            "prices['symbol'] must be exchange-qualified like 'NSE:RELIANCE'"
+        )
     if DERIVATIVE_COLUMNS & set(prices.columns):
         raise IncompatibleAdjustmentError(
             "Equity factors never apply to futures or options; contract adjustments follow "

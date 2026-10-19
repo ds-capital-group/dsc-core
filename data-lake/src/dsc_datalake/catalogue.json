@@ -496,10 +496,10 @@
       "metadata": {
         "owner": null,
         "source": "nse_bhavcopy: official NSE archive files; legacy cmDDMONYYYYbhav.csv.zip up to 2024-07-05, UDiFF BhavCopy_NSE_CM from 2024-07-08",
-        "source_capabilities": "One file per CM session shared by all instruments. Legacy files checked back to 2000-01-03; early files lack ISIN. A 404 is no-session only when the CM calendar says closed.",
+        "source_capabilities": "One file per CM session shared by all instruments. Legacy files checked back to 2000-01-03; ISIN and TOTALTRADES columns appear from 2011-06-22. A 404 is no-session only when the CM calendar says closed.",
         "calendar": "Asia/Kolkata session date; today's file only after 18:30 and the CM close plus 3 hours",
         "schema_version": 1,
-        "coverage": "Fetched only for sessions a factor or identity check requests; 56 ex-date sessions 2017-2026 sampled",
+        "coverage": "Fetched only for sessions a factor, identity check or NSE equity price query requests; 56 ex-date sessions 2017-2026 (DSC-30) and 27 sessions 2005-2026 (DSC-31) sampled",
         "frequency": "On-demand per session; no scheduled refresh",
         "latency": "Published after the session; the exact NSE publication time is not recorded",
         "effective_at": "Session date",
@@ -509,9 +509,9 @@
         "lineage": "Original zip archived in each receipt; rows carry evidence_url and evidence_sha256",
         "license": null,
         "cost": "No displayed download charge; NSE terms restrict automated collection and non-personal use",
-        "quality_status": "Date, segment and lineage checked; prev_close on ex-dates reconciled to Yahoo split-adjusted closes for the sample",
+        "quality_status": "Date, segment, lineage, duplicate keys, negative values and high<low rejected; zero/blank and out-of-range values warned. prev_close on ex-dates reconciled to Yahoo (DSC-30); bars reconciled to NSE sec_bhavdata_full and Yahoo with zero differences for the DSC-31 sample",
         "storage": "nse_cm_bhavcopy/nse_bhavcopy/<session>/data-snapshot-<id>.parquet; _revisions manifests/receipts",
-        "consumer_api": "DataLake.get_bhavcopy(session); reference closes inside DataLake.get_adjustment_factors",
+        "consumer_api": "DataLake.get_bhavcopy(session); DataLake.get_nse_equity_prices/nse_equity_coverage; reference closes inside DataLake.get_adjustment_factors",
         "price_basis": "raw (unadjusted exchange prices); prev_close is not adjusted for corporate actions",
         "kind": "raw",
         "market": "NSE capital market (all series in the file)",
@@ -520,7 +520,7 @@
           "symbol",
           "series"
         ],
-        "units": "INR prices, shares, INR turnover",
+        "units": "INR per share prices, shares, INR turnover (verified for both formats), trade counts",
         "fetched_at": "UTC receipt time; never a substitute for available_at",
         "fetch_policy": "on_demand",
         "missing_data_policy": "Missing files on open or unknown sessions fail and store nothing; closed sessions store an empty item. No scheduled refresh.",
@@ -549,8 +549,9 @@
         "Reconcile raw closes and previous closes against an independent source; parse legacy and UDiFF formats; never cache a missing file on an open or unknown session as no data."
       ],
       "evidence": {
-        "quality_checks": "tests/test_corporate_actions.py",
-        "sample_reconciliation": "docs/evidence/dsc-30-corporate-actions-sample.json"
+        "quality_checks": "tests/test_corporate_actions.py; tests/test_nse_equity_prices.py",
+        "sample_reconciliation": "docs/evidence/dsc-30-corporate-actions-sample.json",
+        "dsc31_sample": "docs/evidence/dsc-31-nse-equity-prices-sample.json"
       },
       "prohibited_uses": [
         "Not a full daily price history: only requested sessions are stored.",
@@ -565,7 +566,7 @@
       "status": "Limited",
       "metadata": {
         "owner": null,
-        "source": "yahoo_finance (existing adapter); other sources remain candidates",
+        "source": "yahoo_finance (existing adapter). Official unadjusted NSE bars are the separate nse_equity_daily_prices query, never this dataset relabelled",
         "source_capabilities": "Daily date ranges by symbol; prices/actions fetched together; continuity/overlap integrity checks on misses",
         "calendar": "Asia/Kolkata daily completeness cutoff 18:30, delayed for NSE symbols until the exchange_calendar CM session close plus 3 hours when reviewed evidence exists; never advanced",
         "schema_version": 1,
@@ -582,7 +583,7 @@
         "quality_status": "Schema and row checks implemented; provider reconciliation not accepted",
         "storage": "stock_daily_prices/yahoo_finance/<escaped-symbol>/data-<month>-<id>.parquet; shared _revisions manifest and provenance receipts",
         "consumer_api": "DataLake.get(\"stock_daily_prices\", keys=..., start=..., end=...)",
-        "price_basis": "split_adjusted",
+        "price_basis": "provider_adjusted (Yahoo split/bonus and some rights/demerger factors); not exchange raw",
         "kind": "raw",
         "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
         "keys": [
@@ -613,6 +614,100 @@
         "No point-in-time research claims until immutable snapshots and as-of reads are demonstrated.",
         "No survivorship-free universe claims until delisting coverage is reconciled.",
         "No commercial or live trading use without verified provider rights."
+      ]
+    },
+    {
+      "dataset_id": "nse_equity_daily_prices",
+      "title": "Official NSE daily equity bars and coverage (from CM bhavcopy sessions)",
+      "issue": "DSC-31",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "kind": "derived",
+        "source": "nse_cm_bhavcopy session files (official NSE CM bhavcopy archives), filtered on read; nothing extra is stored",
+        "source_capabilities": "Inclusive date ranges for one or more NSE symbols, ISINs or lake instrument IDs; one shared download per session; offline, refresh, snapshot_id and as_of reads",
+        "market": "NSE capital market equity shares: series EQ, BE, BZ by default, and ISIN security type 01 (INE/IN9); ETFs, debt, preference shares, warrants, rights entitlements, REITs/InvITs, SME and F&O excluded",
+        "calendar": "exchange_calendar CM rows: closed days are not fetched; unknown weekdays are fetched; unknown weekends are probed only on request; today only after 18:30 and the CM close plus 3 hours",
+        "schema_version": 1,
+        "schema": [
+          "query",
+          "date",
+          "exchange",
+          "segment",
+          "symbol",
+          "series",
+          "isin",
+          "instrument_id",
+          "listing_id",
+          "identity_basis",
+          "identity_status",
+          "classification",
+          "open",
+          "high",
+          "low",
+          "close",
+          "last",
+          "prev_close",
+          "volume",
+          "turnover",
+          "trades",
+          "currency",
+          "granularity",
+          "price_basis",
+          "bar_status",
+          "quality_flags",
+          "calendar_status",
+          "session_type",
+          "session_open_utc",
+          "session_close_utc",
+          "file_format",
+          "evidence_url",
+          "evidence_sha256",
+          "revision_id",
+          "fetched_at",
+          "available_at",
+          "availability_basis"
+        ],
+        "keys": [
+          "query",
+          "date",
+          "symbol",
+          "series"
+        ],
+        "units": "INR per share prices; volume in shares; turnover in INR; trades as a count",
+        "coverage": "Only requested sessions. Sampled 17 query sessions 2023-07-10 to 2025-04-09 for 6 securities plus a 12-file format audit 2005-2026; 2015-present is a target, not a verified completeness claim",
+        "frequency": "daily (1d) end-of-day only",
+        "latency": "After the session close plus a 3-hour assumed publication lag and 18:30 India time; NSE's actual publication time is not recorded",
+        "effective_at": "Session date (India)",
+        "available_at": "Lake commit time of the session file revision (lake_commit); no verified NSE publication time",
+        "fetched_at": "UTC receipt time; never a substitute for available_at",
+        "revision": "Per-session nse_cm_bhavcopy revisions, current plus one previous",
+        "snapshot": "snapshot_nse_equity_prices pins every stored session in a range plus the CM calendar; as_of resolves each session and the calendar; expired parts raise HistoryUnavailableError",
+        "lineage": "Every bar carries evidence_url, evidence_sha256 (original zip) and revision_id; receipts retain the original zip while the revision is retained",
+        "license": null,
+        "cost": "No displayed download charge; NSE terms restrict automated collection and simulation use",
+        "quality_status": "Schema, identity and price checks; quality_flags for sentinels, out-of-range, large moves and continuity; reconciled sample has zero differences against sec_bhavdata_full and Yahoo (splits undone)",
+        "storage": "No storage of its own; reads nse_cm_bhavcopy/nse_bhavcopy/<session>/ items",
+        "consumer_api": "DataLake.get_nse_equity_prices, DataLake.nse_equity_coverage, DataLake.snapshot_nse_equity_prices, raw_prices_for_adjustment",
+        "price_basis": "raw (official, unadjusted NSE prices)",
+        "missing_data_policy": "Closed days skipped; missing archives on open days, HTTP failures and invalid files raise and store nothing; calendar-unknown days without a file are reported unresolved; absent instruments and zero/blank prices are never filled",
+        "fetch_policy": "on_demand"
+      },
+      "acceptance": [
+        "Reconcile a pinned bar sample against original NSE records across the legacy/UDiFF switch, a corporate-action date, a rename and a delisted security; report gaps and identity limits.",
+        "Initial acceptance is daily/end-of-day only; intraday/tick data and live feeds are deferred."
+      ],
+      "evidence": {
+        "reconciliation": "docs/evidence/dsc-31-nse-equity-prices-sample.json",
+        "quality_checks": "tests/test_nse_equity_prices.py",
+        "snapshot_reproduction": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections",
+        "as_of_query": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections"
+      },
+      "prohibited_uses": [
+        "Not a survivorship-free universe: only requested identifiers are returned, and absence from a file does not prove suspension or delisting.",
+        "No point-in-time claim that the lake knew a bar before available_at (its own commit time).",
+        "Not for SME, BSE, ETF, debt, derivatives or intraday use.",
+        "No commercial, redistribution, automated-collection or simulation rights are established; see the NSE terms recorded in docs/catalogue.md."
       ]
     },
     {

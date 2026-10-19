@@ -28,9 +28,9 @@ packages = ["src/dsc_datalake"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Live tests talk to the real Yahoo Finance website, so they only run when asked for: `pytest -m live`.
+# Live tests talk to the real Yahoo Finance and NSE websites, so they only run when asked for: `pytest -m live`.
 addopts = "-m 'not live'"
-markers = ["live: talks to the real Yahoo Finance website"]
+markers = ["live: talks to the real Yahoo Finance or NSE websites"]
 
 [tool.ruff]
 line-length = 100

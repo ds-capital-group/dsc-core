@@ -1,0 +1,1246 @@
+{
+ "generated_at": "2026-10-19T16:51:59.897945+00:00",
+ "evidence_kind": "real NSE and Yahoo records downloaded at generated_at",
+ "independence": {
+  "sec_bhavdata_full": "NSE, separately published report: same publisher, different bytes",
+  "yahoo": "different provider; split-adjusted, undone with Yahoo's own split history",
+  "udiff_2024_07_05": "same publisher and session, other format: consistency only"
+ },
+ "cases": {
+  "liquid_equities_transition": {
+   "queries": [
+    "RELIANCE",
+    "TCS",
+    "INFY",
+    "HDFCBANK"
+   ],
+   "range": [
+    "2024-07-03",
+    "2024-07-09"
+   ],
+   "sessions": [
+    {
+     "date": "2024-07-03",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/JUL/cm03JUL2024bhav.csv.zip",
+     "sha256": "e791fff7eceeab772b8037e861fe4580a94bfb8d2328c903e3d69450ad246bd3",
+     "rows_in_file": 2800
+    },
+    {
+     "date": "2024-07-04",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/JUL/cm04JUL2024bhav.csv.zip",
+     "sha256": "0091cb686404604351860f6072111bfa9a009928db54f4333387b837724fc712",
+     "rows_in_file": 2792
+    },
+    {
+     "date": "2024-07-05",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/JUL/cm05JUL2024bhav.csv.zip",
+     "sha256": "e08c8c0650e6807f8b1abd0658bc8d87cbe2d78c2fc77e05c82878f30be46665",
+     "rows_in_file": 2775
+    },
+    {
+     "date": "2024-07-06",
+     "calendar_status": "closed",
+     "file_status": "closed",
+     "file_format": null,
+     "url": null,
+     "sha256": null,
+     "rows_in_file": null
+    },
+    {
+     "date": "2024-07-07",
+     "calendar_status": "closed",
+     "file_status": "closed",
+     "file_format": null,
+     "url": null,
+     "sha256": null,
+     "rows_in_file": null
+    },
+    {
+     "date": "2024-07-08",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20240708_F_0000.csv.zip",
+     "sha256": "0ef55b77c30c8a57d5451cd371424242ad515f708630736ea6dc44c38d6e1e85",
+     "rows_in_file": 2815
+    },
+    {
+     "date": "2024-07-09",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20240709_F_0000.csv.zip",
+     "sha256": "dc4ccdcf21a9d8164966d6ad481855ad2c592c25a744adc069c85709bd2e6afe",
+     "rows_in_file": 2795
+    }
+   ],
+   "summary": [
+    {
+     "query": "RELIANCE",
+     "by": "symbol",
+     "series_selected": "EQ;BE;BZ",
+     "requested_days": 7,
+     "closed_days": 2,
+     "expected_sessions": 5,
+     "valid_files": 5,
+     "present_sessions": 5,
+     "traded_sessions": 5,
+     "no_trade_sessions": 0,
+     "absent_sessions": 0,
+     "other_series_only_sessions": 0,
+     "excluded_not_equity_sessions": 0,
+     "isin_not_in_file_sessions": 0,
+     "unresolved_sessions": 0,
+     "failed_sessions": 0,
+     "not_yet_available_days": 0,
+     "market_files_complete": true,
+     "present_in_every_valid_file": true,
+     "first_observed_date": "2024-07-03",
+     "last_observed_date": "2024-07-09",
+     "symbols_observed": "RELIANCE",
+     "series_observed": "EQ",
+     "isins_observed": "INE002A01018",
+     "identity_status": "resolved"
+    },
+    {
+     "query": "TCS",
+     "by": "symbol",
+     "series_selected": "EQ;BE;BZ",
+     "requested_days": 7,
+     "closed_days": 2,
+     "expected_sessions": 5,
+     "valid_files": 5,
+     "present_sessions": 5,
+     "traded_sessions": 5,
+     "no_trade_sessions": 0,
+     "absent_sessions": 0,
+     "other_series_only_sessions": 0,
+     "excluded_not_equity_sessions": 0,
+     "isin_not_in_file_sessions": 0,
+     "unresolved_sessions": 0,
+     "failed_sessions": 0,
+     "not_yet_available_days": 0,
+     "market_files_complete": true,
+     "present_in_every_valid_file": true,
+     "first_observed_date": "2024-07-03",
+     "last_observed_date": "2024-07-09",
+     "symbols_observed": "TCS",
+     "series_observed": "EQ",
+     "isins_observed": "INE467B01029",
+     "identity_status": "resolved"
+    },
+    {
+     "query": "INFY",
+     "by": "symbol",
+     "series_selected": "EQ;BE;BZ",
+     "requested_days": 7,
+     "closed_days": 2,
+     "expected_sessions": 5,
+     "valid_files": 5,
+     "present_sessions": 5,
+     "traded_sessions": 5,
+     "no_trade_sessions": 0,
+     "absent_sessions": 0,
+     "other_series_only_sessions": 0,
+     "excluded_not_equity_sessions": 0,
+     "isin_not_in_file_sessions": 0,
+     "unresolved_sessions": 0,
+     "failed_sessions": 0,
+     "not_yet_available_days": 0,
+     "market_files_complete": true,
+     "present_in_every_valid_file": true,
+     "first_observed_date": "2024-07-03",
+     "last_observed_date": "2024-07-09",
+     "symbols_observed": "INFY",
+     "series_observed": "EQ",
+     "isins_observed": "INE009A01021",
+     "identity_status": "resolved"
+    },
+    {
+     "query": "HDFCBANK",
+     "by": "symbol",
+     "series_selected": "EQ;BE;BZ",
+     "requested_days": 7,
+     "closed_days": 2,
+     "expected_sessions": 5,
+     "valid_files": 5,
+     "present_sessions": 5,
+     "traded_sessions": 5,
+     "no_trade_sessions": 0,
+     "absent_sessions": 0,
+     "other_series_only_sessions": 0,
+     "excluded_not_equity_sessions": 0,
+     "isin_not_in_file_sessions": 0,
+     "unresolved_sessions": 0,
+     "failed_sessions": 0,
+     "not_yet_available_days": 0,
+     "market_files_complete": true,
+     "present_in_every_valid_file": true,
+     "first_observed_date": "2024-07-03",
+     "last_observed_date": "2024-07-09",
+     "symbols_observed": "HDFCBANK",
+     "series_observed": "EQ",
+     "isins_observed": "INE040A01034",
+     "identity_status": "resolved"
+    }
+   ],
+   "bars": 20,
+   "report_checks": [
+    {
+     "date": "2024-07-03",
+     "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_03072024.csv",
+     "sha256": "6fd283d4aafe40cc95f130e7d1377b949b1067600c34b243fd267c9fc8adb196",
+     "rows_compared": 4,
+     "differences": []
+    },
+    {
+     "date": "2024-07-04",
+     "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_04072024.csv",
+     "sha256": "839447cd35b629cf54408555f93447e3aa5e16a94c1d6917f515469e0682d747",
+     "rows_compared": 4,
+     "differences": []
+    },
+    {
+     "date": "2024-07-05",
+     "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_05072024.csv",
+     "sha256": "92ceadfb812d2679884df5ab899e66c9c2d6bcb30e71a9e5ec8a58173d3819d9",
+     "rows_compared": 4,
+     "differences": []
+    },
+    {
+     "date": "2024-07-08",
+     "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_08072024.csv",
+     "sha256": "d0b7a470ed8bc3dc52ae4416b534ad773e2c9687f81851b4d7ceca22dcd8e2dd",
+     "rows_compared": 4,
+     "differences": []
+    },
+    {
+     "date": "2024-07-09",
+     "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_09072024.csv",
+     "sha256": "4379734a3f1bcb2b2d0b85f039a1c23df01bd3e27bd01cc2fdd144753861ac63",
+     "rows_compared": 4,
+     "differences": []
+    }
+   ],
+   "yahoo_checks": [
+    {
+     "symbol": "RELIANCE",
+     "split_factor_basis": "Yahoo splits after each date (bonus issues appear as splits)",
+     "max_close_relative_gap": 0.0,
+     "within_tolerance": true,
+     "rows": [
+      {
+       "date": "2024-07-03",
+       "nse_close": 3104.85,
+       "yahoo_close_unadjusted": 3104.8501,
+       "relative_gap": 0.0,
+       "nse_volume": 4524810,
+       "yahoo_volume_unadjusted": 4524810
+      },
+      {
+       "date": "2024-07-04",
+       "nse_close": 3108.05,
+       "yahoo_close_unadjusted": 3108.05,
+       "relative_gap": 0.0,
+       "nse_volume": 3418588,
+       "yahoo_volume_unadjusted": 3418588
+      },
+      {
+       "date": "2024-07-05",
+       "nse_close": 3177.25,
+       "yahoo_close_unadjusted": 3177.25,
+       "relative_gap": 0.0,
+       "nse_volume": 6134855,
+       "yahoo_volume_unadjusted": 6134855
+      },
+      {
+       "date": "2024-07-08",
+       "nse_close": 3201.8,
+       "yahoo_close_unadjusted": 3201.8,
+       "relative_gap": 0.0,
+       "nse_volume": 4750403,
+       "yahoo_volume_unadjusted": 4750403
+      },
+      {
+       "date": "2024-07-09",
+       "nse_close": 3180.55,
+       "yahoo_close_unadjusted": 3180.55,
+       "relative_gap": 0.0,
+       "nse_volume": 3480001,
+       "yahoo_volume_unadjusted": 3480001
+      }
+     ]
+    },
+    {
+     "symbol": "TCS",
+     "split_factor_basis": "Yahoo splits after each date (bonus issues appear as splits)",
+     "max_close_relative_gap": 0.0,
+     "within_tolerance": true,
+     "rows": [
+      {
+       "date": "2024-07-03",
+       "nse_close": 3965.25,
+       "yahoo_close_unadjusted": 3965.25,
+       "relative_gap": 0.0,
+       "nse_volume": 1821198,
+       "yahoo_volume_unadjusted": 1821198
+      },
+      {
+       "date": "2024-07-04",
+       "nse_close": 4020.95,
+       "yahoo_close_unadjusted": 4020.95,
+       "relative_gap": 0.0,
+       "nse_volume": 2518001,
+       "yahoo_volume_unadjusted": 2518001
+      },
+      {
+       "date": "2024-07-05",
+       "nse_close": 4011.8,
+       "yahoo_close_unadjusted": 4011.8,
+       "relative_gap": 0.0,
+       "nse_volume": 1668616,
+       "yahoo_volume_unadjusted": 1668616
+      },
+      {
+       "date": "2024-07-08",
+       "nse_close": 3993.2,
+       "yahoo_close_unadjusted": 3993.2,
+       "relative_gap": 0.0,
+       "nse_volume": 1758882,
+       "yahoo_volume_unadjusted": 1758882
+      },
+      {
+       "date": "2024-07-09",
+       "nse_close": 3985.5,
+       "yahoo_close_unadjusted": 3985.5,
+       "relative_gap": 0.0,
+       "nse_volume": 1305801,
+       "yahoo_volume_unadjusted": 1305801
+      }
+     ]
+    },
+    {
+     "symbol": "INFY",
+     "split_factor_basis": "Yahoo splits after each date (bonus issues appear as splits)",
+     "max_close_relative_gap": 0.0,
+     "within_tolerance": true,
+     "rows": [
+      {
+       "date": "2024-07-03",
+       "nse_close": 1627.4,
+       "yahoo_close_unadjusted": 1627.4,
+       "relative_gap": 0.0,
+       "nse_volume": 7269965,
+       "yahoo_volume_unadjusted": 7269965
+      },
+      {
+       "date": "2024-07-04",
+       "nse_close": 1650.65,
+       "yahoo_close_unadjusted": 1650.65,
+       "relative_gap": 0.0,
+       "nse_volume": 8008311,
+       "yahoo_volume_unadjusted": 8008311
+      },
+      {
+       "date": "2024-07-05",
+       "nse_close": 1647.45,
+       "yahoo_close_unadjusted": 1647.45,
+       "relative_gap": 0.0,
+       "nse_volume": 7065022,
+       "yahoo_volume_unadjusted": 7065022
+      },
+      {
+       "date": "2024-07-08",
+       "nse_close": 1661.65,
+       "yahoo_close_unadjusted": 1661.65,
+       "relative_gap": 0.0,
+       "nse_volume": 5880533,
+       "yahoo_volume_unadjusted": 5880533
+      },
+      {
+       "date": "2024-07-09",
+       "nse_close": 1657.15,
+       "yahoo_close_unadjusted": 1657.15,
+       "relative_gap": 0.0,
+       "nse_volume": 5191182,
+       "yahoo_volume_unadjusted": 5191182
+      }
+     ]
+    },
+    {
+     "symbol": "HDFCBANK",
+     "split_factor_basis": "Yahoo splits after each date (bonus issues appear as splits)",
+     "max_close_relative_gap": 0.0,
+     "within_tolerance": true,
+     "rows": [
+      {
+       "date": "2024-07-03",
+       "nse_close": 1768.65,
+       "yahoo_close_unadjusted": 1768.65,
+       "relative_gap": 0.0,
+       "nse_volume": 61608901,
+       "yahoo_volume_unadjusted": 61608901
+      },
+      {
+       "date": "2024-07-04",
+       "nse_close": 1727.15,
+       "yahoo_close_unadjusted": 1727.15,
+       "relative_gap": 0.0,
+       "nse_volume": 22924329,
+       "yahoo_volume_unadjusted": 22924329
+      },
+      {
+       "date": "2024-07-05",
+       "nse_close": 1648.1,
+       "yahoo_close_unadjusted": 1648.1,
+       "relative_gap": 0.0,
+       "nse_volume": 41121274,
+       "yahoo_volume_unadjusted": 41121274
+      },
+      {
+       "date": "2024-07-08",
+       "nse_close": 1635.35,
+       "yahoo_close_unadjusted": 1635.35,
+       "relative_gap": 0.0,
+       "nse_volume": 19543900,
+       "yahoo_volume_unadjusted": 19543900
+      },
+      {
+       "date": "2024-07-09",
+       "nse_close": 1636.5,
+       "yahoo_close_unadjusted": 1636.5,
+       "relative_gap": 0.0,
+       "nse_volume": 24275439,
+       "yahoo_volume_unadjusted": 24275439
+      }
+     ]
+    }
+   ],
+   "format_consistency_2024_07_05": {
+    "legacy_rows": 2775,
+    "udiff_rows": 2775,
+    "matched_rows": 2775,
+    "udiff_url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20240705_F_0000.csv.zip",
+    "udiff_sha256": "2193f2d80a850b040c4e1fe7cf6b6855fabe5ef363aced84284ac1ef563a2994",
+    "differences": [
+     {
+      "symbol": "975IHFL28",
+      "series": "NT",
+      "field": "last",
+      "legacy": 0.0,
+      "udiff": null
+     }
+    ],
+    "udiff_from_used_by_lake": "2024-07-08"
+   }
+  },
+  "corporate_action_date": {
+   "symbol": "RELIANCE",
+   "ex_date": "2024-10-28",
+   "raw_close_before": 2655.7,
+   "raw_prev_close_on_ex_date": 2655.7,
+   "raw_close_on_ex_date": 1334.35,
+   "quality_flags_on_ex_date": "large_move",
+   "sessions": [
+    {
+     "date": "2024-10-24",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241024_F_0000.csv.zip",
+     "sha256": "5405dd47601b592ecd3d1d7612dafed7a8ed133684669753ab89dcacda89fdd3",
+     "rows_in_file": 2843
+    },
+    {
+     "date": "2024-10-25",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241025_F_0000.csv.zip",
+     "sha256": "1bffc104f8ab173eac972d0ef4a14dd609eb3e54138dac547817d8a6659b7e6c",
+     "rows_in_file": 2902
+    },
+    {
+     "date": "2024-10-26",
+     "calendar_status": "closed",
+     "file_status": "closed",
+     "file_format": null,
+     "url": null,
+     "sha256": null,
+     "rows_in_file": null
+    },
+    {
+     "date": "2024-10-27",
+     "calendar_status": "closed",
+     "file_status": "closed",
+     "file_format": null,
+     "url": null,
+     "sha256": null,
+     "rows_in_file": null
+    },
+    {
+     "date": "2024-10-28",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241028_F_0000.csv.zip",
+     "sha256": "d7864c97d02bdbbcf25c7d33cdaa3bf1575808ebaa3d5b64a25b9cff05320c37",
+     "rows_in_file": 2920
+    },
+    {
+     "date": "2024-10-29",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241029_F_0000.csv.zip",
+     "sha256": "c3ad7971fc38c210c8dcbb26ee754b2ea894e1885d1db9ca07bdea9943e7ef7f",
+     "rows_in_file": 2865
+    }
+   ],
+   "split_adjusted_close": {
+    "2024-10-24": 1339.8,
+    "2024-10-25": 1327.85,
+    "2024-10-28": 1334.35,
+    "2024-10-29": 1340.0
+   },
+   "report_check": {
+    "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_28102024.csv",
+    "sha256": "2ea975e4b0568e33de01c8f55ae96aa0cc8a35a11aab35074e6143aba051d1ef",
+    "differences": []
+   },
+   "yahoo_check": {
+    "symbol": "RELIANCE",
+    "split_factor_basis": "Yahoo splits after each date (bonus issues appear as splits)",
+    "max_close_relative_gap": 0.0,
+    "within_tolerance": true,
+    "rows": [
+     {
+      "date": "2024-10-24",
+      "nse_close": 2679.6,
+      "yahoo_close_unadjusted": 2679.6001,
+      "relative_gap": 0.0,
+      "nse_volume": 11077967,
+      "yahoo_volume_unadjusted": 11077967
+     },
+     {
+      "date": "2024-10-25",
+      "nse_close": 2655.7,
+      "yahoo_close_unadjusted": 2655.7,
+      "relative_gap": 0.0,
+      "nse_volume": 9298748,
+      "yahoo_volume_unadjusted": 9298748
+     },
+     {
+      "date": "2024-10-28",
+      "nse_close": 1334.35,
+      "yahoo_close_unadjusted": 1334.35,
+      "relative_gap": 0.0,
+      "nse_volume": 10824350,
+      "yahoo_volume_unadjusted": 10824350
+     },
+     {
+      "date": "2024-10-29",
+      "nse_close": 1340.0,
+      "yahoo_close_unadjusted": 1340.0,
+      "relative_gap": 0.0,
+      "nse_volume": 12008361,
+      "yahoo_volume_unadjusted": 12008361
+     }
+    ]
+   }
+  },
+  "rename": {
+   "isin": "INE758T01015",
+   "symbol_change_record": [
+    "ETERNAL LIMITED,ZOMATO,ETERNAL,09-APR-2025"
+   ],
+   "symbol_change_file": {
+    "url": "https://nsearchives.nseindia.com/content/equities/symbolchange.csv",
+    "sha256": "69c0c5e18cca3350c2e07f7c8c4c1ebbfe38d81c8fa32c51f6ca9ea332e85f17"
+   },
+   "by_isin": [
+    {
+     "date": "2025-04-07",
+     "symbol": "ZOMATO",
+     "close": 209.63
+    },
+    {
+     "date": "2025-04-08",
+     "symbol": "ZOMATO",
+     "close": 215.19
+    },
+    {
+     "date": "2025-04-09",
+     "symbol": "ETERNAL",
+     "close": 211.39
+    }
+   ],
+   "by_old_symbol_dates": [
+    "2025-04-07",
+    "2025-04-08"
+   ],
+   "by_new_symbol_dates": [
+    "2025-04-09"
+   ],
+   "sessions": [
+    {
+     "date": "2025-04-07",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250407_F_0000.csv.zip",
+     "sha256": "16aeacbb3b3c1ca82021b27afc00d97de2d2c5a409fd51d1b70dff8cd94786d7",
+     "rows_in_file": 3057
+    },
+    {
+     "date": "2025-04-08",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250408_F_0000.csv.zip",
+     "sha256": "05e7abeacc4377cb3cc83d59ee0634da5dc793bb3189cb00ec6628c342814726",
+     "rows_in_file": 2976
+    },
+    {
+     "date": "2025-04-09",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "udiff",
+     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250409_F_0000.csv.zip",
+     "sha256": "a39d4aa652b071391c654a060099e640a3fd9f0c3554dc799ad497bc454392bf",
+     "rows_in_file": 2940
+    },
+    {
+     "date": "2025-04-10",
+     "calendar_status": "closed",
+     "file_status": "closed",
+     "file_format": null,
+     "url": null,
+     "sha256": null,
+     "rows_in_file": null
+    }
+   ]
+  },
+  "delisted_absent": {
+   "symbol": "HDFC",
+   "isin": "INE001A01036",
+   "summary": [
+    {
+     "query": "HDFC",
+     "by": "symbol",
+     "series_selected": "EQ;BE;BZ",
+     "requested_days": 5,
+     "closed_days": 0,
+     "expected_sessions": 5,
+     "valid_files": 5,
+     "present_sessions": 3,
+     "traded_sessions": 3,
+     "no_trade_sessions": 0,
+     "absent_sessions": 2,
+     "other_series_only_sessions": 0,
+     "excluded_not_equity_sessions": 0,
+     "isin_not_in_file_sessions": 0,
+     "unresolved_sessions": 0,
+     "failed_sessions": 0,
+     "not_yet_available_days": 0,
+     "market_files_complete": true,
+     "present_in_every_valid_file": false,
+     "first_observed_date": "2023-07-10",
+     "last_observed_date": "2023-07-12",
+     "symbols_observed": "HDFC",
+     "series_observed": "EQ",
+     "isins_observed": "INE001A01036",
+     "identity_status": "resolved"
+    },
+    {
+     "query": "HDFCBANK",
+     "by": "symbol",
+     "series_selected": "EQ;BE;BZ",
+     "requested_days": 5,
+     "closed_days": 0,
+     "expected_sessions": 5,
+     "valid_files": 5,
+     "present_sessions": 5,
+     "traded_sessions": 5,
+     "no_trade_sessions": 0,
+     "absent_sessions": 0,
+     "other_series_only_sessions": 0,
+     "excluded_not_equity_sessions": 0,
+     "isin_not_in_file_sessions": 0,
+     "unresolved_sessions": 0,
+     "failed_sessions": 0,
+     "not_yet_available_days": 0,
+     "market_files_complete": true,
+     "present_in_every_valid_file": true,
+     "first_observed_date": "2023-07-10",
+     "last_observed_date": "2023-07-14",
+     "symbols_observed": "HDFCBANK",
+     "series_observed": "EQ",
+     "isins_observed": "INE040A01034",
+     "identity_status": "resolved"
+    }
+   ],
+   "instrument_days": [
+    {
+     "query": "HDFC",
+     "date": "2023-07-10",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE001A01036;INE001A13049"
+    },
+    {
+     "query": "HDFC",
+     "date": "2023-07-11",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE001A01036;INE001A13049"
+    },
+    {
+     "query": "HDFC",
+     "date": "2023-07-12",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE001A01036;INE001A13049"
+    },
+    {
+     "query": "HDFC",
+     "date": "2023-07-13",
+     "file_status": "valid",
+     "instrument_status": "absent",
+     "isins": ""
+    },
+    {
+     "query": "HDFC",
+     "date": "2023-07-14",
+     "file_status": "valid",
+     "instrument_status": "absent",
+     "isins": ""
+    },
+    {
+     "query": "HDFCBANK",
+     "date": "2023-07-10",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE040A01034"
+    },
+    {
+     "query": "HDFCBANK",
+     "date": "2023-07-11",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE040A01034"
+    },
+    {
+     "query": "HDFCBANK",
+     "date": "2023-07-12",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE040A01034"
+    },
+    {
+     "query": "HDFCBANK",
+     "date": "2023-07-13",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE040A01034"
+    },
+    {
+     "query": "HDFCBANK",
+     "date": "2023-07-14",
+     "file_status": "valid",
+     "instrument_status": "present",
+     "isins": "INE040A01034"
+    }
+   ],
+   "sessions": [
+    {
+     "date": "2023-07-10",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/JUL/cm10JUL2023bhav.csv.zip",
+     "sha256": "e4ae3f02de52361cdc7b0fbc931a67cfec8f2adf9e42015c600d58ad39bc5027",
+     "rows_in_file": 2475
+    },
+    {
+     "date": "2023-07-11",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/JUL/cm11JUL2023bhav.csv.zip",
+     "sha256": "d6f3769575f7d75a901fbc00afa494ffec2d03117c1c2e9879752f3911288109",
+     "rows_in_file": 2433
+    },
+    {
+     "date": "2023-07-12",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/JUL/cm12JUL2023bhav.csv.zip",
+     "sha256": "bf7fc18527c9f2906009ea572aaf83fc11a0b95aa15a5e26bc0c20fbec6ecc7c",
+     "rows_in_file": 2427
+    },
+    {
+     "date": "2023-07-13",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/JUL/cm13JUL2023bhav.csv.zip",
+     "sha256": "a1d468d861c0710add90f97952cd79ab24107002f99b11d1ab85276529160911",
+     "rows_in_file": 2441
+    },
+    {
+     "date": "2023-07-14",
+     "calendar_status": "open",
+     "file_status": "valid",
+     "file_format": "legacy",
+     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/JUL/cm14JUL2023bhav.csv.zip",
+     "sha256": "12836dcbc036214b2fcbd51b6c84057560d0ad3cd4e93f9e062327854dcc0284",
+     "rows_in_file": 2398
+    }
+   ],
+   "note": "last_observed_date is the last sampled session with a bar, not a delisting date."
+  },
+  "pinned_read": {
+   "pin_components": {
+    "exchange_calendar": "204d25bd8862474f916d3960992dbf76",
+    "nse_cm_bhavcopy": "82a80197d9ed466f822ff83d7d5bdfed"
+   },
+   "pinned_equals_current": true
+  }
+ },
+ "differences": [],
+ "failures": [],
+ "format_audit": [
+  {
+   "session": "2005-01-03",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2005/JAN/cm03JAN2005bhav.csv.zip",
+   "sha256": "96d115c791363bb59616c4532581b216bde3d3e2336efcc6718ae2197b07e487",
+   "rows": 816,
+   "isin_reported_rows": 0,
+   "trades_reported_rows": 0,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9886,
+    1.0004,
+    1.0207
+   ]
+  },
+  {
+   "session": "2008-06-02",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2008/JUN/cm02JUN2008bhav.csv.zip",
+   "sha256": "a19456956ba2dc0f5e09acc1ed7a36edab175cafcbd928a43fba1942da906721",
+   "rows": 1240,
+   "isin_reported_rows": 0,
+   "trades_reported_rows": 0,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9773,
+    0.9989,
+    1.0136
+   ]
+  },
+  {
+   "session": "2010-06-01",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2010/JUN/cm01JUN2010bhav.csv.zip",
+   "sha256": "87ee9b5d9f99a7bde19e2209fe57192dcd120d6b9f77db52353b6380be506f57",
+   "rows": 1370,
+   "isin_reported_rows": 0,
+   "trades_reported_rows": 0,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9856,
+    1.0003,
+    1.0123
+   ]
+  },
+  {
+   "session": "2011-06-21",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2011/JUN/cm21JUN2011bhav.csv.zip",
+   "sha256": "493a17115313710ffe25ffdd3b24cbbbbcc4442dc0ba998c4d89d116a66cb0ea",
+   "rows": 1503,
+   "isin_reported_rows": 0,
+   "trades_reported_rows": 0,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 1,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9796,
+    0.9999,
+    1.0149
+   ]
+  },
+  {
+   "session": "2011-06-22",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2011/JUN/cm22JUN2011bhav.csv.zip",
+   "sha256": "1eba7f9259b5638bf09c74bf96a0f66c8ac1c2c41c9e5fe40caf7c1c1da24381",
+   "rows": 1502,
+   "isin_reported_rows": 1502,
+   "trades_reported_rows": 1502,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 2,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9782,
+    0.9973,
+    1.0107
+   ]
+  },
+  {
+   "session": "2012-06-01",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2012/JUN/cm01JUN2012bhav.csv.zip",
+   "sha256": "b78531c80aeddba676daf23f49a7d1e8a1fb57e38620a0aff3f8d1ee21726cac",
+   "rows": 1541,
+   "isin_reported_rows": 1541,
+   "trades_reported_rows": 1541,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 1,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.976,
+    0.9983,
+    1.014
+   ]
+  },
+  {
+   "session": "2015-01-01",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2015/JAN/cm01JAN2015bhav.csv.zip",
+   "sha256": "c13be02ec70c85ef029ec1542170e7c335c4cb925aee506c7ccbfcee19f5fc3e",
+   "rows": 1576,
+   "isin_reported_rows": 1576,
+   "trades_reported_rows": 1576,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 1,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.988,
+    1.0013,
+    1.0207
+   ]
+  },
+  {
+   "session": "2018-03-01",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2018/MAR/cm01MAR2018bhav.csv.zip",
+   "sha256": "5cf6a02bdbabfd685b90b105634a4e9cdab7233e3f0e7a3d4167e490bf7c9183",
+   "rows": 1840,
+   "isin_reported_rows": 1840,
+   "trades_reported_rows": 1840,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 2,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9894,
+    0.9994,
+    1.0089
+   ]
+  },
+  {
+   "session": "2020-03-02",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2020/MAR/cm02MAR2020bhav.csv.zip",
+   "sha256": "f66425e5ea51dfb624a7b40c7e79182532a82c5331d0f72c25a90da6d0354a88",
+   "rows": 2004,
+   "isin_reported_rows": 2004,
+   "trades_reported_rows": 2004,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 1,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9744,
+    1.0004,
+    1.02
+   ]
+  },
+  {
+   "session": "2024-07-05",
+   "file_format": "legacy",
+   "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/JUL/cm05JUL2024bhav.csv.zip",
+   "sha256": "e08c8c0650e6807f8b1abd0658bc8d87cbe2d78c2fc77e05c82878f30be46665",
+   "rows": 2775,
+   "isin_reported_rows": 2775,
+   "trades_reported_rows": 2775,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 1,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9926,
+    1.0001,
+    1.012
+   ]
+  },
+  {
+   "session": "2024-07-08",
+   "file_format": "udiff",
+   "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20240708_F_0000.csv.zip",
+   "sha256": "0ef55b77c30c8a57d5451cd371424242ad515f708630736ea6dc44c38d6e1e85",
+   "rows": 2815,
+   "isin_reported_rows": 2815,
+   "trades_reported_rows": 2815,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 1,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9892,
+    0.9983,
+    1.0091
+   ]
+  },
+  {
+   "session": "2026-10-16",
+   "file_format": "udiff",
+   "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20261016_F_0000.csv.zip",
+   "sha256": "d2c4406c1ecbfbcb9acdafa424f921caad7467d97da47c65973b34aa0aac70bc",
+   "rows": 3675,
+   "isin_reported_rows": 3675,
+   "trades_reported_rows": 3675,
+   "zero_volume_rows": 0,
+   "zero_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "blank_values": {
+    "open": 0,
+    "high": 0,
+    "low": 0,
+    "close": 0,
+    "last": 0,
+    "prev_close": 0
+   },
+   "high_below_low_rows": 0,
+   "open_or_close_outside_high_low": [],
+   "eq_turnover_over_volume_times_mid_p5_p50_p95": [
+    0.9896,
+    1.0002,
+    1.0124
+   ]
+  }
+ ],
+ "sampled_query_sessions": [
+  "2023-07-10",
+  "2023-07-11",
+  "2023-07-12",
+  "2023-07-13",
+  "2023-07-14",
+  "2024-07-03",
+  "2024-07-04",
+  "2024-07-05",
+  "2024-07-08",
+  "2024-07-09",
+  "2024-10-24",
+  "2024-10-25",
+  "2024-10-28",
+  "2024-10-29",
+  "2025-04-07",
+  "2025-04-08",
+  "2025-04-09"
+ ],
+ "limitations": [
+  "A small sample: 17 query sessions between 2023-07-10 and 2025-04-09 for 6 securities, plus 12 audited files 2005-2026; not a completeness audit of 2015-present.",
+  "sec_bhavdata_full is published by NSE too; it is a different product, not an independent provider. Yahoo is independent but adjusts for splits/bonuses itself.",
+  "NSE publication times are not recorded; available_at is the lake's commit time.",
+  "Absence from a valid file does not distinguish no trade, suspension or delisting."
+ ]
+}

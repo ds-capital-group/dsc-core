@@ -14,7 +14,8 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | `corporate_action_observation_log` | DSC-30 | Limited | One row per observation, including empty ones; empty re-observations withdraw actions and empty histories are covered offline. |
 | `corporate_action_notices` | DSC-30 | Limited | Match record-date/book-closure notices by stated date and purpose; never infer publication from an ex-date. |
 | `nse_cm_bhavcopy` | DSC-30 | Limited | Raw reference closes for factors; legacy and UDiFF formats; never cache a missing file on an open or unknown session. |
-| `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. |
+| `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. Yahoo, `provider_adjusted`; not exchange raw. |
+| `nse_equity_daily_prices` | DSC-31 | Limited | Official raw NSE bars from bhavcopy sessions: reconcile across the legacy/UDiFF switch, a corporate-action date, a rename and a delisted security; report session, instrument and identity gaps. A query over `nse_cm_bhavcopy`, not a stored dataset. |
 | `futures_specifications` | DSC-32 | Proposed | Validate contract value and tick PnL, specification changes, delivery cutoffs and expiry calendars. |
 | `futures_prices` | DSC-33 | Proposed | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. |
 | `options_specifications` | DSC-32 | Proposed | Verify expiry/strike/side, historical lot/tick changes and settlement terms. |
@@ -69,6 +70,7 @@ research, trading or sharing. Until it's resolved, treat every dataset as person
 | `security_master` | Unassigned | Unverified. Public NSE files; firm-use and redistribution rights not accepted. | Today's list is observed only when someone asks for it; history has gaps. |
 | `exchange_calendar` | Unassigned | Unverified. Public NSE holiday lists and circulars; no displayed charge; redistribution rights not accepted. | A newly announced holiday, special session or hours change is never reviewed. Dates after the review horizon stay unverified, so a backtest could trade on a closed day or at wrong hours. |
 | `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log`, `nse_cm_bhavcopy` | Unassigned | Unverified, and restricted by NSE's terms (below). | Nobody reviews rights/demerger terms, so those events stay unresolved; nobody re-observes symbols, so corrections are found only when someone happens to ask. |
+| `nse_equity_daily_prices` | Unassigned | Unverified, and restricted by NSE's terms (below). Public download of the archives does not establish permission for automated collection, backtesting (simulation) or redistribution. | Nobody re-runs the reconciliation or widens the audited window; NSE file corrections are only picked up by a deliberate `cache="refresh"`. |
 
 **NSE's own terms restrict this use.** Read on 19-Oct-2026 (page hashes in
 [the DSC-30 sample](evidence/dsc-30-corporate-actions-sample.json)):
@@ -144,7 +146,8 @@ they must not inherit daily-price clipping or settlement rules.
 ## Current implementation boundary
 
 Yahoo daily prices/actions, NSE security observations, the NSE exchange calendar, NSE
-corporate-action evidence and NSE bhavcopy reference files are callable; the other entries are specifications. Current symbols
+corporate-action evidence, NSE bhavcopy files and official NSE equity bars built from them are
+callable; the other entries are specifications. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and
@@ -232,3 +235,49 @@ documents were not reconciled. F&O contract adjustments are out of scope.
 restrict automated collection and simulation use ([above](#ownership-and-permitted-use)).
 
 Readiness stays Limited for all four entries.
+
+## DSC-31 official NSE equity bars slice
+
+`get_nse_equity_prices` returns official, unadjusted NSE CM daily bars for symbols, ISINs or
+lake instrument IDs over a date range, built on read from the shared `nse_cm_bhavcopy` session
+files (one download per session, reused by every instrument). `nse_equity_coverage` reports
+each day's calendar status and file outcome, each instrument's presence, identity status and
+first/last observed dates. `snapshot_nse_equity_prices` pins the session files and the CM
+calendar together. Columns, policies and errors are in
+[the usage guide](usage.md#official-nse-daily-equity-prices).
+
+**What the sample shows** ([evidence](evidence/dsc-31-nse-equity-prices-sample.json)), from
+real NSE and Yahoo records downloaded on 19-Oct-2026:
+
+- 17 query sessions from 10-Jul-2023 to 9-Apr-2025. RELIANCE, TCS, INFY and HDFCBANK on
+  3-9 Jul 2024 (three legacy and two UDiFF sessions): every price, volume and trade count
+  equals NSE's separately published `sec_bhavdata_full` report, and turnover matches its
+  lakh figures within their 0.01-lakh rounding. Every close and volume equals Yahoo's after
+  undoing Yahoo's own split factors (24 closes, 24 volumes). On 5-Jul-2024, the one session in
+  both formats, all 2,775 rows agree except one `LAST` written as `0` (legacy) versus blank
+  (UDiFF).
+- RELIANCE's 1:1 bonus (ex 28-Oct-2024): raw previous close 2,655.70, ex-date close 1,334.35,
+  flagged `large_move` and left unadjusted; the existing factor engine gives a split-adjusted
+  1,327.85 for 25-Oct.
+- ZOMATO to ETERNAL (NSE `symbolchange.csv`, effective 9-Apr-2025): `by="isin"` follows
+  INE758T01015 across the change; the literal symbols stop and start on the right sessions.
+- HDFC (INE001A01036): present in valid files to 12-Jul-2023, absent from 13-Jul-2023 while
+  HDFCBANK continues; reported as absent, not as a delisting date.
+- A 12-file audit from 2005 to 2026: ISIN and trade counts start on 22-Jun-2011, turnover is
+  rupees in every year and format, and no audited file had zero-volume rows. Across all 27
+  stored files, the only open/close-outside-range rows were three `T0` (T+0) rows.
+
+The same NSE publisher produced both the bhavcopy and `sec_bhavdata_full`, so that check is
+consistency between NSE products, not independent proof. Yahoo is independent but applies its
+own adjustments. Another parse of the same zip would prove nothing and is not counted.
+
+**Technical and data gaps:** coverage is only what was requested; 2015 to today is a target
+for further auditing (about 2,900 sessions), not a verified claim. Equity classification reads
+ISIN digits, not a verified instrument master. Bars before 22-Jun-2011 have no ISIN. Calendar
+evidence before 2019 leaves weekends unknown (not probed by default), and before 2011 every day
+is unknown. NSE's publication time per file is not recorded, so `available_at` is the lake's
+commit time. Identity checks only see the requested range, and there is no historical universe.
+
+**Ownership and permitted-use gaps** are unresolved: no owner, and NSE's terms restrict
+automated collection and simulation use ([above](#ownership-and-permitted-use)); being able to
+download the archives does not grant those rights. Readiness stays Limited.

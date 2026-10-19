@@ -245,6 +245,43 @@ class Cache:
             )
         return snapshot_id
 
+    def bundle_snapshot(self, kind: str, components: dict[str, str | None], **details) -> str:
+        """Pin several existing pins as one ID, e.g. session files plus their calendar.
+
+        The bundle only references component pins; each keeps its own retention. It has no
+        datasets of its own, so `get(..., snapshot_id=bundle)` refuses it.
+        """
+        snapshot_id = uuid.uuid4().hex
+        self.storage.write_json(
+            f"_snapshots/{snapshot_id}.json",
+            {
+                "format_version": 1,
+                "snapshot_id": snapshot_id,
+                "kind": kind,
+                "source": "bundle",
+                "datasets": [],
+                "selection": [],
+                "components": components,
+                "created_at": self._now().isoformat(),
+                "retention": "current_plus_one_previous",
+                **details,
+            },
+        )
+        return snapshot_id
+
+    def selection_revision(self, part: dict) -> tuple[str | None, datetime | None]:
+        """The group revision ID and commit time behind one read selection, if it has one."""
+        if "revision_id" not in part:
+            return None, None
+        document = self.storage.read_json(f"{part['folder']}/{part['revision_id']}.json")
+        if document is None:
+            raise DataIntegrityError(f"Missing committed manifest {part['revision_id']}")
+        return part["revision_id"], timestamp(document["published_at"])
+
+    def has_history(self, dataset: Dataset, source: Source, key: dict) -> bool:
+        """True if `key` has ever been committed (a head exists), even if deleted since."""
+        return self.revisions.head(revision_folder(dataset, source, key)) is not None
+
     def snapshot_info(self, snapshot_id):
         if not isinstance(snapshot_id, str) or ID.fullmatch(snapshot_id) is None:
             raise ValueError("snapshot_id must be a 32-character hexadecimal identifier")

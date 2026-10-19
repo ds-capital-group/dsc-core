@@ -26,6 +26,8 @@ flowchart TD
     DataLake --> Ledger["datasets/corporate_actions.py: ledger on read"]
     Ledger --> Factors["datasets/adjustment_factors.py: factors, basis checks"]
     Factors --> Bhavcopy["nse_cm_bhavcopy: raw reference closes"]
+    DataLake --> EquityBars["datasets/nse_equity_prices.py: official daily bars on read"]
+    EquityBars --> Bhavcopy
 ```
 
 | File | Its job |
@@ -48,7 +50,8 @@ flowchart TD
 | `sources/nse_calendar_evidence.py` | Hand-reviewed, hash-pinned NSE circulars: hours rules, special/Muhurat sessions, late holidays, annual lists, expiry notices, pre-window notices and the review window. |
 | `datasets/corporate_actions.py` | Observation/notice schemas, the NSE subject parser, notice date matching, `ReviewedTerms` and `build_ledger` (actions, entitlements, revisions, availability). |
 | `datasets/adjustment_factors.py` | Conventions, `reference_prices`, `event_factors`, basis-checked `adjust_prices`, `holding_entitlements` and `compare_provider_actions`. |
-| `datasets/nse_bhavcopy.py` | The per-session raw reference-price dataset. |
+| `datasets/nse_bhavcopy.py` | The per-session raw reference-price dataset and its file checks. |
+| `datasets/nse_equity_prices.py` | Pure logic for official NSE daily bars: identifier/series rules, ISIN classification, matching one session file, bar building and flags, identity checks, the coverage report and `raw_prices_for_adjustment`. Stores nothing. |
 | `sources/nse_corporate_actions.py` | NSE action list plus announcements for one symbol, observed today only; empty answers need a current listing. |
 | `sources/nse_bhavcopy.py` | Legacy and UDiFF bhavcopy files; a 404 counts only on a closed session. |
 | `sources/nse_http.py` | Shared identified, spaced, retried GET for the new NSE sources (no cookies, no redirects). |
@@ -223,8 +226,9 @@ main reason for `keep_one_continuous_range` and `history_check_columns`:
   library; tests depend on the fake clock.
 - The cache itself still treats weekends and holidays like any other day. If the source has no
   rows for a day, an empty answer is stored as "nothing here", so weekend sessions (Muhurat
-  trading, budget days) just work. Calendar evidence never skips days. It can only delay
-  today's completeness through `session_close` (see decision 21).
+  trading, budget days) just work. Calendar evidence never skips days in the cache. It can only
+  delay today's completeness through `session_close` (see decision 21). The NSE equity range
+  query plans above the cache and does skip closed days (decision 37).
 
 ## Types and dates
 
@@ -424,7 +428,93 @@ session ever stored. A 404 is ambiguous (holiday, not yet published, missing arc
 source asks the calendar (`DataLake._cm_session_row`) only after a 404 or for today: `closed`
 stores an empty item; `open` or `unknown` fails. Legacy files end on 5-Jul-2024 and UDiFF starts
 the same day; `UDIFF_FROM` is 8-Jul-2024, the first session with no legacy file. UDiFF rows
-outside `Sgmt == "CM"` are dropped. Early legacy files have no ISIN column, so `isin` is null.
+outside `Sgmt == "CM"` are dropped. What goes wrong without each guard:
+
+- Failures are `SourceError` subclasses: `SessionNotFinalError`, `ArchiveMissingError` (with
+  the calendar status) and `InvalidArchiveError`. Without them the range query would have to
+  parse messages to tell "not yet" from "missing on an open day" from "corrupt".
+- Today with no known close and a status other than `closed` is not final until the next
+  India day. Before, an unknown or hourless late session (a special session after the review
+  window) could be fetched at 18:30 while still trading.
+- `_cm_session_row` answers `unknown` for years before 2011 without asking the calendar,
+  which has no NSE list for them; otherwise every 404 before 2011 cost two more failed requests.
+- A repeated CSV header is rejected: `csv.DictReader` would silently keep the last column.
+- `_finite` rejects `inf`/`Infinity`/`nan` text. `pd.to_numeric` accepts them, and an infinite
+  price passes every `<`/`>` check, so it would be stored and returned as a traded bar.
+  `check_bhavcopy` also rejects non-finite numbers, and `build_bars` turns any already stored
+  into NaN with a `non_finite:` flag.
+- `check_bhavcopy` rejects negative prices or counts and a positive high below the low (the
+  whole session, before storing). Zero/blank close or previous close and out-of-range
+  open/close only warn, because NSE publishes them: legacy files write `LAST` 0 for "none"
+  (UDiFF leaves it blank) and `T0` rows can close outside their own range. Stored rows keep
+  NSE's values; the equity query turns zero placeholders into NaN.
+- ISIN and TOTALTRADES appear from 22-Jun-2011; older rows have null `isin`/`trades`. The
+  audit (DSC-31 sample) found turnover in rupees in every format and year; don't assume that
+  for other NSE products (`sec_bhavdata_full` reports lakhs).
+
+## NSE equity bars are built when reading
+
+`DataLake.get_nse_equity_prices` and `nse_equity_coverage` share `_nse_equity_run`. It plans
+every day in the range from the CM calendar, reads or fetches each needed session through the
+ordinary `nse_cm_bhavcopy` cache path (same locks, checks, receipts and revisions), matches the
+identifiers in each whole-market file (`match_session`), and builds bars and coverage with the
+pure functions in `datasets/nse_equity_prices.py`. Nothing new is stored: the bars are a filter
+of stored files plus labels, and storing them per symbol would duplicate the archive and need
+its own invalidation on every file correction.
+
+- **Planning.** Future days, `closed` days and today-before-final are decided without I/O, for
+  live reads only: pinned and `as_of` reads don't clip, matching `Cache.historical`, so a day
+  without retained coverage raises instead of reading as "future". Closed days are never
+  fetched (decision 37). The calendar is read one year at a time in the same mode as the bars
+  (normal, offline, pinned or `as_of`). A failed year is `calendar_unavailable`, a pre-2011
+  year `no_nse_calendar`; both add a note. An expired or missing historical calendar raises
+  for the price call (`strict=True`) and is reported by the coverage call.
+- **Required and expected days.** A weekday that isn't proven closed is *required*: offline,
+  pinned and `as_of` reads without its file fail. Without this, an empty lake read offline, or
+  any pre-2011 range, came back empty instead of raising. A live 404 is a failure when the
+  day is *expected*: calendar `open`, or a weekday whose calendar couldn't be read. It is
+  unresolved only when the calendar positively says `unknown` or there is no NSE calendar
+  (pre-2011 holidays), because those are the cases a probe can't settle. Unknown weekends are
+  read only if stored, unless `probe_unknown_weekends`.
+- **Reading.** Up to `max_parallel_fetches` sessions at a time; the NSE client still spaces
+  requests. Each read's `_dsc_selection` gives the revision ID, and `Cache.selection_revision`
+  its commit time, which becomes `available_at`. Errors are mapped to `file_status`; anything
+  not in the lake's error contract still propagates.
+- **Failure classes.** `FAILED_STATUSES` raise (as `FetchFailedError`, or `CacheMissError` /
+  `HistoryUnavailableError` when all failures are of that kind). `UNRESOLVED_STATUSES` are
+  reported and logged, never raised and never filled. A historical miss is unresolved only for
+  an unknown weekend the lake never stored (`Cache.has_history`); otherwise it raises, so a
+  bar can't silently disappear from a reproduced result.
+- **ISIN queries on pre-ISIN files.** `match_session` reports `isin_not_in_file`; the price call
+  raises `UnknownIdentityError` in strict mode (and warns otherwise), because those files can't
+  show whether the security traded.
+- **Identity** is evidence from each file's ISIN only. `by="symbol"` is literal; strict mode
+  refuses a symbol with several ISINs and rows without a valid ISIN. The security master is
+  not consulted, so today's list can't backdate or filter history.
+- **Classification** combines the chosen series with ISIN security type `01` and an `INE`/`IN9`
+  prefix. The audited files showed ETFs (`INF`) in series `EQ`, rights entitlements (type 20)
+  in `BE` and preference shares (04) in `P1`, so neither rule alone is enough.
+- **Flags.** `_continuity_flags` compares each session's bars with the query's previous
+  session (same series if present there, else its only row). Grouping by series gave false
+  `prev_close_differs` and missed gaps when a stock moved EQ to BE and back, because NSE's
+  previous close belongs to the security. It never drops or changes a bar.
+- **Pins.** `snapshot_nse_equity_prices` raises `CacheMissError` when no current session file
+  is stored in the range (an empty `summary()` used to crash on its object-typed columns). It
+  pins the stored session keys with the existing
+  `Cache.snapshot` and the calendar with `DataLake.snapshot`, then writes a bundle pin
+  (`Cache.bundle_snapshot`) listing both IDs and the sessions. The bundle has `source="bundle"`
+  and no datasets, so the generic `get` refuses it. Retention stays per session item.
+- **Coverage completeness.** `market_files_complete` also requires no `future` or
+  `not_yet_available` day. Those days are neither failed nor unresolved, so without this a
+  range ending tomorrow (or today before publication) reported itself complete.
+- **Adjustment** goes through `raw_prices_for_adjustment`, which renames to the ledger's
+  `NSE:<current symbol>`. It requires every row to be `resolved` with one `instrument_id`:
+  in `identity="unresolved"` mode a reused ticker passes the one-query, one-row-per-date
+  shape checks, and its two securities would be adjusted as one series. `_check_basis` refuses frames marked `attrs["dsc_frame"] ==
+  "nse_equity_prices"` and any price symbol without an exchange prefix (e.g. a `get_bhavcopy`
+  frame): such symbols match no factor, and `adjust_prices` would return an unadjusted series
+  labelled adjusted. `get_adjusted_prices` likewise refuses caller prices whose symbols aren't
+  among `symbols`, since factors are fetched for those only.
 
 ## Corporate-action factors are computed when reading
 
@@ -494,7 +584,8 @@ and the folder README.
 ## Tests
 
 - `uv run pytest` runs the unit tests. They never touch the network. `uv run pytest -m live`
-  runs only the live tests in `test_yahoo_live.py` against real Yahoo.
+  runs only the live tests: `test_yahoo_live.py` against real Yahoo and
+  `test_nse_equity_live.py` against the real NSE archives.
 - `tests/conftest.py` has `FakeClock` (defaults to Friday 10 January 2025, 20:00 India time) and
   `make_lake`, which builds a lake in a temporary folder **without** the built-in datasets.
 - `tests/fake_source.py` has small datasets (`daily_values`, `continuous_values`, the
@@ -512,6 +603,13 @@ and the folder README.
   `test_corporate_actions.py` covers parsing, revisions, timing, sources and cache behaviour.
 - `examples/corporate_actions_reconciliation.py` is the live reconciliation that wrote
   `docs/evidence/dsc-30-corporate-actions-sample.json`; it is not run by `pytest`.
+- `tests/nse_equity_fixtures.py` builds synthetic legacy/UDiFF session files (valid ISIN check
+  digits via `make_isin`), `CalendarFiles` (recorded holiday masters for 2024, small 2025 and
+  2018 lists, empty documents otherwise) and `equity_lake`, a lake with the real calendar and
+  bhavcopy sources over `FakeHttp`. `test_nse_equity_prices.py` uses them; the rows are made
+  up, not NSE records. `test_nse_equity_live.py` is the opt-in live check (`-m live`), and
+  `examples/nse_equity_prices_reconciliation.py` wrote
+  `docs/evidence/dsc-31-nse-equity-prices-sample.json` from real files.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -571,7 +669,7 @@ you make a choice a future reader might otherwise undo.
     change files, but refuse missing historical days, guessed issuer links and implicit ISIN
     continuity. The daily-only price scope does not collapse effective and knowledge time.
 
-18. **The calendar is evidence, not a cache rule (narrowed by decision 21).** `exchange_calendar`
+18. **The calendar is evidence, not a cache rule (narrowed by decisions 21 and 37).** `exchange_calendar`
     is a separate dataset read by callers and `daily_completeness`. `Cache` does not skip days
     by it, because a wrong or unknown calendar row must never stop a source from being asked.
 19. **Unknown beats a guess.** Missing calendar evidence is `unknown`, never closed or open.
@@ -643,10 +741,34 @@ you make a choice a future reader might otherwise undo.
     rights issue, merger or unreadable share event made later dividends look supported but
     wrong. The count becomes unknown and every later row is unresolved.
 
+37. **Range queries skip calendar-closed days (narrows decision 18 for this query only).**
+    Asking NSE for every weekend and holiday would cost about 115 extra requests a year just
+    to store empty items. Closed rows come from NSE's masters and reviewed circulars, and
+    session-like holiday rows are already `unknown`, so they are still fetched. `Cache` itself
+    still never skips days, and `get_bhavcopy` still asks for any day it is given.
+38. **Official bars are computed on read from session files, not stored per symbol.** A
+    per-symbol copy would duplicate the archive, double the retention and correction work, and
+    could disagree with the file it came from. The filter costs about 20 ms per session read.
+39. **Literal symbols by default, strict identity by default.** A ticker is what NSE printed
+    that day; following renames needs ISIN evidence, so it's `by="isin"`. Raising on a symbol
+    with several ISINs (and on rows without one) makes a reused ticker or an ISIN change a
+    visible decision; `identity="unresolved"` returns them labelled instead.
+40. **Unknown weekends are not probed by default.** Before 2019 every weekend is `unknown`;
+    probing them would cost two requests per week on every call (a 404 can't be stored as
+    "closed"). They are reported unresolved instead, and the flag opts in.
+41. **`available_at` is the lake's commit time.** NSE doesn't publish a time per file, and a
+    session close is not proof the file was out. Commit time is conservative and matches what
+    `as_of` selects.
+42. **One bundle pin for files plus calendar.** A pinned bar read must not reinterpret days
+    with today's calendar. A bundle references the existing per-source pins rather than adding
+    a cross-source pin format to `Cache.snapshot`, and each part keeps its own retention.
+43. **Zero placeholders become NaN in bars, not in storage.** Stored files stay byte-for-byte
+    traceable to NSE; the query layer refuses to present a 0 as a tradable price.
+
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
-broker transactions, a full NSE bhavcopy price history built on `nse_cm_bhavcopy`); reviewed
-rights/demerger terms and F&O contract adjustments;
+broker transactions, historical universes so official NSE bars can be selected without
+survivorship bias); reviewed rights/demerger terms and F&O contract adjustments;
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

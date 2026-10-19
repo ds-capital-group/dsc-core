@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 
@@ -24,8 +25,18 @@ def clean_session_key(key: dict[str, str]) -> dict[str, str]:
     return {"session": date.fromisoformat(key["session"].strip()[:10]).isoformat()}
 
 
+PRICES = ["open", "high", "low", "close", "last", "prev_close"]
+COUNTS = ["volume", "turnover", "trades"]
+
+
 def check_bhavcopy(frame: pd.DataFrame) -> list[Problem]:
-    """Reject rows from another date or without lineage; warn about non-positive prices."""
+    """Reject impossible rows; warn about zero, blank or out-of-range values that can be real.
+
+    Errors (the whole session file is rejected): another date, missing lineage, negative or
+    infinite prices or counts, or a positive high below the low. Warnings: a close or previous close
+    that is zero or blank (NSE writes 0 as "no value" in some legacy fields), and an open or
+    close outside the day's high-low range. Stored values are never rewritten.
+    """
     if frame.empty:
         return []
     bad = pd.to_datetime(frame["trade_date"]) != pd.to_datetime(frame["session"])
@@ -33,9 +44,30 @@ def check_bhavcopy(frame: pd.DataFrame) -> list[Problem]:
         bad |= frame[column].astype("string").str.strip().eq("").fillna(True)
     bad |= ~frame["evidence_sha256"].astype("string").str.fullmatch(HEX64).fillna(False)
     problems = [Problem("invalid bhavcopy rows", True, frame[bad])] if bad.any() else []
+    numbers = frame[PRICES + COUNTS].astype(float)
+    negative = (numbers < 0).any(axis=1)
+    infinite = np.isinf(numbers).any(axis=1)
+    inverted = (frame["low"] > 0) & (frame["high"] < frame["low"])
+    impossible = (negative | infinite | inverted).fillna(False).astype(bool)
+    if impossible.any():
+        problems.append(
+            Problem(
+                "negative or infinite price or count, or high below low", True, frame[impossible]
+            )
+        )
     odd = ~(frame[["close", "prev_close"]] > 0).all(axis=1)
     if odd.any():
         problems.append(Problem("non-positive close or previous close", False, frame[odd]))
+    priced = (frame[["open", "high", "low", "close"]] > 0).all(axis=1)
+    allowance = 1e-6 * frame["high"].abs()
+    outside = priced & (
+        (frame[["open", "close"]].max(axis=1) > frame["high"] + allowance)
+        | (frame[["open", "close"]].min(axis=1) < frame["low"] - allowance)
+    )
+    if outside.any():
+        problems.append(
+            Problem("open or close outside the day's high-low range", False, frame[outside])
+        )
     return problems
 
 

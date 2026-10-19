@@ -33,7 +33,8 @@ lake = DataLake(settings=Settings(max_parallel_fetches=8))
 | `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait while another process fetches the same item |
 
 A new lake knows Yahoo daily prices/actions, the NSE equity security-master observations, the
-NSE exchange calendar, NSE corporate-action evidence and NSE bhavcopy reference prices. Pass
+NSE exchange calendar, NSE corporate-action evidence and NSE bhavcopy files, which also serve
+[official NSE daily equity prices](#official-nse-daily-equity-prices). Pass
 `add_built_in_datasets=False` if you only want your own.
 
 Several programs can share one data folder at the same time. If two of them ask for the same
@@ -231,6 +232,272 @@ expected.
 
 **Terms of use.** Yahoo Finance allows personal use only. Use it for building and research, and
 switch to a licensed source before trading real money.
+
+**Official exchange prices** are a separate call, `get_nse_equity_prices` below. The Yahoo
+datasets are never relabelled as raw exchange data, and their cached data is unaffected.
+
+## Official NSE daily equity prices
+
+```python
+from dsc_datalake import DataLake, raw_prices_for_adjustment
+
+lake = DataLake()
+bars = lake.get_nse_equity_prices(["RELIANCE", "TCS"], "2024-10-21", "2024-10-31")
+infy = lake.get_nse_equity_prices("INFY", "2024-10-21", "2024-10-31")  # same files, no download
+eternal = lake.get_nse_equity_prices("INE758T01015", "2025-04-07", "2025-04-09", by="isin")
+coverage = lake.nse_equity_coverage(["RELIANCE", "HDFC"], "2024-10-21", "2024-11-03")
+pin = lake.snapshot_nse_equity_prices("2024-10-21", "2024-10-31")
+same = lake.get_nse_equity_prices(["RELIANCE", "TCS"], "2024-10-21", "2024-10-31", snapshot_id=pin)
+```
+
+`examples/nse_equity_prices.py` runs every step below against real NSE files (one notebook
+cell per `# %%` block).
+
+`get_nse_equity_prices(identifiers, start, end, *, by="symbol", series=("EQ", "BE", "BZ"),
+identity="strict", probe_unknown_weekends=False, cache="normal", on_error="raise",
+snapshot_id=None, as_of=None)` returns official, **unadjusted** NSE cash-market daily bars
+for every day from `start` to `end`, both included. Scope: NSE CM equity shares, daily only.
+Futures, options, intraday, live data and BSE are not covered.
+
+**Where the prices come from.** Each bar is a row of NSE's CM bhavcopy for that session (the
+[`nse_cm_bhavcopy`](#reference-prices-nse_cm_bhavcopy) dataset). One file holds every
+instrument, so a missing session is downloaded once, stored, and then reused by every symbol,
+overlapping range, concurrent caller and process. Asking for another stock over cached
+sessions downloads nothing. Only the requested days are fetched; nothing is fetched ahead, and
+there is no scheduled refresh. Files before 8-Jul-2024 are NSE's legacy format and later ones
+UDiFF; both give the same columns.
+
+**Identifiers** (`by`):
+
+| `by` | Matches | Renames |
+| --- | --- | --- |
+| `"symbol"` | The ticker exactly as each day's file published it, e.g. `"RELIANCE"` or `"NSE:M&M"`. | Not followed: `ZOMATO` stops on 8-Apr-2025, `ETERNAL` starts on 9-Apr-2025. |
+| `"isin"` | The ISIN each day's file reported. | Followed while the ISIN is unchanged; `symbol` shows each day's ticker. |
+| `"instrument_id"` | The lake's `sec_...` security ID, derived from the reported ISIN. | Same as ISIN. |
+
+A changed ISIN (a merger, a demerger, often a face-value split) is a different security, and
+the lake never joins two ISINs. With `identity="strict"` (the default):
+
+- a symbol whose rows carry more than one ISIN in the range raises `AmbiguousIdentityError`,
+  because the ticker was reused or the security changed. Query `by="isin"` to follow one
+  security, or pass `identity="unresolved"` to get the literal symbol rows, labelled
+  `identity_status="multiple_isins_for_symbol"`;
+- rows without a valid ISIN raise `UnknownIdentityError`. NSE's files carry ISINs only from
+  22-Jun-2011, so older bars need `identity="unresolved"` (`identity_status="isin_not_reported"`,
+  `instrument_id` null);
+- `by="isin"`/`"instrument_id"` over files without an ISIN column raise `UnknownIdentityError`,
+  because the security can't be looked for there. With `identity="unresolved"` those days are
+  left out and logged as `session_coverage_unresolved`.
+
+Identity checks only see the requested range. Today's security master is never used for these
+bars, and historical data is never filtered through today's list of listed companies.
+
+**Which instruments count as equity.** `series` defaults to `EQ` (normal rolling settlement),
+`BE` and `BZ` (trade-for-trade). Series alone isn't enough: ETFs such as `NIFTYBEES` trade in
+`EQ` too. So a row also needs an ISIN whose security-type digits (characters 8-9) are `01`
+(equity shares) with an `INE` or `IN9` prefix. `IN9` covers partly-paid shares and
+differential-voting shares such as `TATAMTRDVR`. Fund units (`INF`), debt, preference shares,
+warrants, rights entitlements, REIT/InvIT units and government securities are left out even
+if you ask for their series. Pass `series=` to choose others, e.g. `series="SM"` for SME
+equities or `series="T0"` for T+0 settlement. This classification reads the ISIN layout; it is
+not a verified instrument master. Rows from before 22-Jun-2011 have no ISIN and are classified
+by series only (`classification="unverified_no_isin"`). Different series are separate rows,
+never merged.
+
+**Columns.** One row per identifier, session, symbol and series, sorted in that order. An
+empty result has the same columns and types.
+
+| Column | Meaning |
+| --- | --- |
+| `query` | The identifier you asked for, standardized (upper-case symbol, ISIN, or `sec_` ID). |
+| `date` | The session's India date (midnight, no time zone). |
+| `exchange`, `segment` | `NSE`, `CM`. |
+| `symbol`, `series`, `isin` | As published in that session's file. `isin` is null before 22-Jun-2011. |
+| `instrument_id`, `listing_id` | ISIN-scoped security ID and its NSE listing ID, only when the reported ISIN is valid. |
+| `identity_basis` | `bhavcopy_isin`, `isin_not_reported` or `isin_invalid`. |
+| `identity_status` | `resolved`, `multiple_isins_for_symbol`, `isin_not_reported` or `isin_invalid`. |
+| `classification` | `equity_share_isin`, `unverified_no_isin` or `unverified_invalid_isin`. |
+| `open`, `high`, `low`, `close`, `last`, `prev_close` | INR per share, as NSE published them. `prev_close` is NSE's raw previous close. |
+| `volume` | Shares traded. |
+| `turnover` | Traded value in INR (not lakhs; checked for both formats from 2005 to 2026). |
+| `trades` | Number of trades; null before 22-Jun-2011. |
+| `currency`, `granularity`, `price_basis` | `INR`, `1d`, `raw`. |
+| `bar_status` | `traded`, `no_trades_reported` (volume 0), `prices_missing` or `volume_not_published`. |
+| `quality_flags` | `;`-separated warnings, see below. Empty when there are none. |
+| `calendar_status`, `session_type` | From the CM exchange calendar, e.g. `open`/`regular`, `open`/`muhurat`, or `unknown`. |
+| `session_open_utc`, `session_close_utc` | Normal-market hours from the calendar; null when the calendar has no reviewed hours. |
+| `file_format`, `evidence_url`, `evidence_sha256` | The original NSE file and its SHA-256. |
+| `revision_id` | The lake's stored revision of that session file. |
+| `fetched_at` | When this lake downloaded the file (UTC). |
+| `available_at`, `availability_basis` | When this lake committed the file (`lake_commit`); see below. |
+
+`bars.attrs` repeats the basis, currency and units (`bars.attrs["units"]["turnover"] == "INR"`).
+
+**Zero and blank values are not prices.** Legacy files write `0` for a missing last price where
+UDiFF leaves it blank. Both come back as NaN, flagged `zero_sentinel:<column>` or
+`not_published:<column>`. The stored file keeps what NSE wrote, so `get_bhavcopy` still shows
+the `0`. A bar is never invented or forward-filled.
+
+**Quality flags** mark things that can be real, so nothing is rejected for them:
+`outside_high_low` (open or close outside the day's range), `large_move` (close more than 40%
+from NSE's previous close, as on a bonus ex-date), `prev_close_differs` (NSE's previous close
+isn't the previous bar's close), `after_absence` (the instrument was missing from a valid file
+since its last bar) and `after_unverified_session` (a day since the last bar had no usable file
+and no proof of closure). Impossible values (negative, infinite or `nan`-text numbers, a high
+below the low, duplicate rows, another date) reject that session's whole file before it's
+stored. A non-finite value in a file stored before that check is returned as NaN, flagged
+`non_finite:<column>`, and its bar is never `traded`.
+
+**Days and missing data.** Every day in the range gets one of these outcomes:
+
+| Outcome | Meaning | Effect |
+| --- | --- | --- |
+| `valid` | The session file was downloaded (or read) and passed every check. | Bars for the instruments in it. |
+| `closed` | The CM calendar shows the day closed. | Not fetched; no bars. |
+| `not_yet_available`, `future` | Today before 18:30 and the CM close plus 3 hours, or after today. | Not fetched; not stored. |
+| `archive_missing_open` | NSE has no file for a day the calendar shows open, or for a weekday when the calendar couldn't be read. | Error. |
+| `fetch_failed` | HTTP error, access refusal, rate limit or network failure. | Error. |
+| `invalid_file` | Malformed, wrong date, missing columns, duplicates or impossible values. | Error. |
+| `not_stored` | `cache="offline"` and an open day, or any weekday not proven closed, isn't stored. | `CacheMissError`. |
+| `not_in_snapshot`, `history_unavailable` | A pinned or `as_of` read has no retained file for such a day, or for any day whose file the lake has ever stored. | `HistoryUnavailableError`. |
+| `archive_missing_calendar_unknown` | A live 404, and the calendar says `unknown` (or, before 2011, has nothing). | Unresolved: warned, not filled. |
+| `calendar_unknown_not_probed` | An unknown weekend that wasn't asked for (see below). | Unresolved. |
+| `calendar_unknown_not_stored` | An unknown weekend never stored, in an offline or historical read. | Unresolved. |
+| `stored_no_session` | An empty item stored when the calendar then said closed, but it no longer does. | Unresolved. |
+
+Errors raise `FetchFailedError` (one entry per failed day in `error.failures`) with
+`on_error="raise"`. With `on_error="skip"` the other days are returned and each failed day is
+logged as `skipped`. Unresolved days never raise; they are logged once per call as
+`session_coverage_unresolved`. A failure never becomes stored "no data".
+
+**The calendar decides what is fetched.** Closed days are never requested. Weekdays the calendar
+can't vouch for are fetched. Weekends outside the reviewed window (before 2019) are `unknown`
+because NSE held some weekend sessions; they are only fetched with `probe_unknown_weekends=True`,
+which costs one request per weekend day and, for a 404, is repeated on the next call (nothing is
+stored for it). NSE has no holiday list before 2011 (`calendar_status="no_nse_calendar"`), so
+older holidays show up as `archive_missing_calendar_unknown` on a live read. If the calendar
+can't be read (`calendar_status="calendar_unavailable"`), weekdays are treated as expected
+sessions, so a missing archive is an error rather than unresolved. Offline and historical reads
+can't probe, so they require a stored file for every weekday not proven closed: an offline read
+over a pre-2011 holiday raises `CacheMissError` (use `nse_equity_coverage` or `on_error="skip"`).
+Today's file is used only after 18:30 India time and the CM close plus 3 hours (22:00 after a
+19:00 Muhurat close); if today's session has no known close, not before the next day. Pinned
+and `as_of` reads don't clip to today: a day without retained coverage raises.
+
+**Instrument completeness is separate from file completeness.** A valid whole-market file proves
+NSE published that session, not that every stock traded. An instrument missing from a valid file
+is `absent` in the coverage report: it didn't trade, was suspended, wasn't listed yet, or had
+been delisted, and the file can't say which.
+
+**Three kinds of time.** `date` is when trading happened. `available_at` is when this lake
+committed the file, never earlier than `fetched_at`; NSE's own publication time is not recorded,
+and the session close is not proof the file was out then. `as_of` and `snapshot_id` select the
+lake's stored revisions. A file downloaded today is not available to a query `as_of` 2024.
+
+**Cache options.** `cache="normal"` reads stored sessions and fetches missing ones.
+`cache="offline"` never fetches; a stored file is required for every weekday not proven
+closed, and unknown weekends are reported. `cache="refresh"` downloads every requested session again (a deliberate correction;
+each is a new revision). Requests share the NSE client's one-second spacing and retries. Reading
+is about 20 ms per stored session file, so ten years (about 2,500 sessions) takes about a minute.
+
+### Coverage report
+
+`nse_equity_coverage(identifiers, start, end, *, by="symbol", series=..., probe_unknown_weekends=False,
+cache="normal", snapshot_id=None, as_of=None)` follows the same fetching rules but never raises
+for failed sessions, nor for an expired or not-yet-stored historical calendar (it reports the
+calendar as unavailable instead). It returns an `NseEquityCoverage` with:
+
+- `sessions`: one row per date: `date, calendar_status, session_type, session_open_utc,
+  session_close_utc, file_status, file_format, rows_in_file, evidence_url, evidence_sha256,
+  revision_id, fetched_at, available_at, detail`. `calendar_status` is the calendar's
+  `open`/`closed`/`unknown`, `calendar_unavailable` when its year couldn't be read, or
+  `no_nse_calendar` before 2011.
+- `instruments`: one row per identifier and date: `query, date, file_status,
+  instrument_status, symbols, series, isins, bars`. `instrument_status` is `present`, `absent`,
+  `other_series_only` (in the file, but not in the chosen series), `excluded_not_equity` (e.g.
+  an ETF), `isin_not_in_file` (an ISIN query on a file without ISINs) or `not_applicable`
+  (no valid file that day).
+- `summary`: one row per identifier with day counts per outcome, `market_files_complete`
+  (True only when no day is failed, unresolved, `not_yet_available` or `future`; a range that
+  reaches past now is never complete), `present_in_every_valid_file` (about the valid files
+  only; read it together with `market_files_complete`), `first_observed_date`, `last_observed_date`, the symbols,
+  series and ISINs seen, and `identity_status`.
+- `limitations`: what the report can't tell you, plus notes such as years without a calendar.
+
+`first_observed_date`/`last_observed_date` are the first and last requested sessions with a
+bar. They are not listing or delisting dates. To audit a longer window, call
+`nse_equity_coverage` over it deliberately: 2015 to today is about 2,900 session files, at
+least a second apart. Nothing does this automatically.
+
+### Pinning and `as_of`
+
+`snapshot_nse_equity_prices(start, end)` pins every stored session file in the range together
+with the CM calendar and returns one ID. It never fetches, so run the query first; with no
+session file stored in the range it raises `CacheMissError`. Read it back
+with `get_nse_equity_prices(..., snapshot_id=pin)` (or `nse_equity_coverage`) for any
+identifiers and any sub-range: the result uses the pinned files *and* the pinned calendar, so
+a later calendar or file correction doesn't change it. A day the pin doesn't hold raises
+`HistoryUnavailableError` (open days and weekdays not proven closed) or is reported unresolved
+(unknown weekends); nothing is
+downloaded. `as_of=` instead resolves each session file and the calendar at that moment.
+
+Retention is the usual current plus one previous revision **per session file**. After a pinned
+session is refreshed twice, reading the pin (or an `as_of` before it) raises
+`HistoryUnavailableError` instead of returning newer data. `snapshot_info(pin)["components"]`
+shows the session-file pin and the calendar pin it refers to. `lake.get(...)` refuses this kind
+of pin.
+
+### Adjusting for corporate actions (optional)
+
+The bars are never adjusted. For research series, shape them with
+`raw_prices_for_adjustment(bars, *, ledger_symbol=None)` and use the existing factor engine:
+
+```python
+reliance = bars[bars["query"] == "RELIANCE"]
+adjusted = lake.get_adjusted_prices(
+    "RELIANCE",
+    "2024-10-21",
+    "2024-10-31",
+    prices=raw_prices_for_adjustment(reliance),
+    price_basis="raw",
+    convention="split_adjusted",
+)  # close stays 2655.70 on 25-Oct-2024; adj_close is 1327.85 for the 1:1 bonus
+```
+
+`raw_prices_for_adjustment` needs one identifier with one row per date (pick one series; empty
+bars give an empty frame), and
+every row must be one proven security: `identity_status="resolved"` and a single
+`instrument_id`. Bars of a reused ticker or a changed ISIN (from `identity="unresolved"`)
+raise `AmbiguousIdentityError`, and bars without a valid ISIN (before 22-Jun-2011) raise
+`UnknownIdentityError`, because one adjusted series across two securities would be wrong. It
+returns `symbol, date, open, high, low, close, volume, series, isin` with `symbol` set to
+`NSE:<ledger_symbol>` and `attrs["price_basis"] = "raw"`. The ledger lists a renamed stock's
+actions under its *current* symbol, so bars that span a rename must name it:
+`raw_prices_for_adjustment(eternal, ledger_symbol="ETERNAL")`. Passing the bars straight to
+`adjust_prices` or `get_adjusted_prices` raises `IncompatibleAdjustmentError`, because their
+`symbol` wouldn't match the ledger and every factor would be silently missed. All the factor
+rules still apply: unresolved rights issues and demergers raise `UnresolvedAdjustmentError`,
+adjusted output can't be adjusted again, and raw prices can't be declared `provider_adjusted`.
+Adjustment doesn't turn raw traded prices into theoretical ex-dividend prices.
+
+For a reproducible adjusted series, pin the factor inputs as well: the ledger
+(`lake.snapshot("corporate_action_observations", keys=...)`) and its ex-date bhavcopy sessions.
+`get_adjusted_prices` reads today's ledger; compute factors with
+`get_adjustment_factors(..., snapshot_id=ledger_pin)` and call `adjust_prices` yourself for a
+pinned run.
+
+### What was checked
+
+The [DSC-31 sample](evidence/dsc-31-nse-equity-prices-sample.json) holds real NSE and Yahoo
+records with URLs and SHA-256 hashes: RELIANCE, TCS, INFY and HDFCBANK across the
+legacy/UDiFF switch (3-9 Jul 2024), RELIANCE around its 1:1 bonus ex-date (28-Oct-2024), the
+ZOMATO to ETERNAL rename (9-Apr-2025, same ISIN) and HDFC's last sessions before its merger
+(absent from 13-Jul-2023): 17 sessions in all. Every compared bar matched NSE's separately
+published security-wise report (`sec_bhavdata_full`) field for field, and Yahoo's closes and
+volumes after undoing Yahoo's split factors. For 5-Jul-2024, the one session NSE published in both formats, all 2,775 rows agreed
+except the `0`-versus-blank last price above. A 12-file audit from 2005 to 2026 confirmed the
+units and the 22-Jun-2011 ISIN boundary. `examples/nse_equity_prices_reconciliation.py`
+re-creates the sample. It is a sample, not a completeness check of 2015 to today.
 
 ## Equity identities and dated reference observations
 
@@ -706,11 +973,14 @@ factor_version`.
 
 | `price_basis` | Means | What is applied |
 | --- | --- | --- |
-| `raw` | Exchange prices as traded, e.g. built from `get_bhavcopy` | every factor of the convention |
+| `raw` | Exchange prices as traded, e.g. `raw_prices_for_adjustment(get_nse_equity_prices(...))` | every factor of the convention |
 | `provider_adjusted` | A provider already applied splits/bonuses (Yahoo `stock_daily_prices`) | dividends only; share factors are counted in `attrs["dsc_adjustment"]` as already applied |
 | anything else | e.g. Yahoo total return, or output of `adjust_prices` | rejected with `IncompatibleAdjustmentError` |
 
-Caller-supplied prices must declare `price_basis`; a frame whose `attrs["price_basis"]`
+Caller-supplied prices must declare `price_basis`, use exchange-qualified symbols
+(`NSE:RELIANCE`, not a bhavcopy's bare `RELIANCE`) and, in `get_adjusted_prices`, only symbols
+passed as `symbols`; otherwise no factor would match and the result would silently equal the
+input. A frame whose `attrs["price_basis"]`
 disagrees, a frame with `adj_` columns and frames with futures/options columns (`expiry`,
 `strike`, ...) are rejected. Reviewed rights/demerger factors are rejected on
 `provider_adjusted` prices, because Yahoo applies its own: the reconciliation found Yahoo's
@@ -758,11 +1028,14 @@ column says so. `adjust_prices` rejects frames with contract columns.
 `lake.get_bhavcopy(session, *, cache="normal", snapshot_id=None, as_of=None)` returns NSE's CM
 bhavcopy for one session: `session, trade_date, symbol, series, isin, open, high, low, close,
 last, prev_close, volume, turnover, trades, file_format, evidence_url, evidence_sha256,
-fetched_at`. One file serves every instrument and is fetched once. Prices are raw. `isin` is
-null in early legacy files. A closed session (per the exchange calendar) stores an empty item;
-a missing file on an open or unknown day fails and stores nothing. Today's file is fetched only
-after 18:30 and the CM close plus 3 hours. Only sessions you ask for are stored; this is not a
-price history.
+fetched_at`. One file serves every instrument and is fetched once. Prices are raw, exactly as
+NSE wrote them (including legacy `0` placeholders for a missing last price). `isin` and
+`trades` are null before 22-Jun-2011, when NSE's files had no such columns. A closed session
+(per the exchange calendar) stores an empty item; a missing file on an open or unknown day
+fails and stores nothing. Today's file is fetched only after 18:30 and the CM close plus
+3 hours, and not at all on a day whose session has no known close. Only sessions you ask for
+are stored. For bars across a date range, use
+[`get_nse_equity_prices`](#official-nse-daily-equity-prices), which reads these same items.
 
 ### Comparing with Yahoo
 
@@ -860,7 +1133,7 @@ logging.basicConfig(level=logging.INFO)
 | --- | --- |
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change` |
+| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved` |
 | ERROR | `data_rejected` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
@@ -875,7 +1148,13 @@ how to resolve them.
 
 `data_warning` means the data was kept but looks odd: zero volume, an open or close outside the
 day's high-low range, or a close that moved more than 40% in a day. It's worth a look for small
-companies, where Yahoo's data can be patchy.
+companies, where Yahoo's data can be patchy. For NSE bhavcopy files it also fires for a zero or
+blank close or previous close and for out-of-range rows. In the DSC-31 sample this was always
+an NSE `T0` (T+0 settlement) row whose close lay outside its own high-low; `T0` is not in the
+default equity series.
+
+`session_coverage_unresolved` (from `get_nse_equity_prices`) lists days with no session file
+and no proof the market was closed, e.g. unknown weekends before 2019. They are not filled.
 
 ## Where the data lives
 
@@ -934,6 +1213,11 @@ lake won't ask for those days again.
   prohibit systematic or automated collection and simulation use; that applies to every NSE
   source here (calendar, security master, corporate actions, bhavcopy).
 - Yahoo has little data for delisted Indian stocks, so backtests over it look better than reality.
+- Official NSE equity bars include delisted securities for the sessions they traded, but only
+  for identifiers you ask for: there is no historical universe yet (DSC-29). Equity
+  classification reads ISIN digits, not a verified instrument master; bars before 22-Jun-2011
+  have no ISIN; NSE's publication time is not recorded. Only a small sample is reconciled (see
+  [What was checked](#what-was-checked)).
 - Dated NSE equity observations support separate identity lookup. Historical rename/issuer/merger evidence and automatic joins to legacy Yahoo prices remain incomplete.
 - The corporate-action ledger covers NSE equity symbols you ask for. Rights issues, demergers and
   mergers stay unresolved without reviewed terms; payment dates are unknown. See

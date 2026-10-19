@@ -361,3 +361,21 @@ def test_known_at_never_sees_corrections_received_later():
     )
     known = ledger_from(*observations, known_at=second - timedelta(seconds=1))
     assert known.entitlements["cash_amount"].tolist() == [2.0]
+
+
+def test_official_nse_bars_are_never_filled_fabricated_or_relabelled(make_lake, clock):
+    import pandas as pd
+    from corporate_action_fixtures import FakeHttp
+    from nse_equity_fixtures import CalendarFiles, bar, equity_lake, serve_session
+
+    http = FakeHttp()
+    lake = equity_lake(make_lake, clock, http, CalendarFiles())
+    serve_session(http, "2024-07-03", [bar("ACME", 100.0), bar("BETA", 5.0, last=0.0)])
+    serve_session(http, "2024-07-05", [bar("BETA", 5.0)])  # ACME absent; 4-Jul has no file
+    with pytest.raises(FetchFailedError):  # a missing file on an open session is an error
+        lake.get_nse_equity_prices("ACME", "2024-07-03", "2024-07-05")
+    bars = lake.get_nse_equity_prices(["ACME", "BETA"], "2024-07-03", "2024-07-05", on_error="skip")
+    assert bars.groupby("query")["date"].count().to_dict() == {"ACME": 1, "BETA": 2}  # no fill
+    assert pd.isna(bars.loc[bars["query"] == "BETA", "last"].iloc[0])  # NSE's 0 is not a price
+    assert set(lake.summary("nse_cm_bhavcopy")["key"]) == {"2024-07-03", "2024-07-05"}
+    assert set(bars["price_basis"]) == {"raw"} and bars.attrs["price_basis"] == "raw"

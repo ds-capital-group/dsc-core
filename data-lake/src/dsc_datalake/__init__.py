@@ -31,6 +31,11 @@ from dsc_datalake.datasets.exchange_calendar import (
     daily_completeness,
     next_session,
 )
+from dsc_datalake.datasets.nse_equity_prices import (
+    DEFAULT_EQUITY_SERIES,
+    NseEquityCoverage,
+    raw_prices_for_adjustment,
+)
 from dsc_datalake.datasets.security_master import (
     AmbiguousIdentityError,
     SecurityIdentity,
@@ -66,6 +71,9 @@ __all__ = [
     "holding_entitlements",
     "parse_subject",
     "reference_prices",
+    "DEFAULT_EQUITY_SERIES",
+    "NseEquityCoverage",
+    "raw_prices_for_adjustment",
     "SecurityIdentity",
     "UnknownIdentityError",
     "AmbiguousIdentityError",

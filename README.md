@@ -6,4 +6,4 @@ Each project lives in its own folder and has its own README that explains what i
 
 | Folder | What it is |
 | --- | --- |
-| [`data-lake/`](data-lake/) | `dsc_datalake`, a Python library that returns stored data and fetches only what's missing (v1: Indian stock prices from Yahoo Finance, plus NSE identity, calendar, corporate-action and bhavcopy evidence, stored locally). |
+| [`data-lake/`](data-lake/) | `dsc_datalake`, a Python library that returns stored data and fetches only what's missing (v1: Indian stock prices from Yahoo Finance, official unadjusted NSE daily equity prices, plus NSE identity, calendar, corporate-action and bhavcopy evidence, stored locally). |

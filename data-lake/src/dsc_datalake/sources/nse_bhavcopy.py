@@ -1,11 +1,20 @@
 """Official NSE CM bhavcopy files, one per session, in both NSE file formats.
 
 Legacy `cmDDMONYYYYbhav.csv.zip` files cover sessions up to 5-Jul-2024 (checked back to
-3-Jan-2000; ISINs appear only in later years). UDiFF `BhavCopy_NSE_CM_...` files start on
-5-Jul-2024 and are used from 8-Jul-2024, the first session without a legacy file.
+3-Jan-2000). Their ISIN and TOTALTRADES columns first appear on 22-Jun-2011; 21-Jun-2011 is
+the last file without them. UDiFF `BhavCopy_NSE_CM_...` files start on 5-Jul-2024 and are
+used from 8-Jul-2024, the first session without a legacy file. For 5-Jul-2024, the one
+session in both formats, every field matched except one `LAST`: legacy wrote `0.0` where
+UDiFF left it blank. Stored rows keep the value each file published.
 
 A 404 is only "no session" when the exchange calendar says CM was closed that day. On an
 open or unknown day it is a failure, so a missing archive can never be cached as no data.
+
+Failures use `SourceError` subclasses so range queries can report what went wrong without
+parsing messages: `SessionNotFinalError` (today or later, not yet publishable),
+`ArchiveMissingError` (a 404 on a day not proven closed) and `InvalidArchiveError` (a file
+that is not a valid bhavcopy for the session). HTTP, auth and rate-limit failures stay plain
+`SourceError`/`TemporarySourceError` from `NseHttp`.
 """
 
 from __future__ import annotations
@@ -18,6 +27,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
 from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY, nse_cm_bhavcopy
@@ -65,6 +75,22 @@ CalendarRow = Callable[[date], tuple[str, datetime | None]]
 """Session date -> (CM trading_status, aware close time or None)."""
 
 
+class SessionNotFinalError(SourceError):
+    """The session is today or later and its file can't be final yet. Nothing is stored."""
+
+
+class ArchiveMissingError(SourceError):
+    """NSE has no file for a day the calendar doesn't show closed. Nothing is stored."""
+
+    def __init__(self, message: str, *, calendar_status: str):
+        super().__init__(message)
+        self.calendar_status = calendar_status
+
+
+class InvalidArchiveError(SourceError):
+    """The downloaded file is not a valid bhavcopy for the session. Nothing is stored."""
+
+
 def bhavcopy_url(day: date) -> tuple[str, str]:
     if day >= UDIFF_FROM:
         stamp = day.strftime("%Y%m%d")
@@ -90,9 +116,11 @@ def parse_bhavcopy(raw: bytes, *, day: date, file_format: str, url: str) -> pd.D
             text = archive.read(names[0]).decode("utf-8-sig")
         reader = csv.DictReader(io.StringIO(text))
         mapping = UDIFF if file_format == "udiff" else LEGACY
-        headers = {h.strip() for h in reader.fieldnames or [] if h}
+        columns = [h.strip() for h in reader.fieldnames or [] if h and h.strip()]
+        headers = set(columns)
         required = {v for k, v in mapping.items() if k not in OPTIONAL}
-        if not required <= headers:
+        # A repeated header would let csv.DictReader silently keep the last column's values.
+        if len(columns) != len(headers) or not required <= headers:
             raise ValueError
         rows = []
         for record in reader:
@@ -105,24 +133,33 @@ def parse_bhavcopy(raw: bytes, *, day: date, file_format: str, url: str) -> pd.D
         frame = pd.DataFrame(rows)
         dates = pd.to_datetime(frame.pop("trade_date"), format="mixed", dayfirst=False)
         if (dates.dt.date != day).any():
-            raise SourceError(f"NSE bhavcopy for {day} contains other dates; rejected")
+            raise InvalidArchiveError(f"NSE bhavcopy for {day} contains other dates; rejected")
         for column in ("open", "high", "low", "close", "last", "prev_close", "turnover"):
-            frame[column] = pd.to_numeric(frame[column].replace("", None), errors="raise")
+            frame[column] = _finite(frame[column])
         for column in ("volume", "trades"):
-            frame[column] = pd.to_numeric(frame[column].replace("", None), errors="raise").astype(
-                "Int64"
-            )
+            frame[column] = _finite(frame[column]).astype("Int64")
         frame["isin"] = frame["isin"].replace("", None)
     except SourceError:
         raise
     except (zipfile.BadZipFile, UnicodeError, csv.Error, ValueError, TypeError, KeyError):
-        raise SourceError(f"Invalid NSE bhavcopy for {day}; no coverage published") from None
+        raise InvalidArchiveError(
+            f"Invalid NSE bhavcopy for {day}; no coverage published"
+        ) from None
     frame.insert(0, "session", day.isoformat())
     frame.insert(1, "trade_date", pd.Timestamp(day))
     frame["file_format"] = file_format
     frame["evidence_url"] = url
     frame["evidence_sha256"] = hashlib.sha256(raw).hexdigest()
     return frame.loc[:, nse_cm_bhavcopy.columns.names]
+
+
+def _finite(text: pd.Series) -> pd.Series:
+    """Numbers from CSV text; blank is "not published". `inf` or `nan` text raises ValueError,
+    because pandas would otherwise turn them into numbers that pass every comparison check."""
+    values = pd.to_numeric(text.replace("", None), errors="raise").astype(float)
+    if (np.isinf(values) | (values.isna() & text.ne(""))).any():
+        raise ValueError("non-finite number")
+    return values
 
 
 class NseBhavcopySource(Source):
@@ -150,21 +187,26 @@ class NseBhavcopySource(Source):
         day = date.fromisoformat(request.key["session"])
         now = self.clock().astimezone(INDIA)
         if day > now.date():
-            raise SourceError(f"The {day} bhavcopy is not final yet; nothing stored")
+            raise SessionNotFinalError(f"The {day} bhavcopy is not final yet; nothing stored")
         if day == now.date():
-            _, close = self.calendar(day)
-            if now.time() < PUBLISHED_AFTER or (
-                close is not None and now < close + PUBLICATION_LAG
+            status, close = self.calendar(day)
+            # Without a known close, an unknown or hourless session (a late special session,
+            # say) could still be running at 18:30. Wait for the India day to end instead.
+            if (
+                now.time() < PUBLISHED_AFTER
+                or (close is not None and now < close + PUBLICATION_LAG)
+                or (close is None and status != "closed")
             ):
-                raise SourceError(f"The {day} bhavcopy is not final yet; nothing stored")
+                raise SessionNotFinalError(f"The {day} bhavcopy is not final yet; nothing stored")
         url, file_format = bhavcopy_url(day)
         raw = self.http.get(url, accept="application/zip", what=f"bhavcopy {day}", missing_ok=True)
         if raw is None:
             status, _ = self.calendar(day)
             if status != "closed":
-                raise SourceError(
+                raise ArchiveMissingError(
                     f"No NSE bhavcopy for {day}, and the calendar says {status!r}, not closed; "
-                    "a missing file is not stored as a session without trades"
+                    "a missing file is not stored as a session without trades",
+                    calendar_status=status,
                 )
             frame = nse_cm_bhavcopy.empty_frame().drop(columns=["fetched_at"])
             return FetchResult(
