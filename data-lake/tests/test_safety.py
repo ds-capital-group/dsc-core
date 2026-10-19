@@ -209,3 +209,42 @@ def test_pinned_read_expires_instead_of_returning_a_new_version(lake, source, cl
         get_apples(lake, cache="refresh")
     with pytest.raises(HistoryUnavailableError):
         get_apples(lake, snapshot_id=pin)
+
+
+def test_stock_candle_intervals_and_providers_have_independent_coverage(make_lake):
+    """A filled 5m/day item is never treated as 1m coverage."""
+    from test_indian_stocks import FakeStockSource
+    from test_kite_connect import INSTRUMENTS, candle, response
+
+    from dsc_datalake import CacheMissError
+    from dsc_datalake.datasets import (
+        stock_corporate_actions,
+        stock_daily_prices,
+        stock_price_candles,
+    )
+    from dsc_datalake.sources import KiteConnectSource
+
+    kite = KiteConnectSource()
+    calls = []
+
+    def get(path, params=None):
+        calls.append(path)
+        return INSTRUMENTS if params is None else response([candle()])
+
+    kite._get = get
+    lake = make_lake()
+    yahoo = FakeStockSource()
+    lake.add_dataset(stock_daily_prices, yahoo)
+    lake.add_dataset(stock_corporate_actions, yahoo)
+    lake.add_dataset(stock_price_candles, kite)
+    lake.get_stock_prices("RELIANCE", "2025-01-01", "2025-01-03")
+    lake.get_stock_prices("RELIANCE", "2025-01-01", "2025-01-03", granularity="5m")
+    with pytest.raises(CacheMissError):
+        lake.get_stock_prices(
+            "RELIANCE", "2025-01-01", "2025-01-03", granularity="1m", cache="offline"
+        )
+    with pytest.raises(CacheMissError):
+        lake.get_stock_prices(
+            "RELIANCE", "2025-01-01", "2025-01-03", source="kite_connect", cache="offline"
+        )
+    assert len(calls) == 2

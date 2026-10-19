@@ -24,6 +24,7 @@ from dsc_datalake import (
 from dsc_datalake.datasets import (
     STOCK_CORPORATE_ACTIONS,
     STOCK_DAILY_PRICES,
+    STOCK_PRICE_CANDLES,
     stock_corporate_actions,
     stock_daily_prices,
 )
@@ -424,8 +425,12 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
     from dsc_datalake import DataLake
 
     lake = DataLake(root=tmp_path)
-    assert lake.list_datasets()["dataset"].tolist() == [STOCK_DAILY_PRICES, STOCK_CORPORATE_ACTIONS]
-    assert set(lake.list_datasets()["source"]) == {"yahoo_finance"}
+    assert lake.list_datasets()["dataset"].tolist() == [
+        STOCK_DAILY_PRICES,
+        STOCK_CORPORATE_ACTIONS,
+        STOCK_PRICE_CANDLES,
+    ]
+    assert set(lake.list_datasets()["source"]) == {"yahoo_finance", "kite_connect"}
 
 
 def test_total_return_uses_the_pinned_actions_not_current_actions(make_lake, monkeypatch, clock):

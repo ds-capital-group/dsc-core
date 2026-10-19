@@ -6,7 +6,7 @@ You ask for data. If it's already stored, you get it straight from storage. If i
 cache miss, fetches only the missing part from the data source, stores it, and returns it.
 
 v1 stores data on this computer and comes with daily prices and corporate actions for Indian
-stocks (NSE and BSE) from Yahoo Finance. Any other kind of data can be added: mutual fund NAVs,
+stocks (NSE and BSE) from Yahoo Finance, plus historical equity candles from Kite Connect. Any other kind of data can be added: mutual fund NAVs,
 transactions, reference lists, and so on.
 
 For the full guide, see [`docs/usage.md`](docs/usage.md). To change the library, start with
@@ -77,11 +77,28 @@ lake.summary("stock_daily_prices")  # a table of what's stored
 lake.list_datasets()  # every dataset and its source
 ```
 
+## Intraday stock prices
+
+```python
+import os
+
+os.environ["DSC_KITE_CREDENTIALS"] = "/home/devesh/project/.kite/credentials.json"
+bars = lake.get_stock_prices("RELIANCE", "2025-01-02", "2025-01-03", granularity="5m")
+```
+
+Kite supports `1m`, `3m`, `5m`, `10m`, `15m`, `30m`, `60m`, `1d`. Daily calls still use
+Yahoo unless `source="kite_connect"` is explicit. Kite requires a Connect app and a valid
+login session. The free Personal app excludes historical data. See [setup and renewal](docs/usage.md#kite-credentials-and-session-renewal).
+Output is pandas OHLCV with UTC `timestamp`, India session `date`, `granularity` and provider
+instrument token. Bounds are inclusive dates; only completed days after 18:30 India time are
+cached. No current-session streaming, resampling or Kite dividend adjustment is implemented.
+Provider/interval caches are separate and retain only current plus one previous revision.
+
 ## Dataset catalogue
 
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
-Only the two Yahoo datasets are currently callable; both remain Limited. Unknown fields are null.
+The two Yahoo datasets and Kite equity candles are callable; all remain Limited. Unknown fields are null.
 Snapshot pins and historical reads are supported with current-plus-one-previous retention.
 Provider reconciliation and verified rights/coverage are still required before any dataset is Ready.
 
@@ -183,6 +200,10 @@ flowchart TD
    without downloading. Only current and one previous version per source/key/group are retained;
    older pins fail with `HistoryUnavailableError`. Pins do not extend retention.
 
+9. **Candle intervals and providers never share coverage.** Kite items use symbol plus granularity
+   keys in their own dataset/source folder. A cached daily or five-minute request cannot satisfy
+   a one-minute request. The existing completed-day rule also applies to intraday candles.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
@@ -199,6 +220,7 @@ Everything is logged with Python's `logging`, under the logger name `dsc_datalak
     _key.json                         key discovery metadata
     data-2024-01-<id>.parquet           immutable monthly partitions
   stock_corporate_actions/yahoo_finance/NSE%3ARELIANCE/...
+  stock_price_candles/kite_connect/NSE%3ARELIANCE_5%6D/...  # interval-specific item
   _revisions/<group>/yahoo_finance/NSE%3ARELIANCE/
     _head.json                        current and previous group commit IDs
     <id>.json                         immutable version metadata
@@ -221,6 +243,9 @@ because syncing locks files while they are being written.
 | `DSC_DATALAKE_ROOT` | `~/lake-data` | Folder where all data is stored |
 | `DSC_DATALAKE_MAX_PARALLEL_FETCHES` | `4` | How many keys are fetched at the same time |
 | `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait for another process's fetch |
+| `DSC_KITE_API_KEY` | unset | Kite API key, needed on downloads only |
+| `DSC_KITE_ACCESS_TOKEN` | unset | Authorized Kite session token |
+| `DSC_KITE_CREDENTIALS` | unset | Local JSON file with `api_key` and `access_token` |
 
 You can also set them in code: `DataLake(root="/data/lake")`, or
 `DataLake(settings=Settings(max_parallel_fetches=8))` with `from dsc_datalake import Settings`.
@@ -231,15 +256,16 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | --- | --- |
 | `stock_daily_prices` | `symbol, date, open, high, low, close, volume, fetched_at` |
 | `stock_corporate_actions` | `symbol, date, dividend, split_ratio, fetched_at` |
+| `stock_price_candles` | `symbol, granularity, date, timestamp, instrument_token, open, high, low, close, volume, fetched_at` |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
   Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
-- Prices are Yahoo's, adjusted for splits and bonus issues but not for dividends. Ask for
+- Daily prices are Yahoo's, adjusted for splits and bonus issues but not for dividends. Ask for
   `adjust="total_return"` to adjust for dividends as well. Adjusted prices are pinned to the last
   day you asked for, so the price levels depend on the window, but the returns don't.
 - In corporate actions, a 1:1 bonus issue shows up as a split ratio of 2. `split_ratio` is 1.0 on
   days without a split, and `dividend` is 0.0 on days without a dividend.
-- Both datasets come from the same Yahoo call, so they're always fetched, saved and deleted together.
+- The two Yahoo datasets come from the same call, so they're always fetched, saved and deleted together.
 - `date` comes back as a pandas timestamp at midnight (no time zone); `fetched_at` is in UTC.
 
 ## Adding a new dataset or source
@@ -317,10 +343,11 @@ src/dsc_datalake/
   checks.py           data checks (errors and warnings)
   settings.py         settings from environment variables
   storage/            the Storage interface, LocalStorage, safe folder names
-  sources/            the Source interface and YahooFinanceSource
-  datasets/           the Indian stock datasets and dividend adjustment
+  sources/            the Source interface, YahooFinanceSource and KiteConnectSource
+  datasets/           Indian daily prices/actions, candles and dividend adjustment
 tests/                unit tests, plus live tests marked "live"
 examples/quickstart.py
+examples/kite_login.py  manual loopback login; private session file outside the repo
 docs/                 usage guide and implementation notes
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
