@@ -1,0 +1,608 @@
+"""Price and volume adjustment factors from the corporate-action ledger, kept apart from prices.
+
+Conventions (`CONVENTIONS`):
+
+- `split_adjusted`: splits, consolidations and bonus issues only. Returns exclude dividends,
+  so a dividend shows up as a price drop on its ex-date.
+- `special_dividend_adjusted`: as above, plus dividends NSE labels "special" (or above an
+  explicit `extraordinary_threshold`). Ordinary dividends still show as price drops.
+- `total_return`: as above, plus every cash dividend, as if reinvested.
+
+Reviewed rights/demerger/merger terms, when the caller supplies them, apply in every
+convention because those events break price continuity otherwise.
+
+Factor direction and boundary: an event with ex-date t has price factor f. Every price on a
+date d strictly before t is multiplied by f; the ex-date itself is already on the new basis.
+`adjust_prices` anchors at `anchor` (default: each symbol's last date): adjusted(d) =
+raw(d) * C(d) / C(anchor), where C(d) is the product of factors of events after d. So the
+anchor day's prices equal raw prices, and returns do not depend on the anchor.
+
+- Share event (a holder of `old` shares ends with `new`): f = old/new; volume factor new/old.
+- Cash dividends D on one ex-date: f = 1 - sum(D) / P, where P is the raw close of the
+  security's last session before the ex-date (NSE's ex-date bhavcopy `prev_close`). P must be
+  raw: it is the price the dividend was paid against, and the factor is then basis-free.
+- Rights (reviewed): f = TERP / P, TERP = (held * P + new * issue) / (held + new); volume
+  factor (held + new) / held. Explicit reviewed factor (e.g. demerger): f as given; volume 1.
+
+A dividend and a share event on the same ex-date are unresolved: the per-share amount's share
+base is not stated. A dividend at or above P is unresolved.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Mapping
+
+import pandas as pd
+
+from dsc_datalake.datasets.corporate_actions import (
+    CAPITAL_EVENTS,
+    PARSER_VERSION,
+    SHARE_EVENTS,
+    ReviewedTerms,
+)
+from dsc_datalake.datasets.security_master import listing_id, security_id
+
+FACTOR_VERSION = "factors-1"
+"""Version of the factor methodology. Independent of PARSER_VERSION and dataset versions."""
+
+CONVENTIONS = ("split_adjusted", "special_dividend_adjusted", "total_return")
+PRICE_BASES = ("raw", "provider_adjusted")
+"""raw: exchange prices as traded (e.g. NSE bhavcopy). provider_adjusted: a provider already
+applied its own splits/bonuses, and possibly its own rights/demerger factors, which Yahoo
+`stock_daily_prices` does (RELIANCE 2020 rights and 2023 demerger). Anything else is rejected."""
+
+DERIVATIVE_COLUMNS = {"expiry", "strike", "option_type", "instrument_type", "contract_id"}
+PRICE_COLUMNS = ["open", "high", "low", "close"]
+
+FACTOR_COLUMNS = [
+    "symbol",
+    "ex_date",
+    "action_id",
+    "entitlement_id",
+    "entitlement_type",
+    "dividend_kind",
+    "dividend_class_basis",
+    "cash_amount",
+    "share_ratio",
+    "reference_close",
+    "reference_status",
+    "reference_url",
+    "reference_sha256",
+    "price_factor",
+    "volume_factor",
+    "in_convention",
+    "status",
+    "status_reason",
+    "instrument_id",
+    "listing_id",
+    "isin",
+    "identity_basis",
+    "evidence_ref",
+    "convention",
+    "factor_version",
+    "parser_version",
+]
+
+REFERENCE_COLUMNS = [
+    "symbol",
+    "ex_date",
+    "reference_status",
+    "reference_close",
+    "ex_date_close",
+    "reference_symbol",
+    "reference_series",
+    "reference_isin",
+    "reference_match",
+    "reference_url",
+    "reference_sha256",
+]
+
+
+class IncompatibleAdjustmentError(ValueError):
+    """The prices' basis and the requested adjustment would double-adjust or can't be combined."""
+
+
+class UnresolvedAdjustmentError(LookupError):
+    """An event the convention needs has no proven factor; the series would be discontinuous."""
+
+    def __init__(self, events: pd.DataFrame):
+        self.events = events
+        listed = ", ".join(
+            f"{r.symbol} {pd.Timestamp(r.ex_date).date()} {r.entitlement_type} ({r.status_reason})"
+            for r in events.itertuples()
+        )
+        super().__init__(
+            f"Unresolved events would break the adjusted series: {listed}. Supply reviewed "
+            "terms or pass on_unresolved='flag' to mark continuity breaks instead."
+        )
+
+
+def reference_prices(
+    entitlements: pd.DataFrame,
+    bhavcopies: Mapping[str, pd.DataFrame | Exception],
+    reported_isins: Mapping[str, str | None] | None = None,
+) -> pd.DataFrame:
+    """Raw reference closes per (symbol, ex-date) from ex-date bhavcopies keyed by ISO date.
+
+    Matches the ticker and series first, then a unique row for the record's reported ISIN.
+    A failed or missing file yields a status, never a guessed price.
+    """
+    rows = []
+    wanted = entitlements.dropna(subset=["ex_date"]).drop_duplicates(
+        ["symbol", "ex_date", "series"]
+    )
+    for entitlement in wanted.itertuples():
+        day = pd.Timestamp(entitlement.ex_date).date().isoformat()
+        base = {
+            "symbol": entitlement.symbol,
+            "ex_date": pd.Timestamp(entitlement.ex_date),
+            **dict.fromkeys(REFERENCE_COLUMNS[3:]),
+        }
+        file = bhavcopies.get(day)
+        if file is None or isinstance(file, Exception):
+            rows.append({**base, "reference_status": "unavailable"})
+            continue
+        if file.empty:
+            rows.append({**base, "reference_status": "not_a_session"})
+            continue
+        ticker = entitlement.symbol.split(":", 1)[1]
+        match = file[(file["symbol"] == ticker) & (file["series"] == entitlement.series)]
+        how = "symbol"
+        isin = (reported_isins or {}).get(entitlement.action_id)
+        if match.empty and isin:
+            match = file[file["isin"] == isin]
+            how = "reported_isin"
+        if len(match) != 1:
+            rows.append({**base, "reference_status": "not_in_bhavcopy"})
+            continue
+        row = match.iloc[0]
+        rows.append(
+            {
+                **base,
+                "reference_status": "found",
+                "reference_close": float(row["prev_close"]),
+                "ex_date_close": float(row["close"]),
+                "reference_symbol": row["symbol"],
+                "reference_series": row["series"],
+                "reference_isin": None if pd.isna(row["isin"]) else row["isin"],
+                "reference_match": how,
+                "reference_url": row["evidence_url"],
+                "reference_sha256": row["evidence_sha256"],
+            }
+        )
+    return pd.DataFrame(rows, columns=REFERENCE_COLUMNS)
+
+
+def _identity(isin: str | None) -> tuple[str | None, str | None, str | None, str]:
+    if not isin:
+        return None, None, None, "unverified"
+    try:
+        instrument = security_id(isin)
+    except ValueError:
+        return None, None, None, "unverified"
+    return instrument, listing_id(instrument, "NSE"), isin, "nse_bhavcopy_isin_on_ex_date"
+
+
+def _in_convention(kind: str, dividend_kind: str | None, convention: str) -> bool:
+    if kind in SHARE_EVENTS or kind in CAPITAL_EVENTS:
+        return True
+    if kind == "cash_dividend":
+        return convention == "total_return" or (
+            convention == "special_dividend_adjusted" and dividend_kind == "special"
+        )
+    return False
+
+
+def event_factors(
+    entitlements: pd.DataFrame,
+    reference: pd.DataFrame | None = None,
+    *,
+    convention: str = "total_return",
+    reviewed_terms: Iterable[ReviewedTerms] = (),
+    extraordinary_threshold: float | None = None,
+) -> pd.DataFrame:
+    """One factor row per entitlement, with why it does or doesn't apply.
+
+    `status` is applied, not_in_convention, not_adjusted, unresolved or inactive (withdrawn,
+    cancelled or superseded records). `in_convention` says whether the convention needs it;
+    an unresolved row with in_convention=True breaks continuity.
+    """
+    if convention not in CONVENTIONS:
+        raise ValueError(f"convention must be one of {CONVENTIONS}, not {convention!r}")
+    if extraordinary_threshold is not None and not 0 < extraordinary_threshold < 1:
+        raise ValueError("extraordinary_threshold must be a fraction between 0 and 1")
+    reviewed = {(t.symbol, pd.Timestamp(t.ex_date), t.entitlement_type): t for t in reviewed_terms}
+    refs = {}
+    if reference is not None and not reference.empty:
+        refs = {(r.symbol, pd.Timestamp(r.ex_date)): r for r in reference.itertuples()}
+    share_days = {
+        (r.symbol, pd.Timestamp(r.ex_date))
+        for r in entitlements.itertuples()
+        if r.entitlement_type in SHARE_EVENTS
+        and r.status == "supported"
+        and r.record_status == "active"
+        and pd.notna(r.ex_date)
+    }
+    rows = []
+    for e in entitlements.itertuples():
+        ex = pd.Timestamp(e.ex_date) if pd.notna(e.ex_date) else pd.NaT
+        ref = refs.get((e.symbol, ex))
+        reference_close = None if ref is None else ref.reference_close
+        instrument, listing, isin, basis = _identity(None if ref is None else ref.reference_isin)
+        kind = e.dividend_kind
+        class_basis = "nse_label" if e.entitlement_type == "cash_dividend" else None
+        row = {
+            "symbol": e.symbol,
+            "ex_date": ex,
+            "action_id": e.action_id,
+            "entitlement_id": e.entitlement_id,
+            "entitlement_type": e.entitlement_type,
+            "dividend_kind": kind,
+            "dividend_class_basis": class_basis,
+            "cash_amount": e.cash_amount,
+            "share_ratio": e.share_ratio,
+            "reference_close": reference_close,
+            "reference_status": None if ref is None else ref.reference_status,
+            "reference_url": None if ref is None else ref.reference_url,
+            "reference_sha256": None if ref is None else ref.reference_sha256,
+            "price_factor": None,
+            "volume_factor": None,
+            "in_convention": False,
+            "status": "unresolved",
+            "status_reason": e.status_reason,
+            "instrument_id": instrument,
+            "listing_id": listing,
+            "isin": isin,
+            "identity_basis": basis,
+            "evidence_ref": None,
+            "convention": convention,
+            "factor_version": FACTOR_VERSION,
+            "parser_version": PARSER_VERSION,
+        }
+        if (
+            e.entitlement_type == "cash_dividend"
+            and e.status == "supported"
+            and extraordinary_threshold is not None
+            and reference_close
+            and e.cash_amount / reference_close >= extraordinary_threshold
+            and kind != "special"
+        ):
+            row["dividend_kind"] = kind = "special"
+            row["dividend_class_basis"] = f"threshold_{extraordinary_threshold:g}"
+        row["in_convention"] = _in_convention(e.entitlement_type, kind, convention)
+        if e.record_status != "active":
+            reason = "conflicting_records" if e.record_status == "ambiguous" else e.record_status
+            row.update(status="inactive", status_reason=reason, in_convention=False)
+            if e.record_status == "ambiguous":
+                row.update(status="unresolved", in_convention=True)
+            rows.append(row)
+            continue
+        if e.status == "not_adjusted":
+            row.update(status="not_adjusted", price_factor=1.0, volume_factor=1.0)
+            row["in_convention"] = False
+        elif e.entitlement_type in SHARE_EVENTS and e.status == "supported":
+            row.update(
+                status="applied",
+                status_reason=None,
+                price_factor=e.old_shares / e.new_shares,
+                volume_factor=e.new_shares / e.old_shares,
+            )
+        elif e.entitlement_type == "cash_dividend" and e.status == "supported":
+            row["volume_factor"] = 1.0
+            if (e.symbol, ex) in share_days:
+                row["status_reason"] = "same_day_cash_and_share_event"
+            elif not reference_close:
+                row["status_reason"] = (
+                    "reference_price_missing"
+                    if ref is None
+                    else f"reference_{ref.reference_status}"
+                )
+            elif e.cash_amount >= reference_close:
+                row["status_reason"] = "dividend_not_below_reference"
+            else:
+                row["price_factor"] = 1 - e.cash_amount / reference_close
+                row["status"] = "applied" if row["in_convention"] else "not_in_convention"
+                row["status_reason"] = None
+            if row["status"] == "unresolved" and not row["in_convention"]:
+                row["status"] = "not_in_convention"
+        elif e.entitlement_type in CAPITAL_EVENTS:
+            terms = reviewed.get((e.symbol, ex, e.entitlement_type))
+            if terms is not None:
+                _apply_reviewed(row, terms, reference_close)
+        elif e.entitlement_type == "cash_dividend":
+            row["status"] = "unresolved" if row["in_convention"] else "not_in_convention"
+        else:
+            # An unreadable share event or subject may change the price basis: never skip it.
+            row["in_convention"] = e.entitlement_type in SHARE_EVENTS or e.status == "unrecognized"
+            row["status"] = "unresolved" if row["in_convention"] else "not_adjusted"
+        rows.append(row)
+    frame = pd.DataFrame(rows, columns=FACTOR_COLUMNS)
+    return frame.sort_values(["symbol", "ex_date", "entitlement_id"], ignore_index=True)
+
+
+def _apply_reviewed(row: dict, terms: ReviewedTerms, reference_close: float | None) -> None:
+    row["evidence_ref"] = (
+        f"{terms.evidence_ref} ({terms.evidence_url}, sha256 {terms.evidence_sha256})"
+    )
+    if terms.price_factor is not None:
+        row.update(
+            status="applied",
+            status_reason="reviewed_terms",
+            price_factor=terms.price_factor,
+            volume_factor=1.0,
+        )
+        return
+    if not reference_close:
+        row["status_reason"] = "reference_price_missing"
+        return
+    held, new, issue = terms.rights_held, terms.rights_new, terms.issue_price
+    terp = (held * reference_close + new * issue) / (held + new)
+    if terp >= reference_close:
+        row["status_reason"] = "rights_issue_price_not_below_reference"
+        return
+    row.update(
+        status="applied",
+        status_reason="reviewed_terms",
+        price_factor=terp / reference_close,
+        volume_factor=(held + new) / held,
+    )
+
+
+def _check_basis(prices: pd.DataFrame, price_basis: str) -> None:
+    if price_basis not in PRICE_BASES:
+        raise IncompatibleAdjustmentError(
+            f"price_basis must be one of {PRICE_BASES}; {price_basis!r} prices can't be "
+            "adjusted again without double-counting"
+        )
+    declared = prices.attrs.get("price_basis")
+    if declared is not None and declared != price_basis:
+        raise IncompatibleAdjustmentError(
+            f"These prices declare price_basis={declared!r}, not {price_basis!r}"
+        )
+    if prices.attrs.get("dsc_adjustment") or any(c.startswith("adj_") for c in prices.columns):
+        raise IncompatibleAdjustmentError("These prices were already adjusted by the lake")
+    if DERIVATIVE_COLUMNS & set(prices.columns):
+        raise IncompatibleAdjustmentError(
+            "Equity factors never apply to futures or options; contract adjustments follow "
+            "NSE F&O circulars"
+        )
+
+
+def adjust_prices(
+    prices: pd.DataFrame,
+    factors: pd.DataFrame,
+    *,
+    price_basis: str,
+    convention: str,
+    anchor=None,
+    on_unresolved: str = "raise",
+) -> pd.DataFrame:
+    """Add adjusted columns next to the untouched raw ones. See the module docstring.
+
+    With provider_adjusted prices, share factors are already in the prices and are
+    skipped (recorded, not silently reapplied); reviewed capital factors are rejected because
+    the provider may already have applied its own. Unresolved events the convention needs raise
+    UnresolvedAdjustmentError, or with on_unresolved="flag" set `continuity_break` on the
+    first session on or after their ex-date.
+    """
+    if convention not in CONVENTIONS:
+        raise ValueError(f"convention must be one of {CONVENTIONS}, not {convention!r}")
+    if on_unresolved not in ("raise", "flag"):
+        raise ValueError("on_unresolved must be 'raise' or 'flag'")
+    _check_basis(prices, price_basis)
+    if not factors.empty and set(factors["convention"]) != {convention}:
+        raise IncompatibleAdjustmentError("Factors were computed for a different convention")
+    factors = factors[factors["symbol"].isin(prices["symbol"].unique())]
+    use = factors[(factors["status"] == "applied") & factors["in_convention"]]
+    skipped_share = use["entitlement_type"].isin(SHARE_EVENTS)
+    if price_basis == "provider_adjusted":
+        if use["entitlement_type"].isin(CAPITAL_EVENTS).any():
+            raise IncompatibleAdjustmentError(
+                "The provider's treatment of rights/demergers is unknown; adjust raw prices instead"
+            )
+        use = use[~skipped_share]
+    breaks = factors[(factors["status"] == "unresolved") & factors["in_convention"]]
+    if not breaks.empty and on_unresolved == "raise":
+        raise UnresolvedAdjustmentError(breaks)
+
+    adjusted = []
+    for symbol, rows in prices.groupby("symbol", sort=False):
+        rows = rows.sort_values("date").reset_index(drop=True)
+        dates = pd.to_datetime(rows["date"])
+        anchor_day = pd.Timestamp(anchor) if anchor is not None else dates.max()
+        events = use[use["symbol"] == symbol]
+        price_day, volume_day = {}, {}
+        for ex, group in events.groupby("ex_date"):
+            cash = group["entitlement_type"] == "cash_dividend"
+            other = math.prod(group.loc[~cash, "price_factor"])
+            dividend = 1 - sum(1 - group.loc[cash, "price_factor"])
+            price_day[ex] = other * dividend
+            volume_day[ex] = math.prod(group["volume_factor"])
+
+        price_factor = _relative_factors(dates, price_day, anchor_day)
+        volume_factor = _relative_factors(dates, volume_day, anchor_day)
+        for column in PRICE_COLUMNS:
+            if column in rows:
+                rows[f"adj_{column}"] = rows[column] * price_factor
+        if "volume" in rows:
+            rows["adj_volume"] = rows["volume"] * volume_factor
+        rows["price_factor"] = price_factor
+        rows["volume_factor"] = volume_factor
+        rows["continuity_break"] = False
+        for ex in breaks.loc[breaks["symbol"] == symbol, "ex_date"].dropna().unique():
+            after = dates >= ex
+            if after.any() and dates.min() < ex:
+                rows.loc[after.idxmax(), "continuity_break"] = True
+        rows["price_basis"] = price_basis
+        rows["adjustment_convention"] = convention
+        rows["anchor_date"] = anchor_day
+        rows["factor_version"] = FACTOR_VERSION
+        adjusted.append(rows)
+    frame = (
+        pd.concat(adjusted, ignore_index=True)
+        if adjusted
+        else prices.head(0).assign(price_factor=pd.Series(dtype=float))
+    )
+    frame.attrs["dsc_adjustment"] = {
+        "price_basis": price_basis,
+        "convention": convention,
+        "factor_version": FACTOR_VERSION,
+        "provider_applied_share_events": int(skipped_share.sum())
+        if price_basis == "provider_adjusted"
+        else 0,
+    }
+    return frame
+
+
+def _after(day, table: dict) -> float:
+    """Product of the factors of events strictly after `day`."""
+    return math.prod(f for ex, f in table.items() if ex > day)
+
+
+def _relative_factors(dates: pd.Series, table: dict, anchor: pd.Timestamp) -> pd.Series:
+    at_anchor = _after(anchor, table)
+    return dates.map(lambda day: _after(day, table) / at_anchor)
+
+
+HOLDING_COLUMNS = [
+    "symbol",
+    "ex_date",
+    "record_date",
+    "action_id",
+    "entitlement_id",
+    "entitlement_type",
+    "shares_before",
+    "shares_after",
+    "share_delta",
+    "fractional_shares",
+    "cash_amount",
+    "currency",
+    "payment_date",
+    "status",
+    "status_reason",
+]
+
+
+def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, float]) -> pd.DataFrame:
+    """Cash and share entitlements for a holder who keeps `holdings` (shares per symbol).
+
+    Shares are those held at the close of the last session before each ex-date, carried from
+    event to event with no trades. These are quantities, not prices: value them with raw
+    prices. Combining them with split-adjusted or total-return prices counts the benefit twice.
+    Fractional bonus/split entitlements are reported, not credited (issuers sell fractions and
+    pay cash later; that amount is unknown). Cash is due on `payment_date`, which NSE's action
+    records do not give, so it stays null rather than being set to the ex-date.
+    """
+    rows = []
+    active = entitlements[
+        (entitlements["record_status"] == "active") & entitlements["ex_date"].notna()
+    ].sort_values(["symbol", "ex_date", "component"])
+    for symbol, shares in holdings.items():
+        held = float(shares)
+        for e in active[active["symbol"] == symbol].itertuples():
+            row = {
+                "symbol": symbol,
+                "ex_date": e.ex_date,
+                "record_date": e.record_date,
+                "action_id": e.action_id,
+                "entitlement_id": e.entitlement_id,
+                "entitlement_type": e.entitlement_type,
+                "shares_before": held,
+                "shares_after": held,
+                "share_delta": 0.0,
+                "fractional_shares": 0.0,
+                "cash_amount": None,
+                "currency": None,
+                "payment_date": e.payment_date,
+                "status": e.status,
+                "status_reason": e.status_reason,
+            }
+            if e.status == "supported" and e.entitlement_type in SHARE_EVENTS:
+                exact = held * e.new_shares / e.old_shares
+                whole = math.floor(exact + 1e-9)
+                row.update(shares_after=float(whole), share_delta=whole - held)
+                row["fractional_shares"] = round(exact - whole, 9)
+                if row["fractional_shares"] > 0:
+                    row["status_reason"] = "fractional_entitlement_cash_unknown"
+                held = float(whole)
+            elif e.status == "supported" and e.entitlement_type == "cash_dividend":
+                row.update(cash_amount=held * e.cash_amount, currency=e.currency)
+                if pd.isna(e.payment_date):
+                    row["status_reason"] = "payment_date_unknown"
+            rows.append(row)
+    return pd.DataFrame(rows, columns=HOLDING_COLUMNS)
+
+
+COMPARISON_COLUMNS = [
+    "symbol",
+    "date",
+    "kind",
+    "ledger_value",
+    "provider_value",
+    "provider_value_raw_basis",
+    "relative_difference",
+    "status",
+]
+
+
+def compare_provider_actions(
+    entitlements: pd.DataFrame, provider_actions: pd.DataFrame, *, tolerance: float = 0.005
+) -> pd.DataFrame:
+    """Compare ledger dividends and share ratios with a provider's (e.g. Yahoo) actions.
+
+    Yahoo restates past dividends for later splits/bonuses, so its amounts are converted back
+    with the ledger's later share ratios before comparing. This is secondary evidence only;
+    a mismatch means someone must look, not that either side is right.
+    """
+    active = entitlements[
+        (entitlements["record_status"] == "active")
+        & (entitlements["status"] == "supported")
+        & entitlements["ex_date"].notna()
+    ]
+    rows = []
+    for symbol in sorted(set(active["symbol"]) | set(provider_actions["symbol"])):
+        ledger = active[active["symbol"] == symbol]
+        provider = provider_actions[provider_actions["symbol"] == symbol]
+        shares = ledger[ledger["entitlement_type"].isin(SHARE_EVENTS)]
+        share_by_day = shares.groupby("ex_date")["share_ratio"].prod().to_dict()
+        cash_by_day = (
+            ledger[ledger["entitlement_type"] == "cash_dividend"]
+            .groupby("ex_date")["cash_amount"]
+            .sum()
+            .to_dict()
+        )
+        provider_cash = provider[provider["dividend"] > 0].set_index("date")["dividend"].to_dict()
+        provider_split = (
+            provider[provider["split_ratio"] != 1.0].set_index("date")["split_ratio"].to_dict()
+        )
+
+        for kind, mine, theirs, convert in (
+            ("dividend", cash_by_day, provider_cash, True),
+            ("share_ratio", share_by_day, provider_split, False),
+        ):
+            for day in sorted(set(mine) | set(theirs)):
+                value, other = mine.get(day), theirs.get(day)
+                raw = (
+                    None if other is None else other * (_after(day, share_by_day) if convert else 1)
+                )
+                if value is None:
+                    status, diff = "missing_in_ledger", None
+                elif other is None:
+                    status, diff = "missing_in_provider", None
+                else:
+                    diff = abs(raw - value) / value
+                    status = "match" if diff <= tolerance else "mismatch"
+                rows.append(
+                    {
+                        "symbol": symbol,
+                        "date": pd.Timestamp(day),
+                        "kind": kind,
+                        "ledger_value": value,
+                        "provider_value": other,
+                        "provider_value_raw_basis": raw,
+                        "relative_difference": diff,
+                        "status": status,
+                    }
+                )
+    return pd.DataFrame(rows, columns=COMPARISON_COLUMNS)

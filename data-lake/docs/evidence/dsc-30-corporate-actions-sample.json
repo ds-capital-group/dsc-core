@@ -1,0 +1,1109 @@
+{
+  "issue": "DSC-30",
+  "generated_at": "2026-10-19T11:26:43+00:00",
+  "status": "Limited sample reconciliation; not a completeness or rights claim",
+  "review": {
+    "reviewed_on": "2026-10-19",
+    "sources_checked": {
+      "nse_corporate_actions": "https://www.nseindia.com/api/corporates-corporateActions: 200 JSON without cookies; whole symbol history in one call (earliest sampled ex-date 2005-05-12) plus announced future ex-dates; caBroadcastDate null in every sampled record (897 market-wide records for Sep-2024 and all four symbols).",
+      "nse_announcements": "https://www.nseindia.com/api/corporate-announcements: 200 JSON; exchdisstime from about 2020, an_dt times earlier, 00:00:00 for the oldest notices; RELIANCE history 2004-12-13 to 2026-10-17 in one 2.9 MB call. Whether long histories are capped is unknown.",
+      "nse_bhavcopy": "Legacy cmDDMONYYYYbhav.csv.zip available 2000-01-03 (no ISIN column) to 2024-07-05; UDiFF from 2024-07-05; 404 on non-sessions. PREVCLOSE/PrvsClsgPric on ex-dates is unadjusted (RELIANCE 28-Oct-2024 bonus: 2655.70; HDFCBANK 19-Sep-2019 split: 2187.75).",
+      "bse_and_issuer_ir": "Not used. No reconciliation against BSE filings or issuer investor-relations documents was performed."
+    },
+    "findings": [
+      "Every applied split/bonus factor matches NSE's own ex-date close/previous close within a normal one-day market move (RELIANCE 2017 and 2024 bonuses, HDFCBANK 2019 split and 2025 bonus, TATASTEEL 2022 split).",
+      "HDFCBANK: Yahoo split-adjusted closes converted back with the ledger's later share ratios equal NSE raw previous closes exactly for all 13 ex-date sessions 2017-2026, and all 13 Yahoo dividends/ratios match.",
+      "RELIANCE, TATASTEEL and ITC show constant Yahoo-vs-NSE gaps that change only at rights issues and demergers (RELIANCE 8.5667% before the 2020-05-13 rights, 7.7% before the 2023-07-20 demerger; TATASTEEL 4.7263% before the 2018-01-31 rights; ITC 3.7085% before the 2025-01-06 demerger). Yahoo applies its own factors to those events; the ledger leaves them unresolved.",
+      "The 4 Yahoo dividend mismatches are the same rights-issue restatements (0.939% RELIANCE 2017-2019, 4.726% TATASTEEL 2017), not ledger amount errors.",
+      "NSE record isin/faceVal are not event-time values: HDFCBANK's records carry INE040A01018 while the ex-date bhavcopies show INE040A01026 (2017-2019) and INE040A01034 (2025); TATASTEEL's show INE081A01012 while today's list has INE081A01020.",
+      "Empty answers: ETERNAL (a current listing that never paid dividends) is accepted as no actions; TATAMOTORS (renamed TMPV) and unknown symbols return the same [] and are refused without coverage.",
+      "After-close availability: the RELIANCE 2024 bonus record-date notice was disseminated 16-Oct-2024 20:04:09 India time; the ledger hides it at 20:00 and shows it at 20:10, and next_session maps it to 17-Oct-2024."
+    ],
+    "verified_coverage": "Four NSE symbols (RELIANCE, HDFCBANK, TATASTEEL, ITC): ledger ex-dates 2005-05-12 to 2026-06-19; factors and raw references for ex-dates 2017-01-01 to 2026-06-19 (56 distinct bhavcopy sessions).",
+    "unknowns": [
+      "Completeness of NSE's corporate-action feed for other symbols, before 2005, after renames and for delisted securities.",
+      "Terms of rights issues, demergers, mergers and percent-of-face-value dividends (unresolved by design).",
+      "Payment dates (not in the action records) and cash paid for fractional entitlements.",
+      "Exact NSE publication time of bhavcopy files.",
+      "Whether NSE edits records in place without a visible revision; detected only when the lake re-observes.",
+      "Independent BSE/issuer reconciliation."
+    ],
+    "usage_terms": {
+      "checked": [
+        {
+          "url": "https://www.nseindia.com/static/nse-terms-of-use",
+          "sha256": "96f73fc89f39be5f3cccdfd9a92f029d85a21c9fab1feb1d2da48f99f85ef1f8",
+          "relevant": "Prohibits systematic or automated data collection (scraping, data mining, extraction, harvesting); prohibits use for gaming, virtual trading or simulation activities; no reproduction or redistribution without prior written permission."
+        },
+        {
+          "url": "https://www.nseindia.com/static/nse-copyright",
+          "sha256": "9ca98508d4afa268824caef12fce6ebe35a0defcec3321639e97dbcc54c4eff6",
+          "relevant": "Download permitted for personal, non-commercial or educational purposes with acknowledgement."
+        },
+        {
+          "url": "https://www.nseindia.com/static/market-data/nse-data-policy",
+          "sha256": "6206d9ef2eb789196bdfae8448f4a5eb573a54daae8480e82386ae1707dd82e2",
+          "relevant": "Commercial use of market data is licensed by NSE Data; subscribers may not redistribute."
+        }
+      ],
+      "status": "Unresolved. Hashes are of the HTML pages as served; the pages are dynamic, so later hashes may differ without a policy change."
+    }
+  },
+  "factor_window_from": "2017-01-01",
+  "symbols": [
+    {
+      "symbol": "NSE:RELIANCE",
+      "files": [
+        {
+          "url": "https://www.nseindia.com/api/corporates-corporateActions?index=equities&symbol=RELIANCE&from_date=01-01-1990&to_date=20-10-2027",
+          "sha256": "f3b37c70494f424f27fabd31e1381e8cfcfb6e2f9ec90afc24058baebd0c70a8",
+          "bytes": 8472
+        },
+        {
+          "url": "https://www.nseindia.com/api/corporate-announcements?index=equities&symbol=RELIANCE&from_date=12-01-2005&to_date=19-10-2026",
+          "sha256": "056aa561611feeb8ac087d252a9ae19abb0ee92f6cb959a3f2b31d26c9d5685f",
+          "bytes": 2893643
+        }
+      ],
+      "actions": 28,
+      "ex_date_range": [
+        "2005-05-12",
+        "2026-06-05"
+      ],
+      "entitlements_by_type_and_status": [
+        {
+          "entitlement_type": "bonus",
+          "status": "supported",
+          "n": 3
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "supported",
+          "n": 22
+        },
+        {
+          "entitlement_type": "demerger",
+          "status": "unresolved",
+          "n": 1
+        },
+        {
+          "entitlement_type": "meeting",
+          "status": "not_adjusted",
+          "n": 1
+        },
+        {
+          "entitlement_type": "rights",
+          "status": "unresolved",
+          "n": 1
+        }
+      ],
+      "timestamp_confidence": {
+        "exchange_announcement_time": 16,
+        "exchange_dissemination": 8,
+        "announcement_date_only": 2,
+        "lake_first_seen": 2
+      },
+      "unresolved": [
+        {
+          "ex_date": "2020-05-13",
+          "type": "rights",
+          "terms": "1 new for every 15 held; premium Rs 1247",
+          "reason": "needs_reviewed_terms"
+        },
+        {
+          "ex_date": "2023-07-20",
+          "type": "demerger",
+          "terms": "Demerger",
+          "reason": "needs_reviewed_terms"
+        }
+      ],
+      "factor_status": [
+        {
+          "entitlement_type": "bonus",
+          "status": "applied",
+          "n": 2
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "applied",
+          "n": 10
+        },
+        {
+          "entitlement_type": "demerger",
+          "status": "unresolved",
+          "n": 1
+        },
+        {
+          "entitlement_type": "rights",
+          "status": "unresolved",
+          "n": 1
+        }
+      ],
+      "reference_files": [
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2017/JUL/cm13JUL2017bhav.csv.zip",
+          "sha256": "a6bb797332d390767f40014dbaffe829b9ad821a393a47213bb69ccd349a293c"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2017/SEP/cm07SEP2017bhav.csv.zip",
+          "sha256": "90de686d2082617a8e1892460df5dd5ce5f3013c303fb156677ffaacee339316"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2018/JUN/cm27JUN2018bhav.csv.zip",
+          "sha256": "bacde5135ee497adc4493b8ef8f4fdeb871e160255949b107a1645642cf39b86"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2019/AUG/cm02AUG2019bhav.csv.zip",
+          "sha256": "81448c94d0fca6352e7ca337aa218070b40170ee98275059e751c1c7107f8d53"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2020/MAY/cm13MAY2020bhav.csv.zip",
+          "sha256": "36589b0e763079ccb3599443b37c51ba361d6e97b0c59e6264f73444f4daae44"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2020/JUL/cm02JUL2020bhav.csv.zip",
+          "sha256": "135b8fe038e290c96ddfed87e8b2a1bb911058238912b8264fd44238d8ead48f"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2021/JUN/cm11JUN2021bhav.csv.zip",
+          "sha256": "906d47cf21cf9f637040a1d80451ded2317d454f9bc368b5e5eb653d438cde75"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2022/AUG/cm18AUG2022bhav.csv.zip",
+          "sha256": "20f8c0b3b49c6c59ec245b5367f1b111a7051434bcefa684166cc78ac3d3c7d8"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/JUL/cm20JUL2023bhav.csv.zip",
+          "sha256": "17599cfb64e33f60c53feb58055caf9406aaf2cc8c71d2298a9f3e871692969b"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/AUG/cm21AUG2023bhav.csv.zip",
+          "sha256": "a158bb655fa9c021b4fb09daa4b9f52440e3a0640ad8a9dc6354476bf4b740e1"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20240819_F_0000.csv.zip",
+          "sha256": "f4d760d28163e9af3c8a917ded7c6fe23b05039e045f81fe005f089be9d5979e"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20241028_F_0000.csv.zip",
+          "sha256": "d7864c97d02bdbbcf25c7d33cdaa3bf1575808ebaa3d5b64a25b9cff05320c37"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250814_F_0000.csv.zip",
+          "sha256": "ec5057b55adafdf30bdc1fa575793c37a63e62723866f70e732f13d3dc62b689"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20260605_F_0000.csv.zip",
+          "sha256": "120156b35ac42eace0520882dd2efb376265f2e26139a7d6f32521074a6db903"
+        }
+      ],
+      "share_event_checks": [
+        {
+          "ex_date": "2017-09-07",
+          "type": "bonus",
+          "price_factor": 0.5,
+          "nse_close_over_prev_close": 0.497204,
+          "market_move_after_factor": -0.005591,
+          "bhavcopy_isin": "INE002A01018"
+        },
+        {
+          "ex_date": "2024-10-28",
+          "type": "bonus",
+          "price_factor": 0.5,
+          "nse_close_over_prev_close": 0.502448,
+          "market_move_after_factor": 0.004895,
+          "bhavcopy_isin": "INE002A01018"
+        }
+      ],
+      "yahoo_basis_vs_nse_raw": [
+        {
+          "session": "2017-07-12",
+          "nse_raw_prev_close": 1511.1,
+          "yahoo_close_times_later_share_ratios": 1381.6482,
+          "relative_difference": 0.085667
+        },
+        {
+          "session": "2017-09-06",
+          "nse_raw_prev_close": 1645.4,
+          "yahoo_close_times_later_share_ratios": 1504.443,
+          "relative_difference": 0.085667
+        },
+        {
+          "session": "2018-06-26",
+          "nse_raw_prev_close": 978.95,
+          "yahoo_close_times_later_share_ratios": 895.086,
+          "relative_difference": 0.085667
+        },
+        {
+          "session": "2019-08-01",
+          "nse_raw_prev_close": 1180.25,
+          "yahoo_close_times_later_share_ratios": 1079.1412,
+          "relative_difference": 0.085667
+        },
+        {
+          "session": "2020-05-12",
+          "nse_raw_prev_close": 1479.25,
+          "yahoo_close_times_later_share_ratios": 1352.5266,
+          "relative_difference": 0.085667
+        },
+        {
+          "session": "2020-07-01",
+          "nse_raw_prev_close": 1737.6,
+          "yahoo_close_times_later_share_ratios": 1603.8042,
+          "relative_difference": 0.077
+        },
+        {
+          "session": "2021-06-10",
+          "nse_raw_prev_close": 2183.0,
+          "yahoo_close_times_later_share_ratios": 2014.9083,
+          "relative_difference": 0.077
+        },
+        {
+          "session": "2022-08-17",
+          "nse_raw_prev_close": 2665.15,
+          "yahoo_close_times_later_share_ratios": 2459.9326,
+          "relative_difference": 0.077
+        },
+        {
+          "session": "2023-07-19",
+          "nse_raw_prev_close": 2841.85,
+          "yahoo_close_times_later_share_ratios": 2623.0266,
+          "relative_difference": 0.077
+        },
+        {
+          "session": "2023-08-18",
+          "nse_raw_prev_close": 2556.8,
+          "yahoo_close_times_later_share_ratios": 2556.8,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2024-08-16",
+          "nse_raw_prev_close": 2956.4,
+          "yahoo_close_times_later_share_ratios": 2956.3999,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2024-10-25",
+          "nse_raw_prev_close": 2655.7,
+          "yahoo_close_times_later_share_ratios": 2655.7,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2025-08-13",
+          "nse_raw_prev_close": 1382.6,
+          "yahoo_close_times_later_share_ratios": 1382.6,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2026-06-04",
+          "nse_raw_prev_close": 1303.7,
+          "yahoo_close_times_later_share_ratios": 1303.7,
+          "relative_difference": 0.0
+        }
+      ],
+      "yahoo_action_comparison": {
+        "match": 9,
+        "mismatch": 3
+      },
+      "yahoo_action_differences": [
+        {
+          "symbol": "NSE:RELIANCE",
+          "date": "2017-07-13",
+          "kind": "dividend",
+          "ledger_value": 11.0,
+          "provider_value": 2.724178,
+          "provider_value_raw_basis": 10.896712,
+          "relative_difference": 0.009389818181818105,
+          "status": "mismatch"
+        },
+        {
+          "symbol": "NSE:RELIANCE",
+          "date": "2018-06-27",
+          "kind": "dividend",
+          "ledger_value": 6.0,
+          "provider_value": 2.97183,
+          "provider_value_raw_basis": 5.94366,
+          "relative_difference": 0.009389999999999935,
+          "status": "mismatch"
+        },
+        {
+          "symbol": "NSE:RELIANCE",
+          "date": "2019-08-02",
+          "kind": "dividend",
+          "ledger_value": 6.5,
+          "provider_value": 3.219483,
+          "provider_value_raw_basis": 6.438966,
+          "relative_difference": 0.009389846153846193,
+          "status": "mismatch"
+        }
+      ],
+      "after_close_availability": {
+        "ex_date": "2024-10-28",
+        "visible_at_2024-10-16T20:00+05:30": 0,
+        "visible_at_2024-10-16T20:10+05:30": 1,
+        "available_at": "2024-10-16 14:34:09+00:00",
+        "next_session": "2024-10-17"
+      },
+      "outcome": "reconciled"
+    },
+    {
+      "symbol": "NSE:HDFCBANK",
+      "files": [
+        {
+          "url": "https://www.nseindia.com/api/corporates-corporateActions?index=equities&symbol=HDFCBANK&from_date=01-01-1990&to_date=20-10-2027",
+          "sha256": "c538913b34462ec69d8079c1fd70667e7d9afa61269ee356309bc4ba2e43ee1d",
+          "bytes": 8070
+        },
+        {
+          "url": "https://www.nseindia.com/api/corporate-announcements?index=equities&symbol=HDFCBANK&from_date=26-01-2005&to_date=19-10-2026",
+          "sha256": "2aef3e90d515560f78c016327016f8bf99fc127a19ceb44605947a8d7198e291",
+          "bytes": 1627184
+        }
+      ],
+      "actions": 27,
+      "ex_date_range": [
+        "2005-05-26",
+        "2026-06-19"
+      ],
+      "entitlements_by_type_and_status": [
+        {
+          "entitlement_type": "bonus",
+          "status": "supported",
+          "n": 1
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "supported",
+          "n": 22
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "unresolved",
+          "n": 1
+        },
+        {
+          "entitlement_type": "meeting",
+          "status": "not_adjusted",
+          "n": 1
+        },
+        {
+          "entitlement_type": "split",
+          "status": "supported",
+          "n": 2
+        }
+      ],
+      "timestamp_confidence": {
+        "exchange_announcement_time": 10,
+        "lake_first_seen": 8,
+        "exchange_dissemination": 8,
+        "announcement_date_only": 1
+      },
+      "unresolved": [
+        {
+          "ex_date": "2005-05-26",
+          "type": "cash_dividend",
+          "terms": "Dividend-45%",
+          "reason": "percent_of_face_value"
+        }
+      ],
+      "factor_status": [
+        {
+          "entitlement_type": "bonus",
+          "status": "applied",
+          "n": 1
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "applied",
+          "n": 11
+        },
+        {
+          "entitlement_type": "split",
+          "status": "applied",
+          "n": 1
+        }
+      ],
+      "reference_files": [
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2017/JUN/cm29JUN2017bhav.csv.zip",
+          "sha256": "0ccf3aafe7b973eb42d947a20737ac4e4bc4ebecb4ba9e4144224cacd6dde45d"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2018/MAY/cm31MAY2018bhav.csv.zip",
+          "sha256": "99d58a092e6e4113db992403ce1a79a1cf396e12427cc6bd13cc35c34843f182"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2019/JUN/cm20JUN2019bhav.csv.zip",
+          "sha256": "8b9931e5f32353b2b8e5b2c79a08a8e1ded536e4d271446c3aa9c963a1f7251b"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2019/AUG/cm01AUG2019bhav.csv.zip",
+          "sha256": "4a6df1449a8f29e346405bda1cf32e752affb742228d3523d0cd8396ebbd190c"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2019/SEP/cm19SEP2019bhav.csv.zip",
+          "sha256": "4e6605bd0b1e8fba87e921e460dc1591fc135991d1e518b3feaf6e86e496fa77"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2021/JUN/cm29JUN2021bhav.csv.zip",
+          "sha256": "952908fc8cafe56d2c6f5905bf2b1b5d5da9477f7a7ce6a6a4e4b07d80324f9b"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2022/MAY/cm12MAY2022bhav.csv.zip",
+          "sha256": "427be19f61178c58819932cc833d175ddd8e0ef8af71b41e8160584610afbb37"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/MAY/cm16MAY2023bhav.csv.zip",
+          "sha256": "7c32ffbac5874859c60677b29b2e21a3a6d284e2aacfa018bceb1cabc7cd25d2"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/MAY/cm10MAY2024bhav.csv.zip",
+          "sha256": "6fcd7a8b3081515865c2cae8fca23c43d86623c5c752e60a37a9ee460465373c"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250627_F_0000.csv.zip",
+          "sha256": "312c318a7c5951771031dbfcfbee56acad02e26f38fd0b63c2c29e9983d8517c"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250725_F_0000.csv.zip",
+          "sha256": "bfcfb21d7b3efad91121def0228c3489fa11d1714b41fbee9df151ee8147d9a4"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250826_F_0000.csv.zip",
+          "sha256": "fea96c131d1eea45452d257884764e4fffd4fc635e0fb0d02903980b2c77bf50"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20260619_F_0000.csv.zip",
+          "sha256": "93b9f4158e0d8c9e313ed16825766cb0bf978af3744e505da1e3b5fdc0dcdfd0"
+        }
+      ],
+      "share_event_checks": [
+        {
+          "ex_date": "2019-09-19",
+          "type": "split",
+          "price_factor": 0.5,
+          "nse_close_over_prev_close": 0.50328,
+          "market_move_after_factor": 0.006559,
+          "bhavcopy_isin": "INE040A01026"
+        },
+        {
+          "ex_date": "2025-08-26",
+          "type": "bonus",
+          "price_factor": 0.5,
+          "nse_close_over_prev_close": 0.495596,
+          "market_move_after_factor": -0.008808,
+          "bhavcopy_isin": "INE040A01034"
+        }
+      ],
+      "yahoo_basis_vs_nse_raw": [
+        {
+          "session": "2017-06-28",
+          "nse_raw_prev_close": 1666.45,
+          "yahoo_close_times_later_share_ratios": 1666.45,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2018-05-30",
+          "nse_raw_prev_close": 2048.35,
+          "yahoo_close_times_later_share_ratios": 2048.3501,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2019-06-19",
+          "nse_raw_prev_close": 2428.35,
+          "yahoo_close_times_later_share_ratios": 2428.3501,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2019-07-31",
+          "nse_raw_prev_close": 2251.65,
+          "yahoo_close_times_later_share_ratios": 2251.6499,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2019-09-18",
+          "nse_raw_prev_close": 2187.75,
+          "yahoo_close_times_later_share_ratios": 2187.75,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2021-06-28",
+          "nse_raw_prev_close": 1508.35,
+          "yahoo_close_times_later_share_ratios": 1508.35,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2022-05-11",
+          "nse_raw_prev_close": 1348.6,
+          "yahoo_close_times_later_share_ratios": 1348.6,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2023-05-15",
+          "nse_raw_prev_close": 1675.8,
+          "yahoo_close_times_later_share_ratios": 1675.8,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2024-05-09",
+          "nse_raw_prev_close": 1447.5,
+          "yahoo_close_times_later_share_ratios": 1447.5,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2025-06-26",
+          "nse_raw_prev_close": 2021.8,
+          "yahoo_close_times_later_share_ratios": 2021.8,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2025-07-24",
+          "nse_raw_prev_close": 2014.2,
+          "yahoo_close_times_later_share_ratios": 2014.2,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2025-08-25",
+          "nse_raw_prev_close": 1964.1,
+          "yahoo_close_times_later_share_ratios": 1964.1,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2026-06-18",
+          "nse_raw_prev_close": 799.0,
+          "yahoo_close_times_later_share_ratios": 799.0,
+          "relative_difference": 0.0
+        }
+      ],
+      "yahoo_action_comparison": {
+        "match": 13
+      },
+      "yahoo_action_differences": [],
+      "outcome": "reconciled"
+    },
+    {
+      "symbol": "NSE:TATASTEEL",
+      "files": [
+        {
+          "url": "https://www.nseindia.com/api/corporates-corporateActions?index=equities&symbol=TATASTEEL&from_date=01-01-1990&to_date=20-10-2027",
+          "sha256": "0186fc784198f31c681d513bb7e1b9e7db9525aabcaa3cdbf30266855d9beaab",
+          "bytes": 7887
+        },
+        {
+          "url": "https://www.nseindia.com/api/corporate-announcements?index=equities&symbol=TATASTEEL&from_date=07-02-2005&to_date=19-10-2026",
+          "sha256": "95af2b9e84280a373e01f208fb996e83c933078d07c6c1669fa787be156ce413",
+          "bytes": 2105696
+        }
+      ],
+      "actions": 25,
+      "ex_date_range": [
+        "2005-06-07",
+        "2026-06-12"
+      ],
+      "entitlements_by_type_and_status": [
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "supported",
+          "n": 18
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "unresolved",
+          "n": 4
+        },
+        {
+          "entitlement_type": "rights",
+          "status": "unresolved",
+          "n": 2
+        },
+        {
+          "entitlement_type": "split",
+          "status": "supported",
+          "n": 1
+        }
+      ],
+      "timestamp_confidence": {
+        "lake_first_seen": 11,
+        "exchange_dissemination": 7,
+        "exchange_announcement_time": 6,
+        "announcement_date_only": 1
+      },
+      "unresolved": [
+        {
+          "ex_date": "2005-06-07",
+          "type": "cash_dividend",
+          "terms": "Dividend-130%",
+          "reason": "percent_of_face_value"
+        },
+        {
+          "ex_date": "2006-05-26",
+          "type": "cash_dividend",
+          "terms": "Dividend-130%",
+          "reason": "percent_of_face_value"
+        },
+        {
+          "ex_date": "2007-06-08",
+          "type": "cash_dividend",
+          "terms": "Div",
+          "reason": "amount_not_stated"
+        },
+        {
+          "ex_date": "2007-10-29",
+          "type": "rights",
+          "terms": "1 new for every 5 held",
+          "reason": "needs_reviewed_terms"
+        },
+        {
+          "ex_date": "2008-07-18",
+          "type": "cash_dividend",
+          "terms": "Dividend - 160%",
+          "reason": "percent_of_face_value"
+        },
+        {
+          "ex_date": "2018-01-31",
+          "type": "rights",
+          "terms": "4 new for every 25 held; premium Rs 500",
+          "reason": "needs_reviewed_terms"
+        }
+      ],
+      "factor_status": [
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "applied",
+          "n": 10
+        },
+        {
+          "entitlement_type": "rights",
+          "status": "unresolved",
+          "n": 1
+        },
+        {
+          "entitlement_type": "split",
+          "status": "applied",
+          "n": 1
+        }
+      ],
+      "reference_files": [
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2017/JUL/cm20JUL2017bhav.csv.zip",
+          "sha256": "da9aa766c4acc99a963a36a39f79dc8521730d6c0605b13d8a2ec46c9ce945d8"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2018/JAN/cm31JAN2018bhav.csv.zip",
+          "sha256": "0a1f4347b287ec8700f531bc09c2a15bcf37b84ea6453d30639cde5e01a14509"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2018/JUL/cm05JUL2018bhav.csv.zip",
+          "sha256": "92a817083c43137416adb2d22f4ab44d79b7c2daacaba4c2d02fb336618bc102"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2019/JUL/cm04JUL2019bhav.csv.zip",
+          "sha256": "9b07150c21d1c9f03aeec1330f3d129178692e09637ec971edfcad06fd8bab5b"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2020/AUG/cm06AUG2020bhav.csv.zip",
+          "sha256": "2e8ccc4304ad8802e64d0907cd9a768aac71d8aa19ff35c8a31d640b83a5716e"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2021/JUN/cm17JUN2021bhav.csv.zip",
+          "sha256": "f30c3f46b79eb7e0bc45d1d4c1340e4f2fb9f0bfd4d91be961bf4e71340e31e1"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2022/JUN/cm15JUN2022bhav.csv.zip",
+          "sha256": "a88780a911f5e66c0f739ac2ad552fa9496888754cf211666d7d0b2cfc844c10"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2022/JUL/cm28JUL2022bhav.csv.zip",
+          "sha256": "6efdacccfe775d2b21201eeb0e4531c0355de4d81b7eccdc170415bfd0dc36fe"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/JUN/cm22JUN2023bhav.csv.zip",
+          "sha256": "8db3eb79b2981edaaeab93e566413b47708254f2421e0bf991fdf98fba7e8920"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/JUN/cm21JUN2024bhav.csv.zip",
+          "sha256": "431f948bb9c975a1516488e043f5c68386db61eecf26add9cb725e21f7e48478"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250606_F_0000.csv.zip",
+          "sha256": "f500b653322b96072c8c2283f5074cfbee74ed528f3df2dcbbb906cda778234c"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20260612_F_0000.csv.zip",
+          "sha256": "c085e3b01dd00bb89b81608ed29ce03a05cadc992072e966a8a34e154c753cca"
+        }
+      ],
+      "share_event_checks": [
+        {
+          "ex_date": "2022-07-28",
+          "type": "split",
+          "price_factor": 0.1,
+          "nse_close_over_prev_close": 0.104597,
+          "market_move_after_factor": 0.045966,
+          "bhavcopy_isin": "INE081A01012"
+        }
+      ],
+      "yahoo_basis_vs_nse_raw": [
+        {
+          "session": "2017-07-19",
+          "nse_raw_prev_close": 571.2,
+          "yahoo_close_times_later_share_ratios": 544.2031,
+          "relative_difference": 0.047263
+        },
+        {
+          "session": "2018-01-30",
+          "nse_raw_prev_close": 775.85,
+          "yahoo_close_times_later_share_ratios": 739.1808,
+          "relative_difference": 0.047263
+        },
+        {
+          "session": "2018-07-04",
+          "nse_raw_prev_close": 571.1,
+          "yahoo_close_times_later_share_ratios": 571.1,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2019-07-03",
+          "nse_raw_prev_close": 510.3,
+          "yahoo_close_times_later_share_ratios": 510.3,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2020-08-05",
+          "nse_raw_prev_close": 395.8,
+          "yahoo_close_times_later_share_ratios": 395.8,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2021-06-16",
+          "nse_raw_prev_close": 1142.15,
+          "yahoo_close_times_later_share_ratios": 1142.15,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2022-06-14",
+          "nse_raw_prev_close": 996.15,
+          "yahoo_close_times_later_share_ratios": 996.15,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2022-07-27",
+          "nse_raw_prev_close": 959.4,
+          "yahoo_close_times_later_share_ratios": 959.4,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2023-06-21",
+          "nse_raw_prev_close": 113.9,
+          "yahoo_close_times_later_share_ratios": 113.9,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2024-06-20",
+          "nse_raw_prev_close": 182.28,
+          "yahoo_close_times_later_share_ratios": 182.28,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2025-06-05",
+          "nse_raw_prev_close": 157.97,
+          "yahoo_close_times_later_share_ratios": 157.97,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2026-06-11",
+          "nse_raw_prev_close": 197.96,
+          "yahoo_close_times_later_share_ratios": 197.96,
+          "relative_difference": 0.0
+        }
+      ],
+      "yahoo_action_comparison": {
+        "match": 10,
+        "mismatch": 1
+      },
+      "yahoo_action_differences": [
+        {
+          "symbol": "NSE:TATASTEEL",
+          "date": "2017-07-20",
+          "kind": "dividend",
+          "ledger_value": 10.0,
+          "provider_value": 0.952737,
+          "provider_value_raw_basis": 9.52737,
+          "relative_difference": 0.047263000000000055,
+          "status": "mismatch"
+        }
+      ],
+      "outcome": "reconciled"
+    },
+    {
+      "symbol": "NSE:ITC",
+      "files": [
+        {
+          "url": "https://www.nseindia.com/api/corporates-corporateActions?index=equities&symbol=ITC&from_date=01-01-1990&to_date=20-10-2027",
+          "sha256": "d171f278f5d87089af1f3b057e7b7597b53343cb902e5b6f4f79fc49bda8b05a",
+          "bytes": 8927
+        },
+        {
+          "url": "https://www.nseindia.com/api/corporate-announcements?index=equities&symbol=ITC&from_date=20-03-2005&to_date=19-10-2026",
+          "sha256": "a819e98085c16abc08a27eda069636b5618b407324ccea4568f6d74dd06acbdd",
+          "bytes": 1230723
+        }
+      ],
+      "actions": 31,
+      "ex_date_range": [
+        "2005-07-18",
+        "2026-05-27"
+      ],
+      "entitlements_by_type_and_status": [
+        {
+          "entitlement_type": "bonus",
+          "status": "supported",
+          "n": 2
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "supported",
+          "n": 30
+        },
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "unresolved",
+          "n": 1
+        },
+        {
+          "entitlement_type": "demerger",
+          "status": "unresolved",
+          "n": 1
+        }
+      ],
+      "timestamp_confidence": {
+        "lake_first_seen": 12,
+        "exchange_dissemination": 12,
+        "exchange_announcement_time": 7
+      },
+      "unresolved": [
+        {
+          "ex_date": "2011-06-10",
+          "type": "cash_dividend",
+          "terms": "Dividend",
+          "reason": "amount_not_stated"
+        },
+        {
+          "ex_date": "2025-01-06",
+          "type": "demerger",
+          "terms": "Demerger",
+          "reason": "needs_reviewed_terms"
+        }
+      ],
+      "factor_status": [
+        {
+          "entitlement_type": "cash_dividend",
+          "status": "applied",
+          "n": 17
+        },
+        {
+          "entitlement_type": "demerger",
+          "status": "unresolved",
+          "n": 1
+        }
+      ],
+      "reference_files": [
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2017/JUN/cm05JUN2017bhav.csv.zip",
+          "sha256": "f0e16867a10b241c1e65662a041756bee30d9f95fae2838b3e721b37fc44e8bf"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2018/MAY/cm25MAY2018bhav.csv.zip",
+          "sha256": "89fab3a7084a6f5853327b8377fca35b22b9b33b4cc3f5ab2daab51e05c40c57"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2019/MAY/cm22MAY2019bhav.csv.zip",
+          "sha256": "2dba3770d8a8cf26b2b404c6ff44556474b8e26618239aa29111836889988029"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2020/JUL/cm06JUL2020bhav.csv.zip",
+          "sha256": "c7f887226cb2369bcd44e35aeccf74add47a04e36fb1d4e117f75ad0f40a6dc0"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2021/FEB/cm22FEB2021bhav.csv.zip",
+          "sha256": "aa0e62ed266ddd6bd3dfc5f61bfc0f504253601a6ec1d69602501b31af12183a"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2021/JUN/cm10JUN2021bhav.csv.zip",
+          "sha256": "2842e57961fdccd12cd3d722f44204199d63280a4be0ebe1dd6a2c553b80535f"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2022/FEB/cm14FEB2022bhav.csv.zip",
+          "sha256": "28911f3e161aa6ec2da541ed915099d77c9d82722ed3415f69d82428da963e9e"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2022/MAY/cm26MAY2022bhav.csv.zip",
+          "sha256": "7ddeb9d6e16ea7dcde3a29833ad1acfd2252b479686976cde9d9478b49a0b232"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/FEB/cm15FEB2023bhav.csv.zip",
+          "sha256": "57789c96f4ca28a47b1e3401b895d578457efa17e352734069606684477f19df"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2023/MAY/cm30MAY2023bhav.csv.zip",
+          "sha256": "ffa2819fa465c221224047cb8af1f5c646628aa9bee255856e96f1a88d74036e"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/FEB/cm08FEB2024bhav.csv.zip",
+          "sha256": "1d9cfc8ce710d1673d27476568cfcb8a3cc94307f289c6c47337809573768b98"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/JUN/cm04JUN2024bhav.csv.zip",
+          "sha256": "3ef06013bbeebe4119196be2fd55f95a5119975a1383df25f97aaad188edf414"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250106_F_0000.csv.zip",
+          "sha256": "556ae083551e24d01177bfddf62f02da8bf1c1cb5e422a0b1d78b2aa5cfb0c29"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250212_F_0000.csv.zip",
+          "sha256": "22b1c63c9c8e07ee7d2c385b7c6517e38bb187f926200694bcbbc8a37baf884b"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20250528_F_0000.csv.zip",
+          "sha256": "ec5d344d586e2b20c55ce485af7f6db795b49e4602df4bcaf70858e1f575e67c"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20260204_F_0000.csv.zip",
+          "sha256": "ac6692f9d79c1194100119835f87e96ce55b5cca2c79aad94b047f3688002583"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20260527_F_0000.csv.zip",
+          "sha256": "0270b28b133eb3018a87e1d3aee7ccfdfeef2e718ab87460a03321f4ac9884f0"
+        }
+      ],
+      "share_event_checks": [],
+      "yahoo_basis_vs_nse_raw": [
+        {
+          "session": "2017-06-02",
+          "nse_raw_prev_close": 319.2,
+          "yahoo_close_times_later_share_ratios": 307.3625,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2018-05-24",
+          "nse_raw_prev_close": 274.85,
+          "yahoo_close_times_later_share_ratios": 264.6573,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2019-05-21",
+          "nse_raw_prev_close": 305.9,
+          "yahoo_close_times_later_share_ratios": 294.5558,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2020-07-03",
+          "nse_raw_prev_close": 207.55,
+          "yahoo_close_times_later_share_ratios": 199.8531,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2021-02-19",
+          "nse_raw_prev_close": 215.95,
+          "yahoo_close_times_later_share_ratios": 207.9415,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2021-06-09",
+          "nse_raw_prev_close": 212.5,
+          "yahoo_close_times_later_share_ratios": 204.6195,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2022-02-11",
+          "nse_raw_prev_close": 232.45,
+          "yahoo_close_times_later_share_ratios": 223.8297,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2022-05-25",
+          "nse_raw_prev_close": 272.7,
+          "yahoo_close_times_later_share_ratios": 262.587,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2023-02-14",
+          "nse_raw_prev_close": 386.45,
+          "yahoo_close_times_later_share_ratios": 372.1186,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2023-05-29",
+          "nse_raw_prev_close": 449.1,
+          "yahoo_close_times_later_share_ratios": 432.4452,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2024-02-07",
+          "nse_raw_prev_close": 431.8,
+          "yahoo_close_times_later_share_ratios": 415.7868,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2024-06-03",
+          "nse_raw_prev_close": 430.35,
+          "yahoo_close_times_later_share_ratios": 414.3906,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2025-01-03",
+          "nse_raw_prev_close": 481.6,
+          "yahoo_close_times_later_share_ratios": 463.74,
+          "relative_difference": 0.037085
+        },
+        {
+          "session": "2025-02-11",
+          "nse_raw_prev_close": 418.3,
+          "yahoo_close_times_later_share_ratios": 418.3,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2025-05-27",
+          "nse_raw_prev_close": 433.9,
+          "yahoo_close_times_later_share_ratios": 433.9,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2026-02-03",
+          "nse_raw_prev_close": 316.65,
+          "yahoo_close_times_later_share_ratios": 316.65,
+          "relative_difference": 0.0
+        },
+        {
+          "session": "2026-05-26",
+          "nse_raw_prev_close": 301.65,
+          "yahoo_close_times_later_share_ratios": 301.65,
+          "relative_difference": 0.0
+        }
+      ],
+      "yahoo_action_comparison": {
+        "match": 16
+      },
+      "yahoo_action_differences": [],
+      "outcome": "reconciled"
+    },
+    {
+      "symbol": "NSE:ETERNAL",
+      "files": [
+        {
+          "url": "https://www.nseindia.com/api/corporates-corporateActions?index=equities&symbol=ETERNAL&from_date=01-01-1990&to_date=20-10-2027",
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "bytes": 2
+        }
+      ],
+      "actions": 0,
+      "outcome": "empty_current_listing"
+    },
+    {
+      "symbol": "NSE:TATAMOTORS",
+      "outcome": "no_coverage",
+      "error": "TATAMOTORS is not in today's NSE equity list and NSE returned no actions. NSE serves history under the current symbol only (a renamed stock's actions live under its new symbol); no coverage published"
+    }
+  ]
+}

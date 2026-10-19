@@ -274,3 +274,88 @@ def test_session_evidence_delays_but_never_advances_daily_completeness(make_lake
     assert last_day() == date(2024, 10, 31)
     del closes[date(2024, 11, 1)]  # unknown or closed session: the fixed cutoff applies
     assert last_day() == date(2024, 11, 1)
+
+
+def test_capital_events_without_reviewed_terms_never_become_factors():
+    from corporate_action_fixtures import bhav, india, ledger_from, prices, record
+
+    from dsc_datalake import (
+        UnresolvedAdjustmentError,
+        adjust_prices,
+        event_factors,
+        reference_prices,
+    )
+
+    ledger = ledger_from((india(2025, 1, 10, 9), [record("Demerger", "08-Jan-2025")], ()))
+    files = {"2025-01-08": bhav("2025-01-08", ("ACME", 100.0, 90.0, None))}
+    factors = event_factors(ledger.entitlements, reference_prices(ledger.entitlements, files))
+    assert factors["price_factor"].isna().all()
+    raw = prices("NSE:ACME", [("2025-01-07", 100.0, 1), ("2025-01-08", 90.0, 1)])
+    with pytest.raises(UnresolvedAdjustmentError):
+        adjust_prices(raw, factors, price_basis="raw", convention="total_return")
+
+
+def test_adjusted_prices_are_never_adjusted_again(make_lake, clock):
+    from corporate_action_fixtures import bhav, india, ledger_from, prices, record
+
+    from dsc_datalake import (
+        IncompatibleAdjustmentError,
+        adjust_prices,
+        event_factors,
+        reference_prices,
+    )
+
+    ledger = ledger_from((india(2025, 1, 10, 9), [record("Bonus 1:1", "08-Jan-2025")], ()))
+    files = {"2025-01-08": bhav("2025-01-08", ("ACME", 200.0, 101.0, None))}
+    factors = event_factors(ledger.entitlements, reference_prices(ledger.entitlements, files))
+    raw = prices("NSE:ACME", [("2025-01-07", 200.0, 1), ("2025-01-08", 101.0, 1)])
+    yahoo = raw.assign(close=[100.0, 101.0])
+    yahoo.attrs["price_basis"] = "provider_adjusted"
+    once = adjust_prices(yahoo, factors, price_basis="provider_adjusted", convention="total_return")
+    assert once["adj_close"].tolist() == [100.0, 101.0]  # the provider's bonus is not applied twice
+    for frame, basis in ((once, "provider_adjusted"), (yahoo, "raw")):
+        with pytest.raises(IncompatibleAdjustmentError):
+            adjust_prices(frame, factors, price_basis=basis, convention="total_return")
+
+
+def test_an_empty_action_answer_or_missing_file_never_becomes_no_data(make_lake, clock):
+    import json
+
+    from corporate_action_fixtures import FakeHttp
+
+    from dsc_datalake.datasets import (
+        corporate_action_notices,
+        corporate_action_observations,
+        nse_cm_bhavcopy,
+    )
+    from dsc_datalake.sources.nse_bhavcopy import NseBhavcopySource
+    from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, NseCorporateActionSource
+
+    http = FakeHttp()
+    http.payloads[ACTIONS_URL] = json.dumps([]).encode()
+    actions = NseCorporateActionSource(listing=lambda ticker: [], clock=clock, http=http)
+    files = NseBhavcopySource(calendar=lambda day: ("unknown", None), clock=clock, http=http)
+    lake = make_lake()
+    lake.add_dataset(corporate_action_observations, actions)
+    lake.add_dataset(corporate_action_notices, actions)
+    lake.add_dataset(nse_cm_bhavcopy, files)
+    with pytest.raises(FetchFailedError):
+        lake.get_corporate_action_ledger("TATAMOTORS")  # renamed away: NSE says []
+    with pytest.raises(FetchFailedError):
+        lake.get_bhavcopy("2018-01-06")  # 404 on an unknown session
+    assert lake.summary("corporate_action_observations").empty
+    assert lake.summary("nse_cm_bhavcopy").empty
+
+
+def test_known_at_never_sees_corrections_received_later():
+    from datetime import timedelta
+
+    from corporate_action_fixtures import india, ledger_from, record
+
+    first, second = india(2025, 1, 6, 9), india(2025, 1, 7, 9)
+    observations = (
+        (first, [record("Dividend - Rs 2 Per Share", "20-Jan-2025")], ()),
+        (second, [record("Dividend - Rs 9 Per Share Purpose Revised", "20-Jan-2025")], ()),
+    )
+    known = ledger_from(*observations, known_at=second - timedelta(seconds=1))
+    assert known.entitlements["cash_amount"].tolist() == [2.0]

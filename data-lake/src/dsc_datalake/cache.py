@@ -331,6 +331,48 @@ class Cache:
 
         return _join_rows(dataset, self._for_each_key(dataset, keys, read_one, on_error))
 
+    def read_stored(self, group, source, key, *, snapshot_id=None, as_of=None):
+        """Every stored row of each group member for one key, with no range-coverage check.
+
+        For sparse observation datasets, whose stored days have gaps a range read would reject.
+        Historical selection follows the same pin/as_of rules as `historical` and never fetches.
+        """
+        dataset = group[0]
+        folder = revision_folder(dataset, source, key)
+        if snapshot_id is None and as_of is None:
+            items = self._load_group(group, source, key)
+            return {name: item.rows.copy() for name, item in items.items()}
+        if snapshot_id is not None:
+            pin = self.snapshot_info(snapshot_id)
+            if dataset.name not in pin["datasets"] or source.name != pin["source"]:
+                raise ValueError("Snapshot does not contain this dataset/source")
+            part = next(
+                (p for p in pin["selection"] if p.get("key") == key and p.get("folder") == folder),
+                None,
+            )
+            if part is None:
+                raise HistoryUnavailableError(
+                    f"Requested snapshot does not include {key_label(key)}"
+                )
+            selector = {"revision_id": part["revision_id"]}
+        else:
+            selector = {"as_of": timestamp(as_of)}
+        with self._lock(source, dataset, key):
+            document = self.revisions.resolve(folder, **selector)
+            if not document["entries"]:
+                raise HistoryUnavailableError(f"{dataset.name} was deleted in this revision")
+            result = {}
+            for member in group:
+                data = document["entries"].get(member.name)
+                if data is None:
+                    result[member.name] = member.empty_frame()
+                    continue
+                try:
+                    result[member.name] = self.revisions.read(member, CacheEntry.from_json(data))
+                except FileNotFoundError as error:
+                    raise DataIntegrityError("A retained version is missing a data file") from error
+        return result
+
     def history(self, dataset, source, keys):
         rows = []
         for key in keys:
