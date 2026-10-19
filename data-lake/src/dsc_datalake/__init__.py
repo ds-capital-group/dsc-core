@@ -4,6 +4,12 @@ from dsc_datalake.cache import CacheMissError, FetchFailedError
 from dsc_datalake.checks import DataCheckError, Problem
 from dsc_datalake.data_lake import DataLake, to_wide
 from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
+from dsc_datalake.datasets.security_master import (
+    AmbiguousIdentityError,
+    SecurityIdentity,
+    UnknownIdentityError,
+    resolve_security,
+)
 from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.revisions import DataIntegrityError, HistoryUnavailableError
 from dsc_datalake.settings import Settings
@@ -19,6 +25,10 @@ from dsc_datalake.sources.source import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "SecurityIdentity",
+    "UnknownIdentityError",
+    "AmbiguousIdentityError",
+    "resolve_security",
     "CacheMissError",
     "CacheMode",
     "DataCheckError",

@@ -22,6 +22,7 @@ from dsc_datalake import (
     UnknownKeyError,
 )
 from dsc_datalake.datasets import (
+    SECURITY_MASTER,
     STOCK_CORPORATE_ACTIONS,
     STOCK_DAILY_PRICES,
     stock_corporate_actions,
@@ -424,8 +425,12 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
     from dsc_datalake import DataLake
 
     lake = DataLake(root=tmp_path)
-    assert lake.list_datasets()["dataset"].tolist() == [STOCK_DAILY_PRICES, STOCK_CORPORATE_ACTIONS]
-    assert set(lake.list_datasets()["source"]) == {"yahoo_finance"}
+    assert lake.list_datasets()["dataset"].tolist() == [
+        STOCK_DAILY_PRICES,
+        STOCK_CORPORATE_ACTIONS,
+        SECURITY_MASTER,
+    ]
+    assert set(lake.list_datasets()["source"]) == {"yahoo_finance", "nse_security_master"}
 
 
 def test_total_return_uses_the_pinned_actions_not_current_actions(make_lake, monkeypatch, clock):

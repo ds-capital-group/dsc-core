@@ -24,6 +24,12 @@ from dsc_datalake.cache import Cache
 from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest
 from dsc_datalake.datasets import STOCK_DAILY_PRICES
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
+from dsc_datalake.datasets.security_master import (
+    SECURITY_MASTER,
+    SecurityIdentity,
+    resolve_security,
+)
+from dsc_datalake.date_ranges import to_date
 from dsc_datalake.settings import Settings
 from dsc_datalake.sources.source import Source
 from dsc_datalake.storage.local_storage import LocalStorage
@@ -59,7 +65,8 @@ class DataLake:
         self.storage = storage or LocalStorage(
             settings.root, lock_timeout_seconds=settings.lock_timeout_seconds
         )
-        self._cache = Cache(self.storage, settings, clock or _utc_now)
+        self._clock = clock or _utc_now
+        self._cache = Cache(self.storage, settings, self._clock)
         self._datasets: dict[str, tuple[Dataset, Source]] = {}
         if add_built_in_datasets:
             add_built_ins(self)
@@ -206,6 +213,46 @@ class DataLake:
             adjust=adjust,
             snapshot_id=snapshot_id,
             as_of=as_of,
+        )
+
+    def get_security_master(
+        self,
+        on: str | date | None = None,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Equity identity evidence for one observation date; defaults to today in India.
+
+        A missing historical day fails rather than substituting today's security list.
+        No age refresh or daily job is used. Missing current-day evidence fetches on demand.
+        """
+        dataset, _ = self._find(SECURITY_MASTER)
+        day = to_date(on) if on is not None else self._clock().astimezone(dataset.timezone).date()
+        return self.get(
+            SECURITY_MASTER, start=day, end=day, cache=cache, snapshot_id=snapshot_id, as_of=as_of
+        )
+
+    def resolve_security(
+        self,
+        identifier: str,
+        on: str | date,
+        *,
+        exchange: str = "NSE",
+        series: str | None = None,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> SecurityIdentity:
+        """Resolve dated symbol/ISIN evidence, refusing missing or ambiguous identities.
+
+        This is separate from the legacy Yahoo symbol cleaner and does not change price keys.
+        Historical knowledge selection uses the same retained snapshot/as_of rules as get.
+        """
+        frame = self.get_security_master(on, cache=cache, snapshot_id=snapshot_id, as_of=as_of)
+        return resolve_security(
+            frame, identifier, on, exchange=exchange, series=series, known_at=as_of
         )
 
     def snapshot(self, dataset: str, keys: Keys = None) -> str:

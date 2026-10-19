@@ -209,3 +209,21 @@ def test_pinned_read_expires_instead_of_returning_a_new_version(lake, source, cl
         get_apples(lake, cache="refresh")
     with pytest.raises(HistoryUnavailableError):
         get_apples(lake, snapshot_id=pin)
+
+
+def test_current_security_lists_never_establish_historical_identity_coverage(
+    make_lake, clock, monkeypatch
+):
+    from dsc_datalake import FetchFailedError
+    from dsc_datalake.datasets import security_master
+    from dsc_datalake.sources.nse_security_master import NseSecurityMasterSource
+
+    source = NseSecurityMasterSource(clock=clock)
+    calls = []
+    monkeypatch.setattr(source, "_download", lambda url: calls.append(url))
+    lake = make_lake()
+    lake.add_dataset(security_master, source)
+    with pytest.raises(FetchFailedError, match="cannot establish missing historical"):
+        lake.get_security_master("2020-01-01")
+    assert calls == []
+    assert lake.summary("security_master").empty
