@@ -4,6 +4,7 @@ import json
 import logging
 import threading
 from dataclasses import replace
+from datetime import date
 
 import pytest
 from fake_source import (
@@ -227,3 +228,23 @@ def test_current_security_lists_never_establish_historical_identity_coverage(
         lake.get_security_master("2020-01-01")
     assert calls == []
     assert lake.summary("security_master").empty
+
+
+def test_missing_calendar_evidence_is_never_a_closed_session(make_lake, monkeypatch):
+    from nse_calendar_fixtures import master_json
+
+    from dsc_datalake import FetchFailedError
+    from dsc_datalake.datasets import exchange_calendar
+    from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource
+
+    source = NseExchangeCalendarSource()
+    # 2022: a Muhurat weekday absent from the holiday master, and an unreviewed weekend.
+    pages = {2022: master_json([("26-Oct-2022", "Diwali-Balipratipada")]), 2010: b"{}"}
+    monkeypatch.setattr(source, "_download", lambda url: pages[int(url[-4:])])
+    lake = make_lake()
+    lake.add_dataset(exchange_calendar, source)
+    rows = lake.get_exchange_calendar("2022-10-22", "2022-10-24").set_index("session_date")
+    assert set(rows.trading_status) == {"unknown"}
+    with pytest.raises(FetchFailedError, match="coverage unavailable"):
+        lake.get_exchange_calendar("2010-01-01", "2010-01-31")
+    assert lake.summary("exchange_calendar").stored_from.tolist() == [date(2022, 1, 1)]

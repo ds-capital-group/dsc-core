@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,13 @@ from dsc_datalake.cache import Cache
 from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest
 from dsc_datalake.datasets import STOCK_DAILY_PRICES
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
+from dsc_datalake.datasets.exchange_calendar import (
+    DEFAULT_PUBLICATION_LAG,
+    EXCHANGE_CALENDAR,
+    as_known_at,
+    daily_completeness,
+)
+from dsc_datalake.datasets.indian_stocks import clean_symbol
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     SecurityIdentity,
@@ -253,6 +260,83 @@ class DataLake:
         frame = self.get_security_master(on, cache=cache, snapshot_id=snapshot_id, as_of=as_of)
         return resolve_security(
             frame, identifier, on, exchange=exchange, series=series, known_at=as_of
+        )
+
+    def get_exchange_calendar(
+        self,
+        start: str | date,
+        end: str | date,
+        *,
+        segments: str | Iterable[str] = ("CM", "FO"),
+        known_at: str | datetime | None = None,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """NSE session evidence per segment and India date, up to today.
+
+        A normal miss fetches whole calendar years once and reuses them for every instrument.
+        `known_at` hides evidence NSE had not yet published at that moment; `as_of` and
+        `snapshot_id` select the lake's own retained revisions. Dates after today are not
+        returned: future schedules can still change.
+        """
+        dataset, _ = self._find(EXCHANGE_CALENDAR)
+        first, last = to_date(start), to_date(end)
+        if first > last:
+            raise ValueError("start must not be after end")
+        wanted = {segments} if isinstance(segments, str) else set(segments)
+        if not wanted <= {"CM", "FO"}:
+            raise ValueError("segments must be 'CM' and/or 'FO'")
+        fetch_first, fetch_last = first, last
+        if snapshot_id is None and as_of is None and cache != "offline":
+            today = self._clock().astimezone(dataset.timezone).date()
+            fetch_first = date(first.year, 1, 1)
+            fetch_last = max(fetch_first, min(date(last.year, 12, 31), today))
+        frame = self.get(
+            EXCHANGE_CALENDAR,
+            start=fetch_first,
+            end=fetch_last,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+        days = frame["session_date"]
+        frame = frame.loc[
+            days.between(pd.Timestamp(first), pd.Timestamp(last)) & frame["segment"].isin(wanted)
+        ].reset_index(drop=True)
+        return as_known_at(frame, known_at) if known_at is not None else frame
+
+    def daily_completeness(
+        self,
+        symbols: Keys,
+        start: str | date,
+        end: str | date,
+        *,
+        segment: str = "CM",
+        publication_lag: timedelta = DEFAULT_PUBLICATION_LAG,
+        cache: str = "normal",
+    ) -> pd.DataFrame:
+        """Classify each symbol and date as present, closed, missing, awaiting publication, ...
+
+        Combines stored daily bars with session evidence. "missing" means an open session with
+        no bar after the expected publication time; the calendar cannot say whether that is a
+        missing report or an instrument suspension. See `daily_completeness` for all statuses.
+        """
+        names = [symbols] if isinstance(symbols, str | dict) else list(symbols or [])
+        cleaned = list(dict.fromkeys(clean_symbol(str(name)) for name in names))
+        if not cleaned:
+            raise ValueError("daily_completeness needs at least one symbol")
+        if any(not name.startswith("NSE:") for name in cleaned):
+            raise ValueError("daily_completeness uses the NSE calendar; pass NSE symbols only")
+        calendar = self.get_exchange_calendar(start, end, segments=segment, cache=cache)
+        bars = self.get_stock_prices(cleaned, start, end, cache=cache)
+        return daily_completeness(
+            calendar,
+            bars,
+            cleaned,
+            self._clock(),
+            segment=segment,
+            publication_lag=publication_lag,
         )
 
     def snapshot(self, dataset: str, keys: Keys = None) -> str:

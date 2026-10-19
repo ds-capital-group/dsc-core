@@ -93,6 +93,22 @@ than using today's constituents. The [full identity guide](docs/usage.md#equity-
 describes nulls, validity/knowledge time, raw change evidence and pending DSC-27 work. Read its
 [guidelines](docs/usage.md#guidelines-for-using-identities) before building on the IDs.
 
+## NSE trading sessions
+
+```python
+sessions = lake.get_exchange_calendar("2024-01-01", "2024-12-31", segments="CM")
+report = lake.daily_completeness(["TCS", "INFY"], "2024-10-01", "2024-10-31")
+```
+
+One row per segment (`CM` equities, `FO` futures and options) and India date: `open`,
+`closed` or `unknown`, local and UTC open/close, settlement holidays, NSE publication times and
+the evidence used. Whole years are fetched once from NSE's holiday lists and reused by every
+instrument. Weekend, Budget-day and Muhurat sessions and changed hours come from hand-reviewed
+circulars for 2024-01-01 to 2026-10-19; outside that window weekends and Muhurat days are
+`unknown`, never assumed closed. `daily_completeness` separates closed days, sessions not yet
+published and missing bars, without inferring suspensions. See the
+[calendar guide](docs/usage.md#exchange-calendar-and-trading-sessions).
+
 ## Dataset catalogue
 
 Initial price onboarding is **daily (1d) only** across supported instruments, starting with
@@ -101,7 +117,7 @@ intraday, ticks and live feeds are deferred. Options datasets below remain propo
 
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
-Yahoo daily prices/actions and NSE security observations are callable; all remain Limited. Unknown fields are null.
+Yahoo daily prices/actions, NSE security observations and the NSE exchange calendar are callable; all remain Limited. Unknown fields are null.
 Snapshot pins and historical reads are supported with current-plus-one-previous retention.
 Provider reconciliation and verified rights/coverage are still required before any dataset is Ready.
 
@@ -170,7 +186,7 @@ flowchart TD
 **Freshness**
 
 - Price days are fetched only once complete. For Indian stock prices that's after 18:30 India time
-  (NSE closes at 15:30). Before then, a price request stops at yesterday. Security-master reference observations may be requested during the day.
+  (NSE equities normally close at 15:30, 15:35 from 3-Aug-2026). Before then, a price request stops at yesterday. Security-master observations and today's published calendar row may be requested during the day.
 - Cached age never triggers downloads by default. Sources may correct recent days, so use an
   explicit refresh when you want corrections. `Dataset(revalidate_cached=True, ...)` opts into
   the previous settle-day and snapshot-age revalidation behavior on reads.
@@ -206,6 +222,10 @@ flowchart TD
 9. **Current security lists never establish missing historical identity coverage.** Only the
    requested observation date is covered. Missing older dates fail; issuer/delisting relationships
    and old ticker lifetimes are never inferred from today's company names or listing dates.
+
+10. **Missing calendar evidence is never a closed session.** Unreviewed weekends, Muhurat days
+   and session-like holiday rows are `unknown`; years without an NSE holiday list fail and store
+   nothing; hours apply only from dated circulars.
 
 **Logs**
 
@@ -256,6 +276,7 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | `stock_daily_prices` | `symbol, date, open, high, low, close, volume, fetched_at` |
 | `stock_corporate_actions` | `symbol, date, dividend, split_ratio, fetched_at` |
 | `security_master` | Dated equity identity rows, validity/knowledge evidence and source hashes; see the identity guide |
+| `exchange_calendar` | NSE CM/FO session status, local and UTC hours, settlement holidays, publication times and evidence; see the calendar guide |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
   Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
@@ -346,8 +367,8 @@ src/dsc_datalake/
   checks.py           data checks (errors and warnings)
   settings.py         settings from environment variables
   storage/            the Storage interface, LocalStorage, safe folder names
-  sources/            Source, YahooFinanceSource and NseSecurityMasterSource
-  datasets/           daily prices/actions, security identity schema and resolver
+  sources/            Source, Yahoo, NSE security-master and NSE calendar sources, reviewed circulars
+  datasets/           daily prices/actions, security identities, exchange sessions and completeness
 tests/                unit tests, plus live tests marked "live"
 examples/quickstart.py
 docs/                 usage guide and implementation notes
@@ -365,6 +386,9 @@ AGENTS.md             where agents should start
 - **Corporate events.** NSE change files are retained as unresolved evidence. Historical alias/issuer/merger coverage and automatic identity joins to Yahoo prices are not complete.
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
+- **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed
+  for 2024-01-01 to 2026-10-19; unplanned outages without circulars aren't captured, and the
+  price cache does not yet use session close times.
 
 ## What's next
 

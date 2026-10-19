@@ -7,7 +7,7 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | Dataset ID | Ticket | Readiness | Dataset-specific acceptance |
 | --- | --- | --- | --- |
 | `security_master` | DSC-27 | Limited | Test ticker reuse, symbol changes, multiple share classes, issuer versus listing joins and delisted names. |
-| `exchange_calendar` | DSC-28 | Proposed | Test holidays, half-days, exceptional closures, overnight sessions and DST where relevant. |
+| `exchange_calendar` | DSC-28 | Limited | Test trading versus settlement holidays, exceptional closures, weekend/Muhurat sessions, changed hours, India date-to-UTC conversion, publication/as-of timing, cache reuse, unavailable coverage and revision retention; DST only for non-India venues. |
 | `historical_universe` | DSC-29 | Proposed | Preserve additions, deletions and delistings; demonstrate historical membership without current-constituent substitution. |
 | `stock_corporate_actions` | DSC-30 | Limited | Reconcile splits, dividends and other supported actions; distinguish announcement and ex-date; prohibit double adjustment. |
 | `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. |
@@ -76,7 +76,7 @@ they must not inherit daily-price clipping or settlement rules.
 
 ## Current implementation boundary
 
-Yahoo daily prices/actions and NSE security observations are callable; the other entries are specifications. Current symbols
+Yahoo daily prices/actions, NSE security observations and the NSE exchange calendar are callable; the other entries are specifications. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and
@@ -101,3 +101,26 @@ See [the identity guide](usage.md#equity-identities-and-dated-reference-observat
 [initial live sample](evidence/dsc-27-initial-sample.json). Stable issuer relationships,
 historical alias/ISIN-change backfill, notices/delistings and automatic price joins remain
 pending. This is Limited onboarding, not completion of the DSC-27 acceptance gate.
+
+## DSC-28 exchange calendar slice
+
+NSE CM and FO sessions per India date come from NSE's public trading- and clearing-holiday
+masters (2011 onward), fetched per year on demand, combined with hand-reviewed circulars
+pinned by SHA-256. Exceptions were audited through the NSE circular index for 2011-2026 and read
+in full for 2024-01-01 to 2026-10-19. Inside that window, annual lists reconcile exactly with
+the masters once late holidays and special sessions are applied (see the
+[calendar sample](evidence/dsc-28-calendar-sample.json)). Two master errors are corrected
+from circulars: a Saturday live session listed as a holiday and an omitted Muhurat weekday.
+
+Regular hours follow dated rules only: 09:15-15:30 from 18-Oct-2010, a 15:35 CM / 15:40 FO
+close from 3-Aug-2026, and SEBI-announced 15:40 / 15:45 from 7-Dec-2026 (after the review
+horizon). Rows carry separate NSE publication times; `known_at` hides later evidence and
+`as_of` selects the lake's revisions. Outside the window, weekends, Muhurat days and
+session-like rows are unknown, recorded pre-2024 exception notices have no timings, and
+publication times are null. `daily_completeness` distinguishes closed sessions, publication
+delay and missing bars without inferring instrument suspension.
+
+Readiness stays Limited: owner and rights are unresolved, pre-2024 sessions are not reconciled,
+unplanned outages without circulars are not captured, and the price cache still uses a fixed
+daily cutoff rather than session close times. See the
+[calendar guide](usage.md#exchange-calendar-and-trading-sessions).

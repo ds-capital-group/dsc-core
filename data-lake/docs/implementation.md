@@ -40,6 +40,9 @@ flowchart TD
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
 | `datasets/security_master.py` | Dated equity identity schema, ISIN/UUID checks and explicit interval resolver. |
 | `sources/nse_security_master.py` | Current NSE list observations plus original unresolved change-file evidence. |
+| `datasets/exchange_calendar.py` | Session schema and checks, `as_known_at` and the pure `daily_completeness` classifier. |
+| `sources/nse_exchange_calendar.py` | NSE trading/clearing holiday masters per year, combined row by row with reviewed evidence. |
+| `sources/nse_calendar_evidence.py` | Hand-reviewed, hash-pinned NSE circulars: hours rules, special/Muhurat sessions, late holidays, annual lists, pre-window notices and the review window. |
 
 Rule of thumb: `Cache` knows nothing about stocks or Yahoo, and `DataLake` knows nothing about
 how caching works. Anything specific to one kind of data goes into its `Dataset` definition
@@ -207,9 +210,10 @@ main reason for `keep_one_continuous_range` and `history_check_columns`:
 - All "now" values come from the injected `clock` and are converted to UTC (`Cache._now`). Day
   boundaries are worked out in `dataset.market_timezone`. Never call `datetime.now()` inside the
   library; tests depend on the fake clock.
-- Weekends and holidays aren't special. If the source has no rows for a day, an empty answer is
-  stored as "nothing here". There's deliberately no trading calendar: it would be one more thing
-  to keep correct, and the occasional weekend session (Muhurat trading, budget days) just works.
+- The cache itself still treats weekends and holidays like any other day. If the source has no
+  rows for a day, an empty answer is stored as "nothing here", so weekend sessions (Muhurat
+  trading, budget days) just work. The `exchange_calendar` dataset is evidence that callers and
+  `daily_completeness` read; `Cache` never consults it to skip or clip days (see decision 18).
 
 ## Types and dates
 
@@ -303,6 +307,48 @@ verified intervals; this is not a claim that a historical source has been accept
 ambiguous identities raise rather than selecting today's/latest row. Legacy Yahoo price keys
 are intentionally not migrated by this first DSC-27 slice.
 
+### NSE exchange calendar
+
+`exchange_calendar` is an unkeyed DATE_RANGE dataset: one row per segment (`CM`, `FO`) and India
+date, shared by every instrument. `DataLake.get_exchange_calendar` widens a normal miss to whole
+calendar years (capped at today) because NSE serves one file per year; partial requests through
+`lake.get` still work but download the same files. `day_complete_at` is midnight so today's
+published schedule can be read; it is not a session-finished signal, which is why rows carry
+exact `close_utc`. Future dates are clipped away by the normal cache rule and never stored.
+
+The source downloads `holiday-master?type=trading&year=Y` and `type=clearing` for each year and
+archives both bodies in the receipt. Receipts strip URL queries, so the per-year URLs live in
+the payload envelope and in `status_evidence_url`. Each row comes from `session_row`, which
+applies evidence in this order: reviewed special session, pre-window notice, holiday-master
+listing, weekend, annual-list conflict, regular weekday. What goes wrong without each guard:
+
+- An empty trading document (any year before 2011) would cache a year of open weekdays. It
+  raises `SourceError` instead; an empty clearing document only makes settlement unknown.
+- The trading master listed the 02-Mar-2024 Saturday live session as a holiday, and omits some
+  Muhurat weekdays entirely (01-Nov-2024 and seven pre-2024 years). Session-like descriptions
+  (`SESSION_WORDS`) become unknown unless a reviewed circular says otherwise, and listed
+  Muhurat notices override the master.
+- Weekends outside the review window were sometimes live (2012, 2014, 2015, 2020), so they are
+  unknown rather than closed. Inside the window, weekends are closed by rule because every
+  special-session circular was reviewed.
+- A date listed in the annual circular but absent from today's master is `conflicting_evidence`
+  unless explained; a silently cancelled holiday is not assumed open.
+- Hours come only from `HOURS_RULES` effective dates. Today's market-timings page shows the
+  15:40 F&O close introduced on 3-Aug-2026; projecting it, or 09:15-15:30, backwards would be
+  wrong. Before 18-Oct-2010 there is no rule and hours are null.
+- Circular times of day are unpublished, so `status_available_at`/`hours_available_at` use the
+  start of the next India day. `available_at` is the later of the two for open rows with hours.
+  Unverified publication stays null and `as_known_at` treats it as unknown.
+
+The evidence module is part of `settings()` through `evidence_version` and the review window,
+so editing it invalidates stored coverage instead of mixing old and new interpretations. Extend
+the window only after re-running the circular-index audit described in the evidence sample.
+
+`daily_completeness` joins the calendar with bars but never decides that an instrument was
+suspended: an open session with no bar after `close_utc + publication_lag` is `missing`, and
+a zero-volume bar is the price source's own `reported_no_trade` claim. A bar fetched before the
+session closed (a Muhurat evening after the 18:30 price cutoff) is `fetched_before_close`.
+
 ## Dividend adjustment is done when reading
 
 `adjust="total_return"` is an `after_read` step, not stored data. Total-return prices are pinned
@@ -365,6 +411,9 @@ and the folder README.
   (`multiplier`, `failures`, `unknown_keys`, `first_day`, ...) make it misbehave on demand.
 - `test_safety.py` holds one test per safety rule in the README. A new safety rule needs a test
   there.
+- `tests/nse_calendar_fixtures.py` has the real 2024 trading/clearing holiday-master rows and
+  `master_json`, which encodes rows like NSE does. `test_exchange_calendar.py` calls
+  `session_row` directly for single-day rules and uses a monkeypatched `_download` for cache tests.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -376,8 +425,8 @@ you make a choice a future reader might otherwise undo.
    one failing symbol never blocks the others and parallel fetches are simple.
 2. **The cache entry is the commit point (replaced by decision 13).** Data files are immutable and uniquely named; only the
    entry is replaced. This gives crash safety without a database.
-3. **No trading calendar.** Empty answers are stored as real "no data". See
-   [Freshness and time](#freshness-and-time).
+3. **No trading calendar in the cache (narrowed by decision 18).** Empty answers are stored as
+   real "no data". See [Freshness and time](#freshness-and-time).
 4. **Settle days instead of trusting the latest day (default replaced by decision 11).** Sources correct recent days, so they're
    provisional and re-checked once.
 5. **Split-adjusted prices are stored; dividend adjustment is computed on read.** See
@@ -422,6 +471,20 @@ you make a choice a future reader might otherwise undo.
     only today's requested observation. Preserve dated observations and unresolved original
     change files, but refuse missing historical days, guessed issuer links and implicit ISIN
     continuity. The daily-only price scope does not collapse effective and knowledge time.
+
+18. **The calendar is evidence, not a cache rule.** `exchange_calendar` is a separate dataset
+    read by callers and `daily_completeness`. `Cache` still does not skip, clip or finalise
+    days by it, because a wrong or unknown calendar row must never stop a source from being
+    asked. Making price clipping session-aware (e.g. Muhurat evenings after 18:30) is future
+    work that needs per-dataset opt-in.
+19. **Unknown beats a guess.** Missing calendar evidence is `unknown`, never closed or open.
+    Exceptions come from hand-reviewed circulars with recorded hashes for a stated window,
+    because NSE publishes no machine-readable feed of special sessions or hour changes. Beyond
+    that window weekends and Muhurat days stay unknown until someone re-audits and bumps
+    `EVIDENCE_VERSION`.
+20. **NSE publication time is separate from lake commit time.** `known_at` filters by circular
+    dates (`*_available_at`); `as_of` selects the lake's own revisions. Neither substitutes for
+    the other, and neither infers a publication time from a session date.
 
 ## Planned next
 
