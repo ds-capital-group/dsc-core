@@ -12,7 +12,7 @@ from dsc_datalake.registry import READY_EVIDENCE, STATES, unresolved_governance
 def test_inventory_covers_every_onboarding_ticket():
     entries = load_registry()
     assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)}
-    assert len(entries) == 22
+    assert len(entries) == 24
     assert {e.metadata["fetch_policy"] for e in entries.values()} == {"on_demand"}
     assert not any(e.status == "Ready" for e in entries.values())
 
@@ -27,6 +27,24 @@ def test_official_nse_bars_stay_limited_with_reviewable_evidence():
     for reference in entry.evidence.values():
         assert (root / reference.split("::")[0]).is_file(), reference
     assert "raw" not in load_registry()["stock_daily_prices"].metadata["price_basis"].split()[0]
+
+
+def test_fo_contract_entries_stay_limited_with_reviewable_evidence():
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent
+    entries = load_registry()
+    for name in [
+        "nse_fo_contract_master",
+        "nse_fo_session_contracts",
+        "futures_specifications",
+        "options_specifications",
+    ]:
+        entry = entries[name]
+        assert entry.issue == "DSC-32" and entry.status == "Limited"
+        assert entry.metadata["license"] is None and entry.prohibited_uses
+        for reference in entry.evidence.values():
+            assert (root / reference).is_file(), reference
 
 
 def test_runtime_catalogue_ids_match_builtins(tmp_path):
@@ -97,6 +115,8 @@ def test_registering_an_unverified_dataset_warns_once_per_process(tmp_path, monk
             "corporate_action_notices",
             "corporate_action_observation_log",
             "nse_cm_bhavcopy",
+            "nse_fo_contract_master",
+            "nse_fo_session_contracts",
         ]
     )
     assert "owner" in warned[0].missing

@@ -31,11 +31,23 @@ from dsc_datalake.datasets.exchange_calendar import (
     daily_completeness,
     next_session,
 )
+from dsc_datalake.datasets.fo_contract_specs import (
+    FoContract,
+    FoContractCoverage,
+    UnresolvedContractTermsError,
+    fo_notional,
+    fo_premium_value,
+    fo_tick_value,
+    requires_delivery,
+)
 from dsc_datalake.datasets.nse_equity_prices import (
     DEFAULT_EQUITY_SERIES,
     NseEquityCoverage,
     raw_prices_for_adjustment,
 )
+from dsc_datalake.datasets.nse_fo_contracts import contract_id as fo_contract_id
+from dsc_datalake.datasets.nse_fo_contracts import contract_key as fo_contract_key
+from dsc_datalake.datasets.nse_fo_contracts import strike_paise
 from dsc_datalake.datasets.security_master import (
     AmbiguousIdentityError,
     SecurityIdentity,
@@ -71,6 +83,16 @@ __all__ = [
     "holding_entitlements",
     "parse_subject",
     "reference_prices",
+    "FoContract",
+    "FoContractCoverage",
+    "UnresolvedContractTermsError",
+    "fo_contract_id",
+    "fo_contract_key",
+    "fo_notional",
+    "fo_premium_value",
+    "fo_tick_value",
+    "requires_delivery",
+    "strike_paise",
     "DEFAULT_EQUITY_SERIES",
     "NseEquityCoverage",
     "raw_prices_for_adjustment",

@@ -28,6 +28,9 @@ flowchart TD
     Factors --> Bhavcopy["nse_cm_bhavcopy: raw reference closes"]
     DataLake --> EquityBars["datasets/nse_equity_prices.py: official daily bars on read"]
     EquityBars --> Bhavcopy
+    DataLake --> FoSpecs["datasets/fo_contract_specs.py: F&O terms on read"]
+    FoSpecs --> FoFiles["nse_fo_contract_master, nse_fo_session_contracts"]
+    FoSpecs --> FoEvidence["sources/nse_fo_evidence.py: reviewed circulars"]
 ```
 
 | File | Its job |
@@ -55,6 +58,10 @@ flowchart TD
 | `sources/nse_corporate_actions.py` | NSE action list plus announcements for one symbol, observed today only; empty answers need a current listing. |
 | `sources/nse_bhavcopy.py` | Legacy and UDiFF bhavcopy files; a 404 counts only on a closed session. |
 | `sources/nse_http.py` | Shared identified, spaced, retried GET for the new NSE sources (no cookies, no redirects). |
+| `datasets/nse_fo_contracts.py` | The two stored F&O datasets, their checks, and the contract identity model (`contract_key`, `contract_id`, `strike_paise`, `index_underlying_id`). |
+| `sources/nse_fo_contracts.py` | Contract-master and F&O bhavcopy URLs, parsers and sources; a 404 counts only on a closed FO day. |
+| `sources/nse_fo_evidence.py` | Hand-reviewed, hash-pinned F&O circulars: index symbols, value per point, lot revisions, the RELIANCE bonus adjustment, expiry re-datings (one deferred) and monthly-futures weekday rules. |
+| `datasets/fo_contract_specs.py` | Pure logic: merge a session's files, build specs with statuses, aliases, amendments, and the `fo_notional`/`fo_tick_value`/`fo_premium_value`/`requires_delivery` calculations. Stores nothing. |
 
 Rule of thumb: `Cache` knows nothing about stocks or Yahoo, and `DataLake` knows nothing about
 how caching works. Anything specific to one kind of data goes into its `Dataset` definition
@@ -516,6 +523,89 @@ its own invalidation on every file correction.
   labelled adjusted. `get_adjusted_prices` likewise refuses caller prices whose symbols aren't
   among `symbols`, since factors are fetched for those only.
 
+### NSE F&O contract files
+
+`nse_fo_contract_master` (key `file_date`) and `nse_fo_session_contracts` (key `session`) are
+SNAPSHOT datasets like `nse_cm_bhavcopy`: one whole-market file per date, reused by every
+contract. Both sources share one `NseHttp`, so the two files keep NSE's spacing between them.
+What goes wrong without each guard in `sources/nse_fo_contracts.py`:
+
+- The master named D is generated at the end of D and applies to the *next* session (it has no
+  contract expiring on D; its newest start date is the next session; NSE circulars say to load
+  it before trading). Reading the master dated S for session S would apply terms one session
+  early, e.g. the RELIANCE bonus lot of 500 on 25-Oct-2024 instead of 28-Oct.
+- The archive was found from 5-Feb-2024 only; the source refuses earlier dates without a
+  request (`ArchiveMissingError(calendar_status="before_archive")`). Otherwise every pre-2024
+  query would cost a 404 per day and could look like an open-day failure.
+- Timestamps are seconds since 1980-01-01 00:00 *India* time. Using the Unix epoch, or UTC,
+  shifts dates; the expiry stamp's 14:30 is not a trading cutoff, so only its date is kept.
+- `_int` rejects `inf`, `nan`, decimals and exponents; `int(float(...))` would turn `1.5` into a
+  lot of 1. Strikes go through `strike_paise` (exact `Decimal`), so binary noise can't create a
+  new contract.
+- Futures carry `StrkPric=-1`/`OptnTp=XX` in the master and `0`/`XX` or blanks in bhavcopies;
+  anything else is rejected rather than turned into a strike-0 option.
+- `DelFlg=Y` rows carry no identity; other instruments (FUTIVX in 2015) are out of scope. Both
+  are counted in the receipt's completeness evidence instead of silently vanishing.
+- The master's `CorpAdjstmnt` stayed `N` through the RELIANCE bonus and `Mltplr` is blank, so
+  neither is evidence. `PrtdToTrad` is stored raw as `prtd_to_trad`: sampled files show the
+  opposite of its name (bhavcopy contracts mostly 0), so nothing reads it as tradability.
+- Trading symbols aren't parsed: weekly options use `NIFTY24N0719150CE` (year, month code,
+  day, strike), which a monthly-style parser misreads as strike 719150.
+- `check_contract_master` rejects two tokens for one contract. A warning-only check would let
+  a later token silently win in the merge.
+- UDiFF bhavcopies exist from 1-Jan-2024 (`SESSION_UDIFF_FROM`), earlier than the CM switch.
+  Using the CM date would lose six months of session lots and tokens.
+
+## F&O specifications are built when reading
+
+`DataLake._fo_run` plans each day like `_nse_equity_run` (closed days never fetched; weekdays
+not proven closed are required; unknown weekends only probed on request) and reads the
+session's bhavcopy plus the master of P(S), the previous open FO session from the calendar.
+A master is attached to S only when the calendar shows S open or S's own file is valid. The
+run keeps each day's raw file parts so `known_at` can rebuild observations from only the files
+known by then (`_known_observations`). `merge_observations` joins the two files on
+`contract_id`; `build_specs` gives each field a status; `find_amendments` compares one token's
+consecutive observations. Nothing is stored: the specs are a function of retained files and
+`FO_EVIDENCE_VERSION`, so a parser or evidence fix re-reads old files instead of needing them
+re-downloaded.
+
+- **Identity.** `contract_key` uses only published terms, so lot/tick/token changes keep it and
+  expiry/strike changes give a new key. Underlying IDs are attributes, not part of the key:
+  making a stock contract's ID depend on a CM-file lookup would change the ID whenever that
+  file was unavailable. Two different underlyings can't share an NSE symbol while a contract
+  with a given expiry is listed, so the symbol is enough inside the key.
+- **Aliases and reuse.** Tokens are reused across years. A token whose old contract hadn't
+  expired, with the same underlying, instrument and side, is an identity amendment candidate;
+  anything else is a reuse and is never linked. Same-session pairs are conflicts, not changes;
+  `merge_observations` flags every row of a token claimed by two contracts (`token_conflict`).
+- **Evidence only explains.** Lot revisions, adjustments and weekday rules cross-check observed
+  values (`lot_evidence`, `conflict_with_reviewed_circular`, `expiry_rule_status`). They never
+  derive a missing lot or expiry. Only the latest lot revision in force is consulted: the April
+  2024 rule would otherwise "expect" 25 for NIFTY weeklies that the November 2024 rule set to 75.
+- **Expiry conflicts.** An actual-expiry field that differs, a token naming two contracts, a
+  disagreeing reviewed rule or a closed expiry day all null the last trading date
+  (`expiry_conflict`). Without this, a contradictory contract still looked safe to trade to a
+  confirmed close.
+- **Amendment validation.** An expiry change is `reviewed` only when the new date is the
+  circular's weekday, or that weekday moved back over days the FO calendar proves closed;
+  otherwise `contradicts_reviewed_circular`. Matching on the date window alone labelled any
+  nearby re-dating as reviewed. Deferred circulars (NSE/FAOP/66938) never explain anything.
+- **Knowledge time.** Under `known_at` the prior master counts from the session open (NSE:
+  load before trading), the session bhavcopy and the same-session CM bhavcopy only from their
+  lake commit, circulars from the next India day. Identity is resolved after that filter, so
+  an early query can't see a contract, token or underlying ISIN from that day's later files.
+- **Reproducibility.** `snapshot_fo_contracts` bundles per-file pins (masters from 14 days
+  before `start`), the CM files, the FO calendar and `FO_EVIDENCE_VERSION`; another version
+  refuses to read. Pinned and `as_of` reads raise `HistoryUnavailableError` when a dependency
+  the pin lists (or the lake has history for) has expired, including the CM file behind an
+  underlying ID and the calendar behind expiry checks (`_fo_expiry_calendar(strict=True)`).
+  Catching those errors as "unavailable" made a reproduced spec silently lose identity.
+  `reference_day` is the pin's creation day (or the `as_of` day), not the clock's, so
+  "future expiry" labels don't change on re-reads.
+- **Cost.** `find_amendments` converts the frame to records once and walks consecutive rows;
+  one `to_dict` per token group made a whole-market day take five minutes instead of ten
+  seconds.
+
 ## Corporate-action factors are computed when reading
 
 Factors are derived from stored evidence on each call, never stored, for the same reason as
@@ -610,6 +700,14 @@ and the folder README.
   up, not NSE records. `test_nse_equity_live.py` is the opt-in live check (`-m live`), and
   `examples/nse_equity_prices_reconciliation.py` wrote
   `docs/evidence/dsc-31-nse-equity-prices-sample.json` from real files.
+- `tests/nse_fo_fixtures.py` writes F&O files in NSE's real layouts (the master's exact
+  150-column header) with made-up rows; several mirror real events (BANKNIFTY token 36611,
+  the April 2024 NIFTY lot change, the RELIANCE bonus). `fo_lake` wires the calendar, F&O and
+  CM bhavcopy sources over `FakeHttp`. `test_nse_fo_contracts.py` covers identity, parsers,
+  specs, amendments, knowledge time, failures, caching, pins and calculations;
+  `test_nse_fo_live.py` is the opt-in live check and
+  `examples/nse_fo_contracts_reconciliation.py` wrote
+  `docs/evidence/dsc-32-fo-contracts-sample.json`.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -765,10 +863,41 @@ you make a choice a future reader might otherwise undo.
 43. **Zero placeholders become NaN in bars, not in storage.** Stored files stay byte-for-byte
     traceable to NSE; the query layer refuses to present a 0 as a tradable price.
 
+44. **F&O terms come from dated files, circulars only cross-check.** A circular's rule needs
+    interpretation (which maturities, which end of day); the files record what NSE actually
+    loaded. Deriving lots from rules would have given FINNIFTY weeklies the wrong lot in 2024.
+45. **A session's terms come from the previous session's master.** That is the file NSE says
+    to load before trading; the same-dated master already holds the next session's terms.
+46. **Contract identity is published terms, not underlying IDs.** Expiry and strike changes
+    are new contracts linked by evidence; lot and token changes are not. Merging re-dated
+    contracts would rewrite which contract a historical trade was in.
+47. **Only identity columns of the F&O bhavcopy are stored.** Prices belong to the later
+    derivative-price dataset; storing them here would onboard them without their checks.
+48. **Calculations refuse instead of defaulting.** `fo_notional` and friends raise on any
+    unresolved lot, value per point or tick, and `requires_delivery` raises on unresolved
+    settlement. A default of 1 or today's lot would look plausible and be wrong.
+49. **Pinned dependencies fail loudly.** An expired CM bhavcopy or calendar behind a pinned or
+    `as_of` spec raises `HistoryUnavailableError`; reporting it as "unavailable" dropped the
+    underlying identity or expiry checks from a supposedly reproduced result.
+50. **Contradictory expiry evidence nulls the last trading date, and amendments must match the
+    circular's weekday.** Both were found by independent review: a confirmed close was given
+    for a contract whose own files disagreed, and a wrong re-dating was labelled reviewed.
+51. **The value-per-point rule is open-ended after the review horizon.** Failing closed after
+    `REVIEWED_THROUGH` made every current contract's calculations raise the day after a release
+    and required a code release to move the window. The rule changes only by circular, so it
+    keeps applying with its own status (`contract_value_rule_unreviewed_since_window`) and a
+    once-per-lake `fo_evidence_review_stale` warning, as the calendar does with
+    `calendar_review_stale`. Lots, ticks and settlement still come from each day's files.
+52. **A token the two files disagree on resolves from neither.** Resolving only the master's
+    token picked a side of a conflict; both values now raise `AmbiguousIdentityError` and the
+    spec nulls the token.
+
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
 broker transactions, historical universes so official NSE bars can be selected without
-survivorship bias); reviewed rights/demerger terms and F&O contract adjustments;
+survivorship bias); reviewed rights/demerger terms; daily derivative prices joined on
+`contract_id` (DSC-33), with older contract masters, stock lot revisions and settlement
+schedules if they can be sourced;
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

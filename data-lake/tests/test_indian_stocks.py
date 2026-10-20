@@ -439,6 +439,8 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
         CORPORATE_ACTION_NOTICES,
         CORPORATE_ACTION_OBSERVATION_LOG,
         NSE_CM_BHAVCOPY,
+        "nse_fo_contract_master",
+        "nse_fo_session_contracts",
     ]
     assert set(lake.list_datasets()["source"]) == {
         "yahoo_finance",
@@ -446,6 +448,8 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
         "nse_exchange_calendar",
         "nse_corporate_actions",
         "nse_bhavcopy",
+        "nse_fo_contract_master",
+        "nse_fo_session_contracts",
     }
 
 
