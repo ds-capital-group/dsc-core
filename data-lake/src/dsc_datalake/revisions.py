@@ -32,6 +32,14 @@ class DataIntegrityError(Exception):
     """Stored bytes no longer match their committed content hash."""
 
 
+class IncompatibleVersionError(ValueError):
+    """A retained revision was stored under another `Dataset.version` and can't be read as it.
+
+    A ValueError for existing callers; query layers that promise reproducible history report it
+    as unavailable history instead.
+    """
+
+
 def timestamp(value: str | datetime) -> datetime:
     moment = datetime.fromisoformat(value) if isinstance(value, str) else value
     if not isinstance(moment, datetime) or moment.tzinfo is None or moment.utcoffset() is None:
@@ -195,8 +203,10 @@ class RevisionStore:
 
     def read(self, dataset: Dataset, entry: CacheEntry) -> pd.DataFrame:
         if entry.dataset_version != dataset.version:
-            raise ValueError(
-                f"{dataset.name}: historical schema version differs from current Dataset.version"
+            raise IncompatibleVersionError(
+                f"{dataset.name}: historical schema version differs from current Dataset.version "
+                f"(stored under dataset version {entry.dataset_version}; this library reads "
+                f"version {dataset.version})"
             )
         folder = (
             f"{entry.dataset}/{entry.source}/{key_to_folder_name(entry.key, dataset.key_columns)}"

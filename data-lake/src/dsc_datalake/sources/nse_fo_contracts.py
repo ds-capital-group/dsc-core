@@ -10,11 +10,16 @@ interval (tick) are in paise. Rows flagged `DelFlg=Y` carry no identity and are 
 stored. The file's `CorpAdjstmnt` flag stayed `N` on the RELIANCE bonus adjustment, so it is
 not used as evidence; its `Mltplr` field is blank.
 
-Session bhavcopy, used only for its identity columns: UDiFF `BhavCopy_NSE_FO_...` files exist
-from 1-Jan-2024 (29-Dec-2023 is 404) and add the token, trading symbol, actual expiry and that
-session's market lot; earlier sessions use the legacy `foDDMONYYYYbhav.csv.zip`, which has no
-lot, tick, token or settlement field. Instruments other than FUTIDX/FUTSTK/OPTIDX/OPTSTK (for
-example FUTIVX in 2015) are counted in the receipt and left out.
+Session bhavcopy, stored with its identity columns and raw daily prices: UDiFF
+`BhavCopy_NSE_FO_...` files exist from 1-Jan-2024 (the UDiFF URL for 29-Dec-2023 is 404; that
+day's legacy file exists) and add the token, trading symbol, actual expiry, that session's
+market lot, last and previous close, underlying price and number of trades; earlier sessions use
+the legacy `foDDMONYYYYbhav.csv.zip`, which has no lot, tick, token or settlement method but does
+carry the settlement price (`SETTLE_PR`). Both formats were published for 1-Jan to 5-Jul-2024 and
+agree on every price, settlement, volume and open-interest field; units differ only for turnover
+(legacy lakhs, UDiFF rupees). Prices and counts are stored as NSE wrote them: finite numbers or
+blank, counts whole numbers. Instruments other than FUTIDX/FUTSTK/OPTIDX/OPTSTK (for example
+FUTIVX in 2015) are counted in the receipt and left out.
 
 A 404 is "no file" only when the FO calendar says the day was closed; otherwise it is a failure,
 so a missing archive is never stored as an empty day. Errors reuse the CM bhavcopy types.
@@ -50,6 +55,7 @@ from dsc_datalake.sources.nse_bhavcopy import (
     ArchiveMissingError,
     InvalidArchiveError,
     SessionNotFinalError,
+    _finite,
 )
 from dsc_datalake.sources.nse_http import NseHttp
 from dsc_datalake.sources.source import FetchRequest, FetchResult, Source, SourceError
@@ -68,10 +74,30 @@ MASTER_REQUIRED = (
     "OptnTp", "PrtdToTrad", "MinLot", "NewBrdLotQty", "BidIntrvl", "StartDt", "StockNm",
     "SttlmMtd", "DelFlg", "OptnExrcStyle",
 )  # fmt: skip
-LEGACY_REQUIRED = ("INSTRUMENT", "SYMBOL", "EXPIRY_DT", "STRIKE_PR", "OPTION_TYP", "TIMESTAMP")
+LEGACY_PRICES = {
+    "open": "OPEN", "high": "HIGH", "low": "LOW", "close": "CLOSE",
+    "settlement_price": "SETTLE_PR", "turnover": "VAL_INLAKH",
+}  # fmt: skip
+LEGACY_COUNTS = {"volume": "CONTRACTS", "open_interest": "OPEN_INT", "change_in_oi": "CHG_IN_OI"}
+UDIFF_PRICES = {
+    "open": "OpnPric", "high": "HghPric", "low": "LwPric", "close": "ClsPric", "last": "LastPric",
+    "prev_close": "PrvsClsgPric", "underlying_price": "UndrlygPric",
+    "settlement_price": "SttlmPric", "turnover": "TtlTrfVal",
+}  # fmt: skip
+UDIFF_COUNTS = {
+    "volume": "TtlTradgVol", "trades": "TtlNbOfTxsExctd", "open_interest": "OpnIntrst",
+    "change_in_oi": "ChngInOpnIntrst",
+}  # fmt: skip
+PRICE_COLUMNS = list(UDIFF_PRICES)
+COUNT_COLUMNS = list(UDIFF_COUNTS)
+LEGACY_REQUIRED = (
+    "INSTRUMENT", "SYMBOL", "EXPIRY_DT", "STRIKE_PR", "OPTION_TYP", "TIMESTAMP",
+    *LEGACY_PRICES.values(), *LEGACY_COUNTS.values(),
+)  # fmt: skip
 UDIFF_REQUIRED = (
     "TradDt", "Sgmt", "FinInstrmTp", "FinInstrmId", "TckrSymb", "XpryDt", "FininstrmActlXpryDt",
     "StrkPric", "OptnTp", "FinInstrmNm", "NewBrdLotQty",
+    *UDIFF_PRICES.values(), *UDIFF_COUNTS.values(),
 )  # fmt: skip
 
 
@@ -105,6 +131,11 @@ def _int(text: str) -> int:
     if not value.lstrip("-").isdigit():
         raise ValueError(f"not an integer: {text!r}")
     return int(value)
+
+
+def _count(text: str) -> int | None:
+    """A whole-number count, or None when NSE left the field blank."""
+    return None if not text.strip() else _int(text)
 
 
 def _reader(text: str, required) -> csv.DictReader:
@@ -244,17 +275,27 @@ def parse_session_file(
                 row["token"] = _int(record["FinInstrmId"])
                 row["trading_symbol"] = record["FinInstrmNm"] or None
                 row["lot_size"] = _int(record["NewBrdLotQty"])
+            prices, counts = (
+                (UDIFF_PRICES, UDIFF_COUNTS) if udiff else (LEGACY_PRICES, LEGACY_COUNTS)
+            )
+            # Text for now: `_finite` checks the whole column below. Absent fields stay blank.
+            row.update({c: record[prices[c]] if c in prices else "" for c in PRICE_COLUMNS})
+            row.update(
+                {c: _count(record[counts[c]]) if c in counts else None for c in COUNT_COLUMNS}
+            )
             rows.append(row)
         if not rows:
             raise ValueError("no equity-derivative contracts")
         frame = identity_columns(pd.DataFrame(rows))
+        for column in PRICE_COLUMNS:
+            frame[column] = _finite(frame[column])
     except SourceError:
         raise
     except (zipfile.BadZipFile, UnicodeError, csv.Error, ValueError, TypeError, KeyError):
         raise InvalidArchiveError(
             f"Invalid NSE F&O bhavcopy for {day}; no coverage published"
         ) from None
-    for column in ("strike_paise", "token", "lot_size"):
+    for column in ("strike_paise", "token", "lot_size", *COUNT_COLUMNS):
         frame[column] = frame[column].astype("Int64")
     frame["actual_expiry_date"] = pd.to_datetime(frame["actual_expiry_date"])
     frame["file_format"] = file_format
@@ -391,6 +432,7 @@ class NseFoSessionContractsSource(_FoFileSource):
             source_uri=url,
             completeness_evidence=(
                 f"Official NSE F&O {file_format} bhavcopy for {day}: {stats['rows']} contracts; "
-                f"other instruments {stats['other_instruments']} not stored; prices not stored"
+                f"other instruments {stats['other_instruments']} not stored; identity and raw "
+                "prices stored"
             ),
         )

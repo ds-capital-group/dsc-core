@@ -48,6 +48,7 @@ from dsc_datalake.datasets.nse_equity_prices import (
 from dsc_datalake.datasets.nse_fo_contracts import contract_id as fo_contract_id
 from dsc_datalake.datasets.nse_fo_contracts import contract_key as fo_contract_key
 from dsc_datalake.datasets.nse_fo_contracts import strike_paise
+from dsc_datalake.datasets.nse_fo_prices import FO_UNITS, FoPriceCoverage
 from dsc_datalake.datasets.security_master import (
     AmbiguousIdentityError,
     SecurityIdentity,
@@ -85,6 +86,8 @@ __all__ = [
     "reference_prices",
     "FoContract",
     "FoContractCoverage",
+    "FO_UNITS",
+    "FoPriceCoverage",
     "UnresolvedContractTermsError",
     "fo_contract_id",
     "fo_contract_key",

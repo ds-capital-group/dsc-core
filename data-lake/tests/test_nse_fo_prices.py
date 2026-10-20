@@ -1,0 +1,899 @@
+"""NSE F&O daily prices: session-file parsing and checks, bars, queries, coverage and pins, offline.
+
+Rows are synthetic (see nse_fo_fixtures). Values that matter mirror what the DSC-33 probe found in
+real files: untraded rows with zero OHLC and a carried-forward close, open interest in underlying
+units, legacy turnover in lakhs, and expiring options whose settlement field holds the
+underlying's settlement price (2024) or 0 (2015).
+"""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+import numpy as np
+import pandas as pd
+import pytest
+from corporate_action_fixtures import FakeHttp
+from nse_equity_fixtures import ACME, bar
+from nse_fo_fixtures import (
+    calendar_with_2023,
+    future,
+    legacy_session_file,
+    option,
+    serve_cm,
+    serve_day,
+    serve_fo_session,
+    udiff_session_file,
+)
+from nse_fo_fixtures import fo_lake as build_fo_lake
+
+from dsc_datalake import (
+    FetchFailedError,
+    HistoryUnavailableError,
+    UnknownIdentityError,
+    fo_contract_id,
+    fo_notional,
+)
+from dsc_datalake.datasets.fo_contract_specs import CONTRACT_COLUMNS, SPEC_COLUMNS
+from dsc_datalake.datasets.nse_equity_prices import SESSION_COLUMNS
+from dsc_datalake.datasets.nse_fo_contracts import (
+    IDENTITY_VERSION,
+    check_session_prices,
+    nse_fo_session_contracts,
+)
+from dsc_datalake.datasets.nse_fo_prices import (
+    FO_BAR_COLUMNS,
+    FO_BAR_SCHEMA,
+    FO_UNITS,
+    SPEC_JOIN_COLUMNS,
+    build_fo_bars,
+)
+from dsc_datalake.sources.nse_bhavcopy import InvalidArchiveError
+from dsc_datalake.sources.nse_fo_contracts import parse_session_file
+
+SESSION = "nse_fo_session_contracts"
+BHAVCOPY = "BhavCopy_NSE_FO_"
+
+
+def session_calls(http) -> list[str]:
+    return [url for url in http.calls if BHAVCOPY in url or "/DERIVATIVES/" in url]
+
+
+@pytest.fixture
+def http():
+    return FakeHttp()
+
+
+@pytest.fixture
+def fo_lake(make_lake, clock, http):
+    return build_fo_lake(make_lake, clock, http)
+
+
+NIFTY_OCT = future("NIFTY", "2024-10-31", token=35382, lot=25, start="2024-07-26")
+NIFTY_CALL = option("NIFTY", "2024-10-31", "24500", "CE", token=43001, lot=25)
+NIFTY_PUT = option("NIFTY", "2024-10-31", "24500", "PE", token=43002, lot=25)
+REL_FUT = future("RELIANCE", "2024-10-31", token=40241, lot=250, settle="P", stock=True)
+NIFTY_OCT_KEY = "NSE:FO:IDX:NIFTY:FUT:2024-10-31"
+REL_FUT_KEY = "NSE:FO:STK:RELIANCE:FUT:2024-10-31"
+
+
+def udiff(contracts, day="2024-10-25"):
+    raw = udiff_session_file(day, contracts)
+    return parse_session_file(raw, day=date.fromisoformat(day), file_format="udiff", url="u")[0]
+
+
+def legacy(contracts, day="2015-06-25"):
+    raw = legacy_session_file(day, contracts)
+    return parse_session_file(raw, day=date.fromisoformat(day), file_format="legacy", url="u")[0]
+
+
+# ----- Parsing the session file -----
+
+
+def test_udiff_parser_keeps_raw_prices_settlement_oi_and_counts():
+    traded = NIFTY_OCT.but(
+        open="24000.50", high="24100.00", low="23950.05", close="24050.25", last="24051.00",
+        prev="23990.00", underlying_price="24010.40", settle_price="24049.80", oi="1250",
+        chg_oi="-75", volume="321", turnover="192600000.50", trades="290",
+    )  # fmt: skip
+    row = udiff([traded]).iloc[0]
+    assert (row.open, row.high, row.low, row.close) == (24000.5, 24100.0, 23950.05, 24050.25)
+    assert (row["last"], row.prev_close) == (24051.0, 23990.0)
+    assert (row.settlement_price, row.underlying_price) == (24049.8, 24010.4)
+    assert (row.volume, row.trades, row.open_interest, row.change_in_oi) == (321, 290, 1250, -75)
+    assert row.turnover == 192600000.5
+
+
+def test_legacy_parser_keeps_settle_pr_and_leaves_udiff_only_fields_null():
+    row = legacy([NIFTY_OCT.but(expiry="2015-06-25", settle_price="8370.5", turnover="12.34")])
+    row = row.iloc[0]
+    assert (row.open, row.high, row.low, row.close) == (10.0, 11.0, 9.0, 10.0)
+    assert row.settlement_price == 8370.5 and row.turnover == 12.34
+    assert (row.volume, row.open_interest, row.change_in_oi) == (5, 100, 0)
+    for column in ("last", "prev_close", "underlying_price", "trades"):
+        assert pd.isna(row[column]), column
+
+
+def test_blank_fields_stay_null_and_zero_stays_zero_in_storage():
+    blank = NIFTY_OCT.but(open="", settle_price="", oi="", volume="")
+    zero = NIFTY_CALL.but(open="0.00", high="0.00", low="0.00", settle_price="0.00", volume="0")
+    frame = udiff([blank, zero]).set_index("instrument")
+    assert pd.isna(frame.loc["FUTIDX", "open"]) and pd.isna(frame.loc["FUTIDX", "settlement_price"])
+    assert pd.isna(frame.loc["FUTIDX", "open_interest"]) and pd.isna(frame.loc["FUTIDX", "volume"])
+    assert frame.loc["OPTIDX", "open"] == 0.0 and frame.loc["OPTIDX", "settlement_price"] == 0.0
+    assert frame.loc["OPTIDX", "volume"] == 0
+
+
+def test_negative_change_in_oi_parses():
+    assert legacy([NIFTY_OCT.but(expiry="2015-06-25", chg_oi="-443820")]).change_in_oi[0] == -443820
+
+
+def test_price_exponent_is_accepted():
+    assert udiff([NIFTY_OCT.but(close="2.405e4")]).close[0] == 24050.0
+
+
+BAD_PRICES = [("open", "inf"), ("settle_price", "nan"), ("turnover", "Infinity"), ("close", "-inf")]
+NON_NUMERIC = [("close", "abc"), ("high", "1.2.3"), ("underlying_price", "n/a")]
+BAD_COUNTS = [("volume", "5.5"), ("oi", "1e3"), ("trades", "3.0"), ("chg_oi", "-1.5")]
+
+
+@pytest.mark.parametrize(("field", "text"), BAD_PRICES + NON_NUMERIC + BAD_COUNTS)
+def test_parser_rejects_non_finite_non_numeric_or_fractional_values(field, text):
+    with pytest.raises(InvalidArchiveError):
+        udiff([NIFTY_OCT.but(**{field: text})])
+    if field not in ("trades", "underlying_price"):  # legacy files don't carry these
+        with pytest.raises(InvalidArchiveError):
+            legacy([NIFTY_OCT.but(expiry="2015-06-25", **{field: text})])
+
+
+def test_a_rejected_file_stores_nothing_and_writes_no_rejected_rows(fo_lake, http, lake_folder):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(close="inf")])
+    with pytest.raises(FetchFailedError, match="Invalid NSE F&O bhavcopy"):
+        fo_lake.get(SESSION, keys="2024-10-25")
+    assert fo_lake.summary(SESSION).empty
+    assert not list((lake_folder / "_rejected").rglob("*.parquet"))
+
+
+# ----- Checks on stored session files -----
+
+
+def rejected(lake_folder) -> int:
+    return len(list((lake_folder / "_rejected").rglob("*.parquet")))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"close": "-10.00"},
+        {"settle_price": "-1.00"},
+        {"underlying_price": "-5.00"},
+        {"volume": "-5"},
+        {"turnover": "-500.00"},
+        {"trades": "-3"},
+        {"oi": "-100"},
+        {"high": "8.00", "low": "9.00"},
+    ],
+)
+def test_finite_but_impossible_values_reject_the_session(fo_lake, http, lake_folder, change):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT, NIFTY_CALL.but(**change)])
+    with pytest.raises(FetchFailedError):
+        fo_lake.get(SESSION, keys="2024-10-25")
+    assert fo_lake.summary(SESSION).empty
+    assert rejected(lake_folder) == 1
+
+
+def test_negative_change_in_oi_is_stored(fo_lake, http, lake_folder):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(chg_oi="-75")])
+    assert fo_lake.get(SESSION, keys="2024-10-25")["change_in_oi"].tolist() == [-75]
+    assert rejected(lake_folder) == 0
+
+
+@pytest.mark.parametrize(
+    ("contract", "message"),
+    [
+        (NIFTY_OCT.but(close="0.00"), "non-positive close"),
+        (NIFTY_OCT.but(open="12.00"), "open or close outside"),
+        (NIFTY_OCT.but(settle_price="0.00"), "zero futures settlement"),
+    ],
+)
+def test_possible_values_warn_and_store_the_file(fo_lake, http, caplog, contract, message):
+    serve_fo_session(http, "2024-10-25", [contract])
+    assert len(fo_lake.get(SESSION, keys="2024-10-25")) == 1
+    assert message in caplog.text
+
+
+def test_untraded_rows_and_expiry_settlement_conventions_do_not_warn(fo_lake, http, caplog):
+    untraded = NIFTY_CALL.but(open="0.00", high="0.00", low="0.00", last="0.00", volume="0")
+    deep_out = NIFTY_PUT.but(close="0.05", low="0.05", open="0.05", settle_price="0.00")
+    expiring = [
+        future("NIFTY", "2024-10-25", token=1, settle_price="24180.80"),
+        option("NIFTY", "2024-10-25", "24000", "CE", token=2, settle_price="24180.80"),
+        option("NIFTY", "2024-10-25", "25000", "PE", token=3, settle_price="0.00"),  # 2015 style
+    ]
+    serve_fo_session(http, "2024-10-25", [untraded, deep_out, *expiring])
+    assert len(fo_lake.get(SESSION, keys="2024-10-25")) == 5
+    assert "data_warning" not in caplog.text
+
+
+# ----- Compatibility with DSC-32 -----
+
+
+def test_contract_ids_unchanged_by_price_columns():
+    december = future("NIFTY", "2024-12-26", token=35005, lot=25)
+    row = udiff([december]).iloc[0]
+    assert IDENTITY_VERSION == "1"
+    assert row.contract_id == "fo_8d20634227385e2da36b109d2e62e0f1"  # as pinned by DSC-32
+
+
+def test_items_stored_under_version_1_are_fetched_again_once(make_lake, clock, http):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT])
+    old = build_fo_lake(make_lake, clock, http)
+    old._datasets[SESSION] = (replace(nse_fo_session_contracts, version=1), old._find(SESSION)[1])
+    old.get(SESSION, keys="2024-10-25")
+    assert len(session_calls(http)) == 1
+    lake = build_fo_lake(make_lake, clock, http)
+    assert lake.get(SESSION, keys="2024-10-25")["close"].tolist() == [10.0]
+    assert len(session_calls(http)) == 2
+    lake.get(SESSION, keys="2024-10-25")
+    assert len(session_calls(http)) == 2
+
+
+def test_specs_and_find_fo_contracts_ignore_price_columns(fo_lake, http):
+    serve_day(http, "2024-10-25", "2024-10-24", [NIFTY_OCT, NIFTY_CALL])
+    contracts = fo_lake.find_fo_contracts("NIFTY", "2024-10-25")
+    specs = fo_lake.get_fo_contract_specs(contracts, "2024-10-25")
+    assert list(contracts.columns) == CONTRACT_COLUMNS
+    assert list(specs.columns) == SPEC_COLUMNS
+    assert specs["units_per_contract"].tolist() == [25, 25]
+
+
+def test_check_rejects_non_finite_values_defensively():
+    frame = udiff([NIFTY_OCT, NIFTY_CALL])
+    frame.loc[1, "high"] = float("inf")
+    problems = check_session_prices(frame)
+    assert [p.is_error for p in problems] == [True] and len(problems[0].bad_rows) == 1
+
+
+# ----- Building bars (pure) -----
+
+FETCHED = pd.Timestamp("2024-10-25 15:00", tz="UTC")
+COMMITTED = pd.Timestamp("2024-10-25 15:00:01", tz="UTC")
+
+
+def sessions_for(*days, file_format="udiff"):
+    return pd.DataFrame(
+        {
+            "date": [pd.Timestamp(d) for d in days],
+            "calendar_status": "open",
+            "session_type": "regular",
+            "session_open_utc": [pd.Timestamp(f"{d} 03:45", tz="UTC") for d in days],
+            "session_close_utc": [pd.Timestamp(f"{d} 10:00", tz="UTC") for d in days],
+            "file_status": "valid",
+            "file_format": file_format,
+            "revision_id": "rev1",
+            "available_at": COMMITTED,
+        }
+    )
+
+
+def bars_of(contracts, day="2024-10-25", file_format="udiff"):
+    rows = (udiff if file_format == "udiff" else legacy)(contracts, day).assign(fetched_at=FETCHED)
+    return build_fo_bars(rows, sessions_for(day, file_format=file_format))
+
+
+def flags(row) -> set[str]:
+    return set(filter(None, row.quality_flags.split(";")))
+
+
+def test_bar_frame_has_exact_schema_types_and_attrs():
+    bars = bars_of([NIFTY_OCT, NIFTY_CALL])
+    assert list(bars.columns) == FO_BAR_COLUMNS == FO_BAR_SCHEMA.names
+    for column in ("session_date", "expiry_date", "actual_expiry_date"):
+        assert bars[column].dtype == "datetime64[ns]", column
+    for column in ("strike_paise", "token", "session_lot", "contracts_traded", "trades"):
+        assert bars[column].dtype == "Int64", column
+    for column in ("open_interest_contracts", "change_in_oi_raw", "volume_raw"):
+        assert bars[column].dtype == "Int64", column
+    for column in ("open", "settlement_price", "underlying_settlement_price", "turnover_inr"):
+        assert bars[column].dtype == "float64", column
+    assert bars["expiry_session"].dtype == bool
+    assert bars["available_at"].dt.tz is not None
+    assert bars.loc[1, "strike"] == Decimal("24500.00") and pd.isna(bars.loc[0, "strike"])
+    assert bars.attrs["dsc_frame"] == "nse_fo_prices" and bars.attrs["price_basis"] == "raw"
+    assert "evidence_version" not in bars.attrs
+    assert not bars.duplicated(["contract_id", "session_date"]).any()
+    empty = build_fo_bars(udiff([NIFTY_OCT]).iloc[0:0], sessions_for("2024-10-25"))
+    assert list(empty.columns) == FO_BAR_COLUMNS and empty.empty
+
+
+def test_traded_bar_carries_identity_prices_counts_and_lineage():
+    traded = NIFTY_CALL.but(
+        open="120.00", high="131.50", low="110.05", close="125.00", last="125.50", prev="118.00",
+        underlying_price="24180.80", settle_price="124.95", oi="1250", chg_oi="-75",
+        volume="321", turnover="1957000000.00", trades="290",
+    )  # fmt: skip
+    row = bars_of([traded]).iloc[0]
+    assert (row.exchange, row.segment, row.instrument, row.product_type) == (
+        "NSE",
+        "FO",
+        "OPTIDX",
+        "index_option",
+    )
+    assert (row.underlying_kind, row.underlying_symbol, row.option_side) == (
+        "index",
+        "NIFTY",
+        "call",
+    )
+    assert (row.token, row.session_lot, row.trading_symbol) == (43001, 25, traded.name)
+    assert (row.open, row.high, row.low, row.close, row["last"]) == (120, 131.5, 110.05, 125, 125.5)
+    assert (row.prev_close, row.underlying_price, row.settlement_price) == (118, 24180.8, 124.95)
+    assert (row.contracts_traded, row.trades, row.turnover_inr) == (321, 290, 1957000000.0)
+    assert (row.open_interest_contracts, row.change_in_oi_contracts) == (50, -3)
+    assert (row.open_interest_raw, row.oi_raw_unit) == (1250, "underlying_units")
+    assert (row.bar_status, row.quality_flags, row.expiry_session) == ("traded", "", False)
+    assert (row.price_unit, row.currency, row.granularity, row.price_basis) == (
+        "index_points",
+        "INR",
+        "1d",
+        "raw",
+    )
+    assert (row.revision_id, row.available_at, row.availability_basis) == (
+        "rev1",
+        COMMITTED,
+        "lake_commit",
+    )
+    assert row.fetched_at == FETCHED and row.session_close_utc.hour == 10
+
+
+def test_zero_volume_is_no_trades_reported_and_settlement_rule_applies():
+    untraded = NIFTY_CALL.but(
+        open="0.00", high="0.00", low="0.00", close="131.20", last="129.00", prev="131.20",
+        settle_price="85.50", volume="0", turnover="0.00", trades="0",
+    )  # fmt: skip
+    row = bars_of([untraded]).iloc[0]
+    assert row.bar_status == "no_trades_reported"
+    for column in ("open", "high", "low", "close", "last"):
+        assert pd.isna(row[column]), column
+    assert row.prev_close == 131.2 and row.settlement_price == 85.5
+    assert {"stale_price_dropped:close", "stale_price_dropped:last"} <= flags(row)
+    assert row.contracts_traded == 0 and row.turnover_inr == 0.0
+
+
+def test_zero_sentinel_applies_to_traded_prices_and_underlying_price():
+    row = bars_of([NIFTY_OCT.but(low="0.00", underlying_price="0.00", trades="0")]).iloc[0]
+    assert pd.isna(row.low) and pd.isna(row.underlying_price)
+    assert {"zero_sentinel:low", "zero_sentinel:underlying_price"} <= flags(row)
+    assert row.bar_status == "prices_missing" and row.trades == 0  # a zero count is a count
+    blank = bars_of([NIFTY_OCT.but(close="", volume="")]).iloc[0]
+    assert pd.isna(blank.close) and blank.bar_status == "volume_not_published"
+    assert {"not_published:close", "not_published:volume"} <= flags(blank)
+
+
+def test_expiring_option_settlement_field_is_the_underlying_price_not_a_premium():
+    expiring = [
+        future("NIFTY", "2024-10-25", token=1, settle_price="24180.80"),
+        option("NIFTY", "2024-10-25", "24000", "CE", token=2, settle_price="24180.80"),
+    ]
+    bars = bars_of(expiring).set_index("instrument")
+    assert bars["expiry_session"].all()
+    assert bars.loc["FUTIDX", "settlement_price"] == 24180.8  # the future's final settlement
+    assert pd.isna(bars.loc["FUTIDX", "underlying_settlement_price"])
+    call = bars.loc["OPTIDX"]
+    assert pd.isna(call.settlement_price) and call.underlying_settlement_price == 24180.8
+    assert "settlement_is_underlying_price" in flags(call)
+    old = option("NIFTY", "2015-06-25", "8000", "CE", settle_price="0")  # 2015 files write 0
+    row = bars_of([old], day="2015-06-25", file_format="legacy").iloc[0]
+    assert pd.isna(row.settlement_price) and pd.isna(row.underlying_settlement_price)
+    assert "zero_sentinel:settlement_price" in flags(row)
+
+
+def test_zero_settlement_is_a_sentinel_for_futures_but_a_value_for_options_before_expiry():
+    # Live files carry 0 for deep out-of-the-money options that traded at 0.05-2.00 (e.g. NTPC
+    # 450 CE on 11-Jun-2026): NSE's theoretical settlement rounds to zero. A future can't.
+    bars = bars_of([NIFTY_OCT.but(settle_price="0.00"), NIFTY_PUT.but(settle_price="0.00")])
+    bars = bars.set_index("instrument")
+    assert pd.isna(bars.loc["FUTIDX", "settlement_price"])
+    assert "zero_sentinel:settlement_price" in flags(bars.loc["FUTIDX"])
+    assert bars.loc["OPTIDX", "settlement_price"] == 0.0
+    assert "zero_settlement" in flags(bars.loc["OPTIDX"])
+    assert "zero_sentinel:settlement_price" not in flags(bars.loc["OPTIDX"])
+    blank = bars_of([NIFTY_OCT.but(settle_price="")]).iloc[0]
+    assert "not_published:settlement_price" in flags(blank)
+
+
+def test_raw_and_contract_counts_never_mix_units():
+    row = bars_of([NIFTY_OCT.but(oi="1250", chg_oi="50", volume="321")]).iloc[0]
+    assert (row.volume_raw, row.volume_raw_unit, row.contracts_traded) == (321, "contracts", 321)
+    assert (row.open_interest_raw, row.change_in_oi_raw, row.oi_raw_unit) == (
+        1250,
+        50,
+        "underlying_units",
+    )
+    assert (row.open_interest_contracts, row.change_in_oi_contracts) == (50, 2)
+    assert FO_UNITS["legacy"]["open_interest"] == FO_UNITS["udiff"]["open_interest"]
+
+
+def test_contract_columns_null_when_lot_cannot_convert_exactly():
+    # Real case: NIFTY long-dated options kept open interest in the old lot of 25 after the lot
+    # became 50, so 675 units is not a whole number of current lots.
+    old_lot = option("NIFTY", "2025-06-26", "14000", "PE", lot=50, oi="675", chg_oi="0")
+    row = bars_of([old_lot]).iloc[0]
+    assert row.open_interest_raw == 675 and pd.isna(row.open_interest_contracts)
+    assert "unit_unresolved:open_interest_contracts" in flags(row)
+    assert row.change_in_oi_contracts == 0
+    legacy_row = bars_of(
+        [NIFTY_OCT.but(expiry="2015-07-30", turnover="12.34")], "2015-06-25", "legacy"
+    ).iloc[0]
+    assert pd.isna(legacy_row.session_lot) and pd.isna(legacy_row.open_interest_contracts)
+    assert "unit_unresolved:open_interest_contracts" in flags(legacy_row)
+    assert legacy_row.contracts_traded == 5 and legacy_row.turnover_inr == 1234000.0
+    assert pd.isna(legacy_row.trades) and pd.isna(legacy_row["last"])
+    assert "not_published:last" not in flags(legacy_row)  # legacy files have no such field
+
+
+# ----- Price-only runs and the sessions table -----
+
+
+def master_calls(http) -> list[str]:
+    return [url for url in http.calls if "NSE_FO_contract_" in url]
+
+
+def price_run(lake, first, last=None, **options):
+    last = last or first
+    options = {"cache": "normal", "snapshot_id": None, "as_of": None, **options}
+    return lake._fo_run(None, date.fromisoformat(first), date.fromisoformat(last), **options)
+
+
+def test_price_only_run_requests_no_masters(fo_lake, http):
+    serve_day(http, "2024-10-25", "2024-10-24", [NIFTY_OCT])
+    run = price_run(fo_lake, "2024-10-25", masters=False)
+    assert master_calls(http) == []
+    assert run["sessions"]["master_file_status"].tolist() == ["not_requested"]
+    assert run["sessions"]["session_file_status"].tolist() == ["valid"]
+
+
+def test_price_only_run_does_not_report_masters_unresolved_or_not_stored(fo_lake, http, caplog):
+    serve_fo_session(http, "2024-01-02", [NIFTY_OCT.but(expiry="2024-01-25")])  # no master yet
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT])  # master never served
+    for day in ("2024-01-02", "2024-10-25"):
+        price_run(fo_lake, day, masters=False)
+        run = price_run(fo_lake, day, masters=False, cache="offline")
+        fo_lake._raise_fo_failures(run)  # an unstored master is not a failure here
+    assert "fo_coverage_unresolved" not in caplog.text
+    price_run(fo_lake, "2024-01-02")  # the DSC-32 default still reports the missing master
+    assert "fo_coverage_unresolved" in caplog.text
+
+
+def test_price_only_parts_keep_the_four_item_shape(fo_lake, http):
+    serve_day(http, "2024-10-25", "2024-10-24", [NIFTY_OCT])
+    parts = price_run(fo_lake, "2024-10-25", masters=False)["parts"][date(2024, 10, 25)]
+    assert len(parts) == 4 and parts[2] is None and parts[3] is None
+    assert parts[0]["close"].tolist() == [10.0] and parts[1]["revision_id"]
+
+
+def test_price_sessions_projection_renames_columns_and_adds_calendar_hours(fo_lake, http):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT])
+    run = price_run(fo_lake, "2024-10-25", "2024-10-27", masters=False)
+    sessions = fo_lake._fo_price_sessions(run)
+    assert list(sessions.columns) == SESSION_COLUMNS
+    friday = sessions.iloc[0]
+    assert (friday.file_status, friday.file_format, friday.rows_in_file) == ("valid", "udiff", 1)
+    assert BHAVCOPY in friday.evidence_url and len(friday.evidence_sha256) == 64
+    assert friday.revision_id and friday.available_at is not None
+    assert friday.session_open_utc == pd.Timestamp("2024-10-25 03:45", tz="UTC")
+    assert friday.session_close_utc == pd.Timestamp("2024-10-25 10:00", tz="UTC")
+    assert sessions["file_status"].tolist() == ["valid", "closed", "closed"]
+    assert sessions.iloc[1:]["session_open_utc"].isna().all()
+
+
+# ----- get_fo_prices -----
+
+OCT_WEEK = ["2024-10-25", "2024-10-28", "2024-10-29", "2024-10-30", "2024-10-31"]
+MARKET = [NIFTY_OCT, NIFTY_CALL, NIFTY_PUT, REL_FUT]
+
+
+def serve_sessions(http, days=OCT_WEEK, contracts=MARKET):
+    for day in days:
+        serve_fo_session(http, day, contracts)
+
+
+def test_one_download_per_session_shared_with_specs_across_restarts(
+    make_lake, clock, http, fo_lake
+):
+    serve_day(http, "2024-10-25", "2024-10-24", MARKET)
+    fo_lake.get_fo_contract_specs(NIFTY_OCT_KEY, "2024-10-25", resolve_underlying=False)
+    assert len(session_calls(http)) == 1
+    bars = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25")
+    assert len(session_calls(http)) == 1 and len(bars) == 3
+    silent = FakeHttp()
+    restarted = build_fo_lake(make_lake, clock, silent)
+    again = restarted.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", cache="offline")
+    pd.testing.assert_frame_equal(bars, again)
+    assert silent.calls == []
+
+
+def test_expired_contracts_come_from_historical_files(fo_lake, http):
+    serve_sessions(http)
+    bars = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[-1], contracts=[NIFTY_OCT_KEY])
+    assert bars["session_date"].dt.strftime("%Y-%m-%d").tolist() == OCT_WEEK
+    assert set(bars["contract_key"]) == {NIFTY_OCT_KEY}
+    assert bars["expiry_session"].tolist() == [False, False, False, False, True]
+    assert master_calls(http) == []
+
+
+def test_contract_selection_accepts_ids_keys_objects_and_frames(fo_lake, http):
+    serve_day(http, "2024-10-25", "2024-10-24", MARKET)
+    call = fo_lake.resolve_fo_contract(43001, "2024-10-25")
+    for selection in (
+        [call.contract_id],
+        [call.contract_key],
+        [call],
+        pd.DataFrame({"contract_id": [call.contract_id]}),
+    ):
+        bars = fo_lake.get_fo_prices(None, "2024-10-25", "2024-10-25", contracts=selection)
+        assert bars["contract_id"].tolist() == [call.contract_id]
+    every = fo_lake.get_fo_prices(None, "2024-10-25", "2024-10-25")
+    assert len(every) == 4
+    puts = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", option_type="put")
+    assert puts["option_type"].tolist() == ["PE"]
+    futures = fo_lake.get_fo_prices(None, "2024-10-25", "2024-10-25", instrument="FUTSTK")
+    assert futures["underlying_symbol"].tolist() == ["RELIANCE"]
+    assert len(fo_lake.get_fo_prices(None, "2024-10-25", "2024-10-25", strike=24500)) == 2
+    assert fo_lake.get_fo_prices(None, "2024-10-25", "2024-10-25", expiry="2024-11-28").empty
+
+
+@pytest.mark.parametrize("alias", [35382, "35382", "NIFTY24OCTFUT"])
+def test_tokens_and_trading_symbols_are_refused_over_a_range(fo_lake, alias):
+    with pytest.raises(ValueError, match="resolve_fo_contract"):
+        fo_lake.get_fo_prices(None, "2024-10-25", "2024-10-31", contracts=[alias])
+
+
+def test_underlying_and_contracts_intersect_and_contradictions_raise(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    both = fo_lake.get_fo_prices(
+        ["NIFTY", "RELIANCE"], "2024-10-25", "2024-10-25", contracts=[NIFTY_OCT_KEY]
+    )
+    assert both["contract_key"].tolist() == [NIFTY_OCT_KEY]
+    with pytest.raises(ValueError, match="RELIANCE"):
+        fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", contracts=[REL_FUT_KEY])
+    rel_id = fo_contract_id(REL_FUT_KEY)  # an opaque ID can only be checked against the files
+    with pytest.raises(UnknownIdentityError):
+        fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", contracts=[rel_id])
+
+
+def test_unknown_contract_raises_only_after_a_valid_session_file(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    typo = "NSE:FO:IDX:NIFTY:FUT:2024-10-30"
+    with pytest.raises(UnknownIdentityError, match="2024-10-30"):
+        fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-27", contracts=[typo])
+
+
+def test_closed_or_unresolved_only_range_returns_empty_instead_of_unknown(fo_lake, http, caplog):
+    typo = "NSE:FO:IDX:NIFTY:FUT:2024-10-30"
+    closed = fo_lake.get_fo_prices("NIFTY", "2024-10-26", "2024-10-27", contracts=[typo])
+    assert closed.empty and list(closed.columns) == FO_BAR_COLUMNS
+    unknown = fo_lake.get_fo_prices("NIFTY", "2018-03-03", "2018-03-04", contracts=[typo])
+    assert unknown.empty and "fo_coverage_unresolved" in caplog.text
+    assert session_calls(http) == []
+
+
+def test_master_only_contract_is_not_a_known_price_contract(fo_lake, http):
+    listed_only = future("NIFTY", "2025-01-30", token=99, lot=25)
+    serve_day(http, "2024-10-25", "2024-10-24", MARKET, master_contracts=[*MARKET, listed_only])
+    key = "NSE:FO:IDX:NIFTY:FUT:2025-01-30"
+    assert fo_lake.get_fo_contract_specs(key, "2024-10-25", resolve_underlying=False).shape[0] == 1
+    for with_specs in (False, True):
+        with pytest.raises(UnknownIdentityError, match="session file"):
+            fo_lake.get_fo_prices(
+                "NIFTY", "2024-10-25", "2024-10-25", contracts=[key], with_specs=with_specs
+            )
+
+
+def test_closed_days_skipped_open_day_404_raises_unknown_weekend_unresolved(fo_lake, http, caplog):
+    serve_sessions(http, ["2024-10-25"])
+    with pytest.raises(FetchFailedError, match="2024-10-28"):
+        fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-28")
+    assert not any("26OCT2024" in u or "20241026" in u for u in http.calls)  # closed: not asked
+    serve_sessions(http, ["2018-03-02", "2018-03-05"], [NIFTY_OCT.but(expiry="2018-03-29")])
+    bars = fo_lake.get_fo_prices("NIFTY", "2018-03-02", "2018-03-05")
+    assert bars["session_date"].dt.day.tolist() == [2, 5]
+    assert "fo_coverage_unresolved" in caplog.text
+    assert not any("03MAR2018" in u or "04MAR2018" in u for u in http.calls)
+
+
+def test_available_at_is_lake_commit_time(fo_lake, http, clock):
+    serve_sessions(http, OCT_WEEK[:1])
+    row = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25").iloc[0]
+    assert row.availability_basis == "lake_commit" and row.revision_id
+    assert row.available_at >= row.fetched_at
+    assert row.available_at == pd.Timestamp(clock()).tz_convert("UTC")
+
+
+def test_legacy_to_udiff_transition(make_lake, clock, http):
+    lake = build_fo_lake(make_lake, clock, http, calendar_with_2023())
+    january = NIFTY_OCT.but(expiry="2024-01-25")
+    serve_fo_session(http, "2023-12-29", [january])
+    serve_fo_session(http, "2024-01-01", [january])
+    bars = lake.get_fo_prices("NIFTY", "2023-12-29", "2024-01-01")
+    assert bars["file_format"].tolist() == ["legacy", "udiff"]
+    assert bars["calendar_status"].tolist() == ["open", "open"]
+    assert bars["contract_id"].nunique() == 1
+    assert any("/DERIVATIVES/2023/DEC/fo29DEC2023bhav.csv.zip" in u for u in session_calls(http))
+
+
+def test_missing_legacy_file_on_29_dec_2023_is_an_open_day_failure(make_lake, clock, http):
+    lake = build_fo_lake(make_lake, clock, http, calendar_with_2023())
+    serve_fo_session(http, "2024-01-01", [NIFTY_OCT.but(expiry="2024-01-25")])
+    with pytest.raises(FetchFailedError, match="2023-12-29"):
+        lake.get_fo_prices("NIFTY", "2023-12-29", "2024-01-01")
+
+
+# ----- with_specs: each session's terms -----
+
+MAY = future("NIFTY", "2024-05-30", token=46930, lot=50, start="2024-02-01")
+MAY_KEY = "NSE:FO:IDX:NIFTY:FUT:2024-05-30"
+
+
+def cm_calls(http) -> list[str]:
+    return [url for url in http.calls if "_CM_" in url or "/EQUITIES/" in url]
+
+
+def test_with_specs_uses_each_sessions_prior_master(fo_lake, http):
+    # NIFTY 50 -> 25 from 26-Apr-2024 (NSE/FAOP/61415): the 25-Apr master carries the new lot.
+    serve_day(http, "2024-04-25", "2024-04-24", [MAY])
+    serve_day(http, "2024-04-26", "2024-04-25", [MAY.but(lot=25)])
+    bars = fo_lake.get_fo_prices(
+        "NIFTY", "2024-04-25", "2024-04-26", contracts=[MAY_KEY], with_specs=True
+    )
+    assert bars["units_per_contract"].tolist() == [50, 25]
+    assert bars["lot_evidence"].tolist() == [None, "NSE/FAOP/61415"]
+    assert bars["master_file_date"].tolist() == ["2024-04-24", "2024-04-25"]
+    assert bars["session_lot"].tolist() == [50, 25]
+    assert bars.attrs["evidence_version"] and bars.attrs["dsc_frame"] == "nse_fo_prices"
+    assert list(bars.columns) == FO_BAR_COLUMNS + SPEC_JOIN_COLUMNS
+
+
+def test_with_specs_reads_one_run_and_each_cm_file_once(fo_lake, http):
+    serve_day(http, "2024-10-24", "2024-10-23", MARKET)
+    serve_day(http, "2024-10-25", "2024-10-24", MARKET)
+    for day in ("2024-10-24", "2024-10-25"):
+        serve_cm(http, day, [bar("RELIANCE", 2700.0)])
+    bars = fo_lake.get_fo_prices(None, "2024-10-24", "2024-10-25", with_specs=True)
+    assert len(bars) == 8
+    assert len(session_calls(http)) == 2 and len(master_calls(http)) == 2
+    assert len(cm_calls(http)) == 2  # one CM file per session with a stock underlying
+    stock = bars[bars["underlying_symbol"] == "RELIANCE"]
+    assert stock["underlying_id"].notna().all() and set(stock["underlying_isin"]) == {ACME}
+    index = bars[bars["underlying_symbol"] == "NIFTY"]
+    assert index["underlying_id"].str.startswith("idx_").all()
+
+
+def test_with_specs_resolve_underlying_false_makes_no_cm_requests(fo_lake, http):
+    serve_day(http, "2024-10-25", "2024-10-24", MARKET)
+    bars = fo_lake.get_fo_prices(
+        "RELIANCE", "2024-10-25", "2024-10-25", with_specs=True, resolve_underlying=False
+    )
+    assert bars["underlying_status"].tolist() == ["not_requested"]
+    assert cm_calls(http) == []
+
+
+def test_bar_prices_feed_the_contract_calculations(fo_lake, http):
+    serve_day(http, "2024-04-26", "2024-04-25", [MAY.but(lot=25, close="22556.00")])
+    bar = fo_lake.get_fo_prices(
+        "NIFTY", "2024-04-26", "2024-04-26", contracts=[MAY_KEY], with_specs=True
+    ).iloc[0]
+    assert isinstance(bar.close, np.floating)  # a numpy float straight from the frame
+    assert fo_notional(bar, bar.close) == Decimal("563900")  # 22,556 x 25 units
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_resolve_underlying_without_with_specs_raises(fo_lake, value):
+    with pytest.raises(ValueError, match="with_specs"):
+        fo_lake.get_fo_prices(None, "2024-10-25", "2024-10-25", resolve_underlying=value)
+
+
+def test_with_specs_keeps_bhavcopy_settlement_price_separate_from_settlement_method(
+    make_lake, clock, http
+):
+    lake = build_fo_lake(make_lake, clock, http, calendar_with_2023())
+    serve_day(http, "2024-10-25", "2024-10-24", [REL_FUT.but(settle_price="2701.15")])
+    row = lake.get_fo_prices(
+        "RELIANCE", "2024-10-25", "2024-10-25", with_specs=True, resolve_underlying=False
+    ).iloc[0]
+    assert row.settlement_price == 2701.15  # the bhavcopy's daily settlement price
+    assert (row.settlement_method, row.settlement_status) == ("physical", "contract_master")
+    serve_fo_session(http, "2023-12-29", [NIFTY_OCT.but(expiry="2024-01-25", settle_price="21800")])
+    old = lake.get_fo_prices("NIFTY", "2023-12-29", "2023-12-29", with_specs=True).iloc[0]
+    assert old.settlement_price == 21800.0 and old.file_format == "legacy"
+    assert old.settlement_method is None
+    assert "settlement_method:" in old.unresolved_fields
+
+
+# ----- fo_price_coverage -----
+
+
+def test_coverage_never_raises_for_failed_or_expired_files(fo_lake, http):
+    serve_sessions(http, ["2024-10-25"])
+    coverage = fo_lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28")
+    status = coverage.sessions.set_index("date")["file_status"]
+    assert status["2024-10-28"] == "archive_missing_open"
+    assert (coverage.summary["failed_days"], coverage.summary["market_files_complete"]) == (
+        1,
+        False,
+    )
+    before = fo_lake.fo_price_coverage(
+        "NIFTY", "2024-10-25", "2024-10-25", as_of="2024-01-01T00:00+05:30"
+    )
+    # The lake holds a later revision, so the earlier moment is unavailable history, reported.
+    assert before.sessions["file_status"].tolist() == ["history_unavailable"]
+    assert not before.summary["market_files_complete"]
+
+
+def test_market_file_completeness_is_separate_from_contract_gaps(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:2])
+    serve_fo_session(http, OCT_WEEK[2], [NIFTY_OCT, NIFTY_PUT])  # the call is missing on 29-Oct
+    serve_sessions(http, OCT_WEEK[3:])
+    coverage = fo_lake.fo_price_coverage("NIFTY", OCT_WEEK[0], OCT_WEEK[-1])
+    assert coverage.summary["market_files_complete"] and coverage.summary["valid_files"] == 5
+    contracts = coverage.contracts.set_index("contract_key")
+    call = contracts.loc["NSE:FO:IDX:NIFTY:OPT:2024-10-31:24500.00:CE"]
+    assert (call.sessions_present, call.gap_sessions, call.contract_complete) == (4, 1, False)
+    future_row = contracts.loc[NIFTY_OCT_KEY]
+    assert (future_row.sessions_present, future_row.contract_complete) == (5, True)
+    assert future_row.first_observed == pd.Timestamp(OCT_WEEK[0])
+    assert future_row.last_observed == pd.Timestamp(OCT_WEEK[-1])
+    assert future_row.contract_status == "observed"
+
+
+def test_absent_from_valid_file_is_a_gap_not_a_zero_bar(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    serve_fo_session(http, OCT_WEEK[1], [NIFTY_OCT])
+    serve_sessions(http, OCT_WEEK[2:3])
+    coverage = fo_lake.fo_price_coverage("NIFTY", OCT_WEEK[0], OCT_WEEK[2])
+    gaps = coverage.gaps[coverage.gaps["contract_key"].str.contains(":OPT:")]
+    assert set(gaps["reason"]) == {"absent_from_valid_file"}
+    assert set(gaps["session_date"]) == {pd.Timestamp(OCT_WEEK[1])}
+    bars = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[2], option_type="CE")
+    assert pd.Timestamp(OCT_WEEK[1]) not in set(bars["session_date"])
+    unverified = fo_lake.fo_price_coverage("NIFTY", OCT_WEEK[0], OCT_WEEK[4])
+    late = unverified.gaps[unverified.gaps["session_date"] >= pd.Timestamp(OCT_WEEK[3])]
+    assert late.empty  # after the last observation is not inside the contract's span
+    serve_sessions(http, OCT_WEEK[4:])
+    spanned = fo_lake.fo_price_coverage(
+        "NIFTY", OCT_WEEK[0], OCT_WEEK[4], contracts=[NIFTY_OCT_KEY]
+    )
+    row = spanned.contracts.iloc[0]
+    assert (row.unverified_sessions, row.contract_complete) == (1, False)
+    reasons = spanned.gaps.set_index("session_date")["reason"]
+    assert reasons[pd.Timestamp(OCT_WEEK[3])] == "archive_missing_open"
+
+
+def test_unknown_contract_is_not_observed_in_coverage(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    typo = "NSE:FO:IDX:NIFTY:FUT:2024-10-30"
+    coverage = fo_lake.fo_price_coverage(
+        "NIFTY", "2024-10-25", "2024-10-25", contracts=[typo, NIFTY_OCT_KEY]
+    )
+    status = coverage.contracts.set_index("contract_key")["contract_status"]
+    assert status.to_dict() == {NIFTY_OCT_KEY: "observed", typo: "not_observed"}
+    missing = coverage.contracts.set_index("contract_key").loc[typo]
+    assert missing.sessions_present == 0 and not missing.contract_complete
+    with pytest.raises(ValueError, match="resolve_fo_contract"):
+        fo_lake.fo_price_coverage(None, "2024-10-25", "2024-10-25", contracts=[35382])
+    with pytest.raises(ValueError, match="RELIANCE"):
+        fo_lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-25", contracts=[REL_FUT_KEY])
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {},
+        {"instrument": "OPTIDX"},
+        {"option_type": "call"},
+        {"strike": "24500"},
+        {"expiry": "2024-10-31"},
+    ],
+)
+def test_coverage_filters_match_get_fo_prices(fo_lake, http, filters):
+    serve_sessions(http, OCT_WEEK[:2])
+    coverage = fo_lake.fo_price_coverage(None, OCT_WEEK[0], OCT_WEEK[1], **filters)
+    bars = fo_lake.get_fo_prices(None, OCT_WEEK[0], OCT_WEEK[1], **filters)
+    assert set(coverage.contracts["contract_id"]) == set(bars["contract_id"])
+    assert master_calls(http) == []
+
+
+def test_coverage_incomplete_with_future_or_not_yet_available_days(fo_lake, http, clock):
+    clock.set_india_time(2025, 1, 10, 16, 0)  # Friday's file isn't final yet
+    serve_sessions(http, ["2025-01-09"], [NIFTY_OCT.but(expiry="2025-01-30")])
+    coverage = fo_lake.fo_price_coverage("NIFTY", "2025-01-09", "2025-01-13")
+    status = coverage.sessions.set_index("date")["file_status"]
+    assert status["2025-01-10"] == "not_yet_available" and status["2025-01-13"] == "future"
+    assert coverage.summary["not_yet_available_days"] == 4
+    assert coverage.summary["failed_days"] == 0 and coverage.summary["unresolved_days"] == 0
+    assert not coverage.summary["market_files_complete"]
+
+
+# ----- Pins, as_of and old versions -----
+
+
+def correct(http, close):
+    serve_sessions(http, OCT_WEEK[:1], [NIFTY_OCT.but(close=close), NIFTY_CALL])
+
+
+def test_contract_pin_reproduces_prices_until_two_corrections_expire_it(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    first = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0])
+    pin = fo_lake.snapshot_fo_contracts(OCT_WEEK[0], OCT_WEEK[0])
+    correct(http, "10.50")
+    current = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], cache="refresh")
+    assert current.set_index("contract_key").loc[NIFTY_OCT_KEY, "close"] == 10.5
+    pinned = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin)
+    pd.testing.assert_frame_equal(pinned, first)
+    correct(http, "10.75")
+    fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], cache="refresh")
+    with pytest.raises(HistoryUnavailableError):
+        fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin)
+
+
+def test_as_of_reads_the_prior_session_revision(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    first = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0])
+    correct(http, "10.50")
+    fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], cache="refresh")
+    moment = first["available_at"].max()
+    old = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], as_of=moment)
+    pd.testing.assert_frame_equal(old, first)
+
+
+def test_price_only_pin_survives_an_evidence_version_change(fo_lake, http, monkeypatch):
+    serve_day(http, OCT_WEEK[0], "2024-10-24", MARKET)
+    first = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], with_specs=True)
+    pin = fo_lake.snapshot_fo_contracts(OCT_WEEK[0], OCT_WEEK[0])
+    monkeypatch.setattr("dsc_datalake.data_lake.FO_EVIDENCE_VERSION", "a-later-review")
+    pinned = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin)
+    pd.testing.assert_frame_equal(pinned, first.loc[:, FO_BAR_COLUMNS], check_like=False)
+    coverage = fo_lake.fo_price_coverage("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin)
+    assert coverage.summary["market_files_complete"]
+
+
+def test_with_specs_pin_refuses_another_evidence_version(fo_lake, http, monkeypatch):
+    serve_day(http, OCT_WEEK[0], "2024-10-24", MARKET)
+    fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], with_specs=True)
+    pin = fo_lake.snapshot_fo_contracts(OCT_WEEK[0], OCT_WEEK[0])
+    monkeypatch.setattr("dsc_datalake.data_lake.FO_EVIDENCE_VERSION", "a-later-review")
+    with pytest.raises(ValueError, match="evidence version"):
+        fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin, with_specs=True)
+
+
+def version_1_pin(make_lake, clock, http):
+    """A pin made by a lake whose session files are the DSC-32 (version 1) dataset."""
+    serve_day(http, OCT_WEEK[0], "2024-10-24", MARKET)
+    old = build_fo_lake(make_lake, clock, http)
+    old._datasets[SESSION] = (replace(nse_fo_session_contracts, version=1), old._find(SESSION)[1])
+    old.get_fo_contract_specs(NIFTY_OCT_KEY, OCT_WEEK[0], resolve_underlying=False)
+    return old.snapshot_fo_contracts(OCT_WEEK[0], OCT_WEEK[0])
+
+
+def test_version_1_pin_raises_history_unavailable_for_prices_and_specs(make_lake, clock, http):
+    pin = version_1_pin(make_lake, clock, http)
+    lake = build_fo_lake(make_lake, clock, http)
+    with pytest.raises(HistoryUnavailableError, match="dataset version 1"):
+        lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin)
+    with pytest.raises(HistoryUnavailableError, match="dataset version 1"):
+        lake.get_fo_contract_specs(NIFTY_OCT_KEY, OCT_WEEK[0], snapshot_id=pin)
+
+
+def test_version_1_pin_is_reported_in_price_coverage(make_lake, clock, http):
+    pin = version_1_pin(make_lake, clock, http)
+    lake = build_fo_lake(make_lake, clock, http)
+    coverage = lake.fo_price_coverage("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin)
+    day = coverage.sessions.iloc[0]
+    assert day.file_status == "history_unavailable" and "version 2" in day.detail
+    assert not coverage.summary["market_files_complete"]
+
+
+def test_price_unit_and_expiry_session():
+    bars = bars_of([REL_FUT, NIFTY_OCT.but(expiry="2024-10-25")]).set_index("underlying_symbol")
+    assert bars.loc["RELIANCE", "price_unit"] == "inr_per_share"
+    assert bars.loc["NIFTY", "price_unit"] == "index_points"
+    assert bars.loc["NIFTY", "expiry_session"] and not bars.loc["RELIANCE", "expiry_session"]

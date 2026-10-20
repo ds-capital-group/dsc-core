@@ -5,9 +5,10 @@ Two whole-market files are stored, each fetched once per date and shared by ever
 - `nse_fo_contract_master`: NSE's end-of-day contract master `NSE_FO_contract_DDMMYYYY`. The file
   for date D is generated after D's session and applies to trading in the next session. It is the
   only dated source of tick size, settlement method, exercise style and contract start date.
-- `nse_fo_session_contracts`: the identity columns of the F&O bhavcopy for one session (legacy
-  or UDiFF). UDiFF files also give the token and the market lot that session. No prices are
-  stored; daily derivative prices are a separate, later dataset.
+- `nse_fo_session_contracts`: the F&O bhavcopy for one session (legacy or UDiFF): identity
+  columns plus NSE's raw daily prices, settlement price, volume, turnover and open interest
+  (version 2, DSC-33). UDiFF files also give the token and the market lot that session. Values
+  are stored as published; `nse_fo_prices` turns them into labelled bars on read.
 
 Contract identity is derived from exchange-published terms only:
 
@@ -25,6 +26,7 @@ import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 
@@ -221,6 +223,66 @@ def check_session_contracts(frame: pd.DataFrame) -> list[Problem]:
     return [Problem("invalid F&O session contract rows", True, frame[bad])] if bad.any() else []
 
 
+PRICES = ["open", "high", "low", "close", "last", "prev_close", "underlying_price"]
+PRICES += ["settlement_price", "turnover"]
+COUNTS = ["volume", "trades", "open_interest"]
+
+
+def expiry_session(frame: pd.DataFrame) -> pd.Series:
+    """True for rows whose session is the contract's own expiry (actual expiry when given)."""
+    expiry = pd.to_datetime(frame["actual_expiry_date"]).fillna(
+        pd.to_datetime(frame["expiry_date"])
+    )
+    return (expiry == pd.to_datetime(frame["session"])).fillna(False).astype(bool)
+
+
+def check_session_prices(frame: pd.DataFrame) -> list[Problem]:
+    """Reject prices or counts that can't be real; warn about ones that can but need a look.
+
+    Errors (the whole session is rejected): a negative or infinite price, turnover or count, or a
+    positive high below the low. `change_in_oi` may be negative. Warnings: a non-positive close,
+    an open or close outside the day's range on a fully priced row, and a zero futures
+    settlement. These are NSE conventions, not problems: untraded rows (zero open, high and low
+    with the previous close carried forward), a zero option settlement (deep out of the money)
+    and expiring options whose settlement field is 0 or the underlying's price. Stored values
+    are never rewritten.
+    """
+    if frame.empty:
+        return []
+    numbers = frame[PRICES + COUNTS].astype(float)
+    impossible = (numbers < 0).any(axis=1) | np.isinf(numbers).any(axis=1)
+    impossible |= np.isinf(frame["change_in_oi"].astype(float))
+    impossible |= (frame["low"] > 0) & (frame["high"] < frame["low"])
+    impossible = impossible.fillna(False).astype(bool)
+    problems = []
+    if impossible.any():
+        problems.append(
+            Problem(
+                "negative or infinite F&O price or count, or high below low",
+                True,
+                frame[impossible],
+            )
+        )
+    odd = ~(frame["close"] > 0)
+    if odd.any():
+        problems.append(Problem("non-positive close", False, frame[odd]))
+    priced = (frame[["open", "high", "low", "close"]] > 0).all(axis=1)
+    allowance = 1e-6 * frame["high"].abs()
+    outside = priced & (
+        (frame[["open", "close"]].max(axis=1) > frame["high"] + allowance)
+        | (frame[["open", "close"]].min(axis=1) < frame["low"] - allowance)
+    )
+    if outside.any():
+        problems.append(
+            Problem("open or close outside the day's high-low range", False, frame[outside])
+        )
+    zero = frame["settlement_price"].eq(0).fillna(False)
+    future = frame["instrument"].isin(["FUTIDX", "FUTSTK"])
+    if (zero & future).any():
+        problems.append(Problem("zero futures settlement", False, frame[zero & future]))
+    return problems
+
+
 def clean_file_date_key(key: dict[str, str]) -> dict[str, str]:
     return {"file_date": date.fromisoformat(key["file_date"].strip()[:10]).isoformat()}
 
@@ -277,8 +339,9 @@ nse_fo_contract_master = Dataset(
 nse_fo_session_contracts = Dataset(
     name=NSE_FO_SESSION_CONTRACTS,
     description=(
-        "Contracts listed in one NSE F&O bhavcopy session (legacy or UDiFF), identity columns "
-        "only; UDiFF adds token, trading symbol, actual expiry and that session's market lot."
+        "Contracts listed in one NSE F&O bhavcopy session (legacy or UDiFF) with NSE's raw "
+        "daily prices, settlement price, volume, turnover and open interest; UDiFF adds token, "
+        "trading symbol, actual expiry and that session's market lot."
     ),
     columns=pa.schema(
         [
@@ -289,6 +352,21 @@ nse_fo_session_contracts = Dataset(
             ("token", pa.int64()),
             ("trading_symbol", pa.string()),
             ("lot_size", pa.int64()),
+            # Prices and counts exactly as NSE wrote them (blank is null); units differ by
+            # file_format and are normalised only when bars are built (nse_fo_prices.FO_UNITS).
+            ("open", pa.float64()),
+            ("high", pa.float64()),
+            ("low", pa.float64()),
+            ("close", pa.float64()),
+            ("last", pa.float64()),
+            ("prev_close", pa.float64()),
+            ("underlying_price", pa.float64()),
+            ("settlement_price", pa.float64()),
+            ("turnover", pa.float64()),
+            ("volume", pa.int64()),
+            ("trades", pa.int64()),
+            ("open_interest", pa.int64()),
+            ("change_in_oi", pa.int64()),
             ("file_format", pa.string()),
             ("evidence_url", pa.string()),
             ("evidence_sha256", pa.string()),
@@ -297,6 +375,7 @@ nse_fo_session_contracts = Dataset(
     key_columns=["session"],
     unique_columns=["session", "contract_id"],
     cache_mode=CacheMode.SNAPSHOT,
+    version=2,
     clean_key=clean_session_key,
-    checks=[check_session_contracts],
+    checks=[check_session_contracts, check_session_prices],
 )

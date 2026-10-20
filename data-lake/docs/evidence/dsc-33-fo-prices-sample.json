@@ -1,0 +1,818 @@
+{
+  "issue": "DSC-33",
+  "generated_at": "2026-10-20T10:59:42.178448+00:00",
+  "evidence_kind": "real NSE F&O bhavcopies downloaded at generated_at",
+  "evidence_version": "2026-10-19.1",
+  "fo_units": {
+    "legacy": {
+      "volume": "contracts",
+      "turnover": "inr_lakh",
+      "open_interest": "underlying_units",
+      "change_in_oi": "underlying_units"
+    },
+    "udiff": {
+      "volume": "contracts",
+      "turnover": "inr",
+      "open_interest": "underlying_units",
+      "change_in_oi": "underlying_units"
+    }
+  },
+  "independence": {
+    "legacy_vs_udiff": "same publisher and session, different products and bytes"
+  },
+  "same_session_two_formats": [
+    {
+      "session": "2024-02-28",
+      "urls": {
+        "legacy": "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/2024/FEB/fo28FEB2024bhav.csv.zip",
+        "udiff": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20240228_F_0000.csv.zip"
+      },
+      "sha256": {
+        "legacy": "6e8901e66cc9642dba0733d22465280f4c990024c60d1cbf2a1fb0e0da629e9f",
+        "udiff": "776130711ac5c8a8f7bfa4b6b5c32798bbedb6ff2b6b0ee5e83cd638d00f5ef5"
+      },
+      "rows": {
+        "legacy": 55404,
+        "udiff": 55404
+      },
+      "contracts_in_both": 55404,
+      "only_legacy": 0,
+      "only_udiff": 0,
+      "share_equal": {
+        "open": 1.0,
+        "high": 1.0,
+        "low": 1.0,
+        "close": 1.0,
+        "settlement_price": 1.0,
+        "volume": 1.0,
+        "open_interest": 1.0,
+        "change_in_oi": 1.0
+      },
+      "turnover_udiff_over_legacy_median": 100000.6543063063,
+      "turnover_ratio_within_0_1pct_of_100000": 0.9921922841396204,
+      "open_interest_multiple_of_session_lot": 0.9999278030467115,
+      "untraded_share": 0.6463071258392896,
+      "untraded_close_equals_prev_close": 1.0,
+      "expiring_options": 0,
+      "expiring_option_settlement_equals_underlying": null
+    },
+    {
+      "session": "2024-02-29",
+      "urls": {
+        "legacy": "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/2024/FEB/fo29FEB2024bhav.csv.zip",
+        "udiff": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20240229_F_0000.csv.zip"
+      },
+      "sha256": {
+        "legacy": "3fbcec13752a101957bec82855612ec1d26c9349a190cceca19b4708cd715388",
+        "udiff": "2b97325c3eb3da8e00dc21c4492a2632e3c32fa0eb99e20e48cf3894fe2b94c8"
+      },
+      "rows": {
+        "legacy": 55582,
+        "udiff": 55582
+      },
+      "contracts_in_both": 55582,
+      "only_legacy": 0,
+      "only_udiff": 0,
+      "share_equal": {
+        "open": 1.0,
+        "high": 1.0,
+        "low": 1.0,
+        "close": 1.0,
+        "settlement_price": 1.0,
+        "volume": 1.0,
+        "open_interest": 1.0,
+        "change_in_oi": 1.0
+      },
+      "turnover_udiff_over_legacy_median": 100000.8803436124,
+      "turnover_ratio_within_0_1pct_of_100000": 0.9927388905024688,
+      "open_interest_multiple_of_session_lot": 0.9999280342556943,
+      "untraded_share": 0.6283329135331582,
+      "untraded_close_equals_prev_close": 1.0,
+      "expiring_options": 0,
+      "expiring_option_settlement_equals_underlying": null
+    }
+  ],
+  "cases": {
+    "index_future_into_expiry_2024_10": [
+      {
+        "session_date": "2024-10-25T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
+        "open": 24400.0,
+        "high": 24457.6,
+        "low": 24068.0,
+        "close": 24192.75,
+        "settlement_price": 24192.75,
+        "underlying_settlement_price": null,
+        "contracts_traded": 282219,
+        "turnover_inr": 170763103590.0,
+        "open_interest_raw": 11990700,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 479628,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241025_F_0000.csv.zip",
+        "evidence_sha256": "42a8d2364b9e51172c8227b6769b58eab6fadac46eff6267264488580e94c11d",
+        "units_per_contract": 25,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": "NSE/FAOP/61415",
+        "settlement_method": "cash",
+        "last_trading_date": "2024-10-31T00:00:00",
+        "spec_status": "resolved"
+      },
+      {
+        "session_date": "2024-10-28T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
+        "open": 24258.3,
+        "high": 24492.0,
+        "low": 24161.5,
+        "close": 24348.45,
+        "settlement_price": 24348.45,
+        "underlying_settlement_price": null,
+        "contracts_traded": 261156,
+        "turnover_inr": 159028795305.0,
+        "open_interest_raw": 10147750,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 405910,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241028_F_0000.csv.zip",
+        "evidence_sha256": "4a585686f8b98d6c289fe09249934b5b3e87f2f7263d58859d5c911b3ee7c83a",
+        "units_per_contract": 25,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": "NSE/FAOP/61415",
+        "settlement_method": "cash",
+        "last_trading_date": "2024-10-31T00:00:00",
+        "spec_status": "resolved"
+      },
+      {
+        "session_date": "2024-10-29T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
+        "open": 24368.8,
+        "high": 24501.3,
+        "low": 24164.0,
+        "close": 24477.7,
+        "settlement_price": 24477.7,
+        "underlying_settlement_price": null,
+        "contracts_traded": 259902,
+        "turnover_inr": 158021084880.0,
+        "open_interest_raw": 8352250,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 334090,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241029_F_0000.csv.zip",
+        "evidence_sha256": "49e1929303530db5690bf3dd8bfd35ea06310b35a3035f2c7e69b07a927bb533",
+        "units_per_contract": 25,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": "NSE/FAOP/61415",
+        "settlement_method": "cash",
+        "last_trading_date": "2024-10-31T00:00:00",
+        "spec_status": "resolved"
+      },
+      {
+        "session_date": "2024-10-30T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
+        "open": 24427.95,
+        "high": 24520.0,
+        "low": 24314.95,
+        "close": 24371.05,
+        "settlement_price": 24371.05,
+        "underlying_settlement_price": null,
+        "contracts_traded": 206009,
+        "turnover_inr": 125727245271.25,
+        "open_interest_raw": 6080175,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 243207,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241030_F_0000.csv.zip",
+        "evidence_sha256": "2f745fbb2773562b487fd0ba3a8a18f6897963600ab99dfbad843472dea4766e",
+        "units_per_contract": 25,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": "NSE/FAOP/61415",
+        "settlement_method": "cash",
+        "last_trading_date": "2024-10-31T00:00:00",
+        "spec_status": "resolved"
+      },
+      {
+        "session_date": "2024-10-31T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
+        "open": 24324.95,
+        "high": 24335.0,
+        "low": 24183.5,
+        "close": 24203.3,
+        "settlement_price": 24205.35,
+        "underlying_settlement_price": null,
+        "contracts_traded": 210299,
+        "turnover_inr": 127413371537.5,
+        "open_interest_raw": 4318600,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 172744,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": true,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241031_F_0000.csv.zip",
+        "evidence_sha256": "caa13803d932dac3a254459c5f4f173f0eaa260efcd9e8d49dae158e5ab22f44",
+        "units_per_contract": 25,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": "NSE/FAOP/61415",
+        "settlement_method": "cash",
+        "last_trading_date": "2024-10-31T00:00:00",
+        "spec_status": "resolved"
+      }
+    ],
+    "call_put_pair_on_expiry_2024_10_31": [
+      {
+        "session_date": "2024-10-30T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:OPT:2024-10-31:24500.00:CE",
+        "open": 57.35,
+        "high": 90.9,
+        "low": 21.6,
+        "close": 25.05,
+        "settlement_price": 25.05,
+        "underlying_settlement_price": null,
+        "contracts_traded": 7726382,
+        "turnover_inr": 4742551883516.25,
+        "open_interest_raw": 11261100,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 450444,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241030_F_0000.csv.zip",
+        "evidence_sha256": "2f745fbb2773562b487fd0ba3a8a18f6897963600ab99dfbad843472dea4766e"
+      },
+      {
+        "session_date": "2024-10-30T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:OPT:2024-10-31:24500.00:PE",
+        "open": 126.6,
+        "high": 203.05,
+        "low": 71.1,
+        "close": 156.9,
+        "settlement_price": 156.9,
+        "underlying_settlement_price": null,
+        "contracts_traded": 3196946,
+        "turnover_inr": 1968450546338.75,
+        "open_interest_raw": 4377050,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 175082,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241030_F_0000.csv.zip",
+        "evidence_sha256": "2f745fbb2773562b487fd0ba3a8a18f6897963600ab99dfbad843472dea4766e"
+      },
+      {
+        "session_date": "2024-10-31T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:OPT:2024-10-31:24500.00:CE",
+        "open": 19.0,
+        "high": 23.0,
+        "low": 0.05,
+        "close": 0.15,
+        "settlement_price": null,
+        "underlying_settlement_price": 24205.35,
+        "contracts_traded": 12238424,
+        "turnover_inr": 7497206014522.5,
+        "open_interest_raw": 8137725,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 325509,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "settlement_is_underlying_price",
+        "expiry_session": true,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241031_F_0000.csv.zip",
+        "evidence_sha256": "caa13803d932dac3a254459c5f4f173f0eaa260efcd9e8d49dae158e5ab22f44"
+      },
+      {
+        "session_date": "2024-10-31T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:OPT:2024-10-31:24500.00:PE",
+        "open": 180.0,
+        "high": 317.05,
+        "low": 180.0,
+        "close": 296.6,
+        "settlement_price": null,
+        "underlying_settlement_price": 24205.35,
+        "contracts_traded": 723998,
+        "turnover_inr": 447933352458.75,
+        "open_interest_raw": 2870600,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 114824,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "settlement_is_underlying_price",
+        "expiry_session": true,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241031_F_0000.csv.zip",
+        "evidence_sha256": "caa13803d932dac3a254459c5f4f173f0eaa260efcd9e8d49dae158e5ab22f44"
+      }
+    ],
+    "legacy_expiry_session_2015_06_25": [
+      {
+        "session_date": "2015-06-25T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:OPT:2015-06-25:8000.00:CE",
+        "open": 335.2,
+        "high": 431.0,
+        "low": 329.95,
+        "close": 393.35,
+        "settlement_price": null,
+        "underlying_settlement_price": null,
+        "contracts_traded": 26914,
+        "turnover_inr": 5639967000.0,
+        "open_interest_raw": 253075,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": null,
+        "session_lot": null,
+        "bar_status": "traded",
+        "quality_flags": "zero_sentinel:settlement_price;unit_unresolved:open_interest_contracts;unit_unresolved:change_in_oi_contracts",
+        "expiry_session": true,
+        "file_format": "legacy",
+        "evidence_url": "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/2015/JUN/fo25JUN2015bhav.csv.zip",
+        "evidence_sha256": "72517b8b70774d20ff55edd63907e38f6d36cb6e7289268b9a62f00db5a75ad7"
+      },
+      {
+        "session_date": "2015-06-25T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:OPT:2015-06-25:8000.00:PE",
+        "open": 0.45,
+        "high": 0.45,
+        "low": 0.05,
+        "close": 0.05,
+        "settlement_price": null,
+        "underlying_settlement_price": null,
+        "contracts_traded": 93328,
+        "turnover_inr": 18665806000.0,
+        "open_interest_raw": 4826525,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": null,
+        "session_lot": null,
+        "bar_status": "traded",
+        "quality_flags": "zero_sentinel:settlement_price;unit_unresolved:open_interest_contracts;unit_unresolved:change_in_oi_contracts",
+        "expiry_session": true,
+        "file_format": "legacy",
+        "evidence_url": "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/2015/JUN/fo25JUN2015bhav.csv.zip",
+        "evidence_sha256": "72517b8b70774d20ff55edd63907e38f6d36cb6e7289268b9a62f00db5a75ad7"
+      }
+    ],
+    "nifty_lot_change_april_2024": [
+      {
+        "session_date": "2024-04-25T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-05-30",
+        "open": 22435.2,
+        "high": 22715.0,
+        "low": 22435.15,
+        "close": 22653.95,
+        "settlement_price": 22653.95,
+        "underlying_settlement_price": null,
+        "contracts_traded": 232905,
+        "turnover_inr": 263056127312.5,
+        "open_interest_raw": 11448050,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 228961,
+        "session_lot": 50,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20240425_F_0000.csv.zip",
+        "evidence_sha256": "0ba9c07d3034fe310ee942a6299a4fc272844c07c12289a815e2c2ba765a60b8",
+        "units_per_contract": 50,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": null,
+        "settlement_method": "cash",
+        "last_trading_date": "2024-05-30T00:00:00",
+        "spec_status": "resolved"
+      },
+      {
+        "session_date": "2024-04-26T00:00:00",
+        "contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-05-30",
+        "open": 22684.0,
+        "high": 22705.0,
+        "low": 22530.0,
+        "close": 22556.0,
+        "settlement_price": 22556.0,
+        "underlying_settlement_price": null,
+        "contracts_traded": 249718,
+        "turnover_inr": 141123858533.75,
+        "open_interest_raw": 10399450,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 415978,
+        "session_lot": 25,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20240426_F_0000.csv.zip",
+        "evidence_sha256": "931b0c4d52c7d84187af07fd3628ad38b1f24af7b93b2cf49aeb78f8814ba6ba",
+        "units_per_contract": 25,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": "NSE/FAOP/61415",
+        "settlement_method": "cash",
+        "last_trading_date": "2024-05-30T00:00:00",
+        "spec_status": "resolved"
+      }
+    ],
+    "reliance_bonus_future_october_2024": [
+      {
+        "session_date": "2024-10-25T00:00:00",
+        "contract_key": "NSE:FO:STK:RELIANCE:FUT:2024-11-28",
+        "open": 2705.0,
+        "high": 2708.75,
+        "low": 2664.0,
+        "close": 2674.45,
+        "settlement_price": 2674.45,
+        "underlying_settlement_price": null,
+        "contracts_traded": 24815,
+        "turnover_inr": 16618992700.0,
+        "open_interest_raw": 23346250,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 93385,
+        "session_lot": 250,
+        "bar_status": "traded",
+        "quality_flags": "",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241025_F_0000.csv.zip",
+        "evidence_sha256": "42a8d2364b9e51172c8227b6769b58eab6fadac46eff6267264488580e94c11d",
+        "units_per_contract": 250,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": null,
+        "settlement_method": "physical",
+        "last_trading_date": "2024-11-28T00:00:00",
+        "spec_status": "resolved"
+      },
+      {
+        "session_date": "2024-10-28T00:00:00",
+        "contract_key": "NSE:FO:STK:RELIANCE:FUT:2024-11-28",
+        "open": 1347.15,
+        "high": 1359.9,
+        "low": 1331.25,
+        "close": 1342.8,
+        "settlement_price": 1342.8,
+        "underlying_settlement_price": null,
+        "contracts_traded": 44594,
+        "turnover_inr": 30044876725.0,
+        "open_interest_raw": 60474000,
+        "oi_raw_unit": "underlying_units",
+        "open_interest_contracts": 120948,
+        "session_lot": 500,
+        "bar_status": "traded",
+        "quality_flags": "unit_unresolved:change_in_oi_contracts",
+        "expiry_session": false,
+        "file_format": "udiff",
+        "evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241028_F_0000.csv.zip",
+        "evidence_sha256": "4a585686f8b98d6c289fe09249934b5b3e87f2f7263d58859d5c911b3ee7c83a",
+        "units_per_contract": 500,
+        "lot_status": "verified_master_and_session",
+        "lot_evidence": "NSE/FAOP/64728",
+        "settlement_method": "physical",
+        "last_trading_date": "2024-11-28T00:00:00",
+        "spec_status": "resolved"
+      }
+    ],
+    "reliance_bonus_option_contracts": {
+      "last_observed_2024_10_25": 276,
+      "first_observed_2024_10_28": 284,
+      "note": "Adjusted strikes are new contracts (new contract_id); no series is stitched."
+    },
+    "zero_option_settlements_before_expiry": [
+      {
+        "session": "2015-06-10",
+        "options": 29016,
+        "zero_settlement_before_expiry": 1682,
+        "of_which_traded": 0,
+        "traded_close_max": null,
+        "examples": []
+      },
+      {
+        "session": "2019-06-10",
+        "options": 39316,
+        "zero_settlement_before_expiry": 1970,
+        "of_which_traded": 0,
+        "traded_close_max": null,
+        "examples": []
+      },
+      {
+        "session": "2024-06-11",
+        "options": 45961,
+        "zero_settlement_before_expiry": 555,
+        "of_which_traded": 127,
+        "traded_close_max": 3.65,
+        "examples": [
+          {
+            "contract_key": "NSE:FO:IDX:BANKNIFTY:OPT:2024-06-26:37500.00:PE",
+            "close": 3.05,
+            "underlying_price": 49705.75,
+            "settlement_price": 0.0
+          },
+          {
+            "contract_key": "NSE:FO:IDX:FINNIFTY:OPT:2024-06-18:18400.00:PE",
+            "close": 0.9,
+            "underlying_price": 22125.45,
+            "settlement_price": 0.0
+          },
+          {
+            "contract_key": "NSE:FO:IDX:FINNIFTY:OPT:2024-06-18:18500.00:PE",
+            "close": 0.95,
+            "underlying_price": 22125.45,
+            "settlement_price": 0.0
+          }
+        ]
+      },
+      {
+        "session": "2026-06-11",
+        "options": 41464,
+        "zero_settlement_before_expiry": 163,
+        "of_which_traded": 61,
+        "traded_close_max": 4.05,
+        "examples": [
+          {
+            "contract_key": "NSE:FO:IDX:FINNIFTY:OPT:2026-06-30:20500.00:PE",
+            "close": 4.05,
+            "underlying_price": 25152.0,
+            "settlement_price": 0.0
+          },
+          {
+            "contract_key": "NSE:FO:STK:ADANIENT:OPT:2026-06-30:1800.00:PE",
+            "close": 1.1,
+            "underlying_price": 2908.8,
+            "settlement_price": 0.0
+          },
+          {
+            "contract_key": "NSE:FO:STK:ASHOKLEY:OPT:2026-06-30:187.50:CE",
+            "close": 0.09,
+            "underlying_price": 138.58,
+            "settlement_price": 0.0
+          }
+        ]
+      }
+    ]
+  },
+  "reproduction": {
+    "restart_offline_equal": true,
+    "pinned_equal": true,
+    "pin": "021298a9116849e396657bd304c1823c"
+  },
+  "availability_june_sample": [
+    {
+      "range": [
+        "2015-06-10",
+        "2015-06-12"
+      ],
+      "file_status": {
+        "2015-06-10": "valid",
+        "2015-06-11": "valid",
+        "2015-06-12": "valid"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 2197,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2016-06-10",
+        "2016-06-12"
+      ],
+      "file_status": {
+        "2016-06-10": "valid",
+        "2016-06-11": "calendar_unknown_not_probed",
+        "2016-06-12": "calendar_unknown_not_probed"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": false,
+      "nifty_contracts": 2115,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2017-06-10",
+        "2017-06-12"
+      ],
+      "file_status": {
+        "2017-06-10": "calendar_unknown_not_probed",
+        "2017-06-11": "calendar_unknown_not_probed",
+        "2017-06-12": "valid"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": false,
+      "nifty_contracts": 2149,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2018-06-10",
+        "2018-06-12"
+      ],
+      "file_status": {
+        "2018-06-10": "calendar_unknown_not_probed",
+        "2018-06-11": "valid",
+        "2018-06-12": "valid"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": false,
+      "nifty_contracts": 2271,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2019-06-10",
+        "2019-06-12"
+      ],
+      "file_status": {
+        "2019-06-10": "valid",
+        "2019-06-11": "valid",
+        "2019-06-12": "valid"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 3405,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2020-06-10",
+        "2020-06-12"
+      ],
+      "file_status": {
+        "2020-06-10": "valid",
+        "2020-06-11": "valid",
+        "2020-06-12": "valid"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 4027,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2021-06-10",
+        "2021-06-12"
+      ],
+      "file_status": {
+        "2021-06-10": "valid",
+        "2021-06-11": "valid",
+        "2021-06-12": "closed"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 2271,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2022-06-10",
+        "2022-06-12"
+      ],
+      "file_status": {
+        "2022-06-10": "valid",
+        "2022-06-11": "closed",
+        "2022-06-12": "closed"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 2038,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2023-06-10",
+        "2023-06-12"
+      ],
+      "file_status": {
+        "2023-06-10": "closed",
+        "2023-06-11": "closed",
+        "2023-06-12": "valid"
+      },
+      "file_format": [
+        "legacy"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 1367,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2024-06-10",
+        "2024-06-12"
+      ],
+      "file_status": {
+        "2024-06-10": "valid",
+        "2024-06-11": "valid",
+        "2024-06-12": "valid"
+      },
+      "file_format": [
+        "udiff"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 1676,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2025-06-10",
+        "2025-06-12"
+      ],
+      "file_status": {
+        "2025-06-10": "valid",
+        "2025-06-11": "valid",
+        "2025-06-12": "valid"
+      },
+      "file_format": [
+        "udiff"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 1643,
+      "contract_gaps": 0
+    },
+    {
+      "range": [
+        "2026-06-10",
+        "2026-06-12"
+      ],
+      "file_status": {
+        "2026-06-10": "valid",
+        "2026-06-11": "valid",
+        "2026-06-12": "valid"
+      },
+      "file_format": [
+        "udiff"
+      ],
+      "failed_days": 0,
+      "unresolved_weekdays": [],
+      "market_files_complete": true,
+      "nifty_contracts": 1779,
+      "contract_gaps": 0
+    }
+  ],
+  "probe_findings": [
+    "Untraded contracts are listed: zero OPEN/HIGH/LOW and the previous close carried forward in CLOSE (and often LastPric).",
+    "Expiring options: settlement field = the underlying's settlement price in 2024 files, 0 in the 2015 legacy file, never the option premium.",
+    "Before expiry, options of every sampled year carry settlement 0 when deep out of the money, untraded or traded at 0.05-2.00: NSE's theoretical value, kept as 0.",
+    "Open interest is in underlying units in both formats; a few long-dated NIFTY options kept open interest in the old lot of 25 after the lot became 50.",
+    "Option turnover is notional ((strike + premium) x quantity) in both formats.",
+    "fo29DEC2023bhav.csv.zip exists; only the UDiFF URL for 29-Dec-2023 is 404."
+  ],
+  "differences": [],
+  "unaudited": [
+    "Every session other than those listed; no completeness audit of 2015 to today.",
+    "Legacy files before 2015, and the 2010-2014 unit conventions.",
+    "Final settlement prices other than the expiry-session settlement field; NSE Clearing's final settlement files are not ingested.",
+    "Rights to redistribute or use NSE bhavcopy data commercially."
+  ]
+}

@@ -116,8 +116,32 @@ last trading time) come from NSE's dated contract master for the previous sessio
 session's F&O bhavcopy, each downloaded once and shared by every contract. Contract IDs come
 from published terms (`NSE:FO:IDX:NIFTY:FUT:2024-12-26`); tokens and trading symbols are dated
 aliases. Lot, tick and settlement are proven from 6-Feb-2024; earlier sessions give identity
-only, and anything unproven is null with its reason. No prices are stored. See the
+only, and anything unproven is null with its reason. See the
 [F&O guide](docs/usage.md#nse-futures-and-options-contracts) and `examples/nse_fo_contracts.py`.
+
+## NSE futures and options daily prices
+
+```python
+bars = lake.get_fo_prices(
+    "NIFTY", "2024-10-25", "2024-10-31"
+)  # every NIFTY contract, incl. expired
+bars = lake.get_fo_prices(
+    "NIFTY",
+    "2024-10-25",
+    "2024-10-31",
+    contracts=["NSE:FO:IDX:NIFTY:FUT:2024-10-31"],
+    with_specs=True,
+)
+coverage = lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-31")  # never raises for gaps
+```
+
+Official, unadjusted daily bars for NSE index and stock futures and options from the same F&O
+bhavcopy the contract calls use (one download per session, no contract master unless
+`with_specs=True`). Untraded contracts get no traded price, a zero futures settlement is NaN, an
+expiring option's settlement field (the underlying's price) is `underlying_settlement_price`,
+and open interest in contracts needs the session's own lot (from 2024). See the
+[F&O price guide](docs/usage.md#nse-futures-and-options-daily-prices) and
+`examples/nse_fo_prices.py`.
 
 ## Equity security identities
 
@@ -327,6 +351,15 @@ flowchart TD
 18. **Calculations never assume a contract size.** Notional, tick value and delivery helpers
    raise when the lot, value per point, tick or settlement isn't proven.
 
+19. **An untraded F&O contract never gets a traded price.** NSE lists untraded contracts with
+   zero open/high/low and the previous close carried forward; their bars have NaN prices and
+   `bar_status="no_trades_reported"`, while the stored file keeps NSE's values.
+
+20. **A zero futures settlement or an expiring option's underlying price is never a settlement
+   price.** A zero futures settlement is NSE's "no value" marker and becomes NaN; an expiring
+   option's settlement field (the underlying's price) moves to `underlying_settlement_price`.
+   F&O bars are never equity-adjusted.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
@@ -382,7 +415,7 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log` | NSE action records, related announcements and one log row per observation (raw ledger evidence); read with `get_corporate_action_ledger` |
 | `nse_cm_bhavcopy` | NSE's raw CM bhavcopy for one session, keyed by session date; read with `get_bhavcopy`, or across dates and stocks with `get_nse_equity_prices` (which stores nothing else) |
 | `nse_fo_contract_master` | NSE's end-of-day F&O contract master for one file date (applies to the next session); read through the F&O contract calls |
-| `nse_fo_session_contracts` | Contract identity columns (and UDiFF token and lot) of one F&O bhavcopy session; no prices |
+| `nse_fo_session_contracts` | One F&O bhavcopy session: contract identity (and UDiFF token and lot) plus NSE's raw prices, settlement price, volume, turnover and open interest; read across dates with `get_fo_prices` |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
   Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
@@ -477,10 +510,11 @@ src/dsc_datalake/
                       F&O contract-file sources; reviewed calendar and F&O circular evidence
   datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors,
                       official NSE equity bars and coverage (nse_equity_prices.py), F&O contract
-                      identity (nse_fo_contracts.py) and specifications (fo_contract_specs.py)
+                      identity (nse_fo_contracts.py), specifications (fo_contract_specs.py) and
+                      daily F&O bars and coverage (nse_fo_prices.py)
 tests/                unit tests, plus live tests marked "live"
-examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, and the live
-                      reconciliations
+examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, F&O prices,
+                      and the live reconciliations
 docs/                 usage guide and implementation notes
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
@@ -510,7 +544,10 @@ AGENTS.md             where agents should start
 - **F&O contracts.** Lot, tick and settlement only from 6-Feb-2024 (NSE's archived contract
   masters); identity only before. Final settlement and delivery schedules, margins, weekly
   option cycles, stock lot revisions and most stock corporate-action adjustments are not
-  reviewed or ingested. Daily derivative prices are not part of the lake yet.
+  reviewed or ingested.
+- **F&O prices.** Daily, raw and unadjusted; only a sample is reconciled. Open interest in
+  contracts needs a session lot (from 2024), option turnover is NSE's notional value, and
+  continuous futures and rolls are not built yet.
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 - **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed

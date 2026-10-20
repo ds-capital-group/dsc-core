@@ -31,6 +31,8 @@ flowchart TD
     DataLake --> FoSpecs["datasets/fo_contract_specs.py: F&O terms on read"]
     FoSpecs --> FoFiles["nse_fo_contract_master, nse_fo_session_contracts"]
     FoSpecs --> FoEvidence["sources/nse_fo_evidence.py: reviewed circulars"]
+    DataLake --> FoPrices["datasets/nse_fo_prices.py: F&O daily bars on read"]
+    FoPrices --> FoFiles
 ```
 
 | File | Its job |
@@ -39,7 +41,7 @@ flowchart TD
 | `cache.py` | `Cache`: everything about deciding what to fetch, fetching it, checking it and saving it. The heart of the library. |
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
 | `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate, separate from runtime cache coverage; `unresolved_governance` feeds the `governance_unverified` warning. |
-| `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention. |
+| `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
@@ -58,8 +60,9 @@ flowchart TD
 | `sources/nse_corporate_actions.py` | NSE action list plus announcements for one symbol, observed today only; empty answers need a current listing. |
 | `sources/nse_bhavcopy.py` | Legacy and UDiFF bhavcopy files; a 404 counts only on a closed session. |
 | `sources/nse_http.py` | Shared identified, spaced, retried GET for the new NSE sources (no cookies, no redirects). |
-| `datasets/nse_fo_contracts.py` | The two stored F&O datasets, their checks, and the contract identity model (`contract_key`, `contract_id`, `strike_paise`, `index_underlying_id`). |
-| `sources/nse_fo_contracts.py` | Contract-master and F&O bhavcopy URLs, parsers and sources; a 404 counts only on a closed FO day. |
+| `datasets/nse_fo_contracts.py` | The two stored F&O datasets, their checks (`check_session_prices` for the session file's raw prices), `expiry_session`, and the contract identity model (`contract_key`, `contract_id`, `strike_paise`, `index_underlying_id`). |
+| `sources/nse_fo_contracts.py` | Contract-master and F&O bhavcopy URLs, parsers (identity plus raw prices) and sources; a 404 counts only on a closed FO day. |
+| `datasets/nse_fo_prices.py` | Pure logic for daily F&O bars: `FO_UNITS`, `FO_BAR_SCHEMA`, `build_fo_bars` (untraded rows, zero markers, settlement rules, unit normalisation), `SPEC_JOIN_COLUMNS` and `FoPriceCoverage`/`build_fo_price_coverage`. Stores nothing. |
 | `sources/nse_fo_evidence.py` | Hand-reviewed, hash-pinned F&O circulars: index symbols, value per point, lot revisions, the RELIANCE bonus adjustment, expiry re-datings (one deferred) and monthly-futures weekday rules. |
 | `datasets/fo_contract_specs.py` | Pure logic: merge a session's files, build specs with statuses, aliases, amendments, and the `fo_notional`/`fo_tick_value`/`fo_premium_value`/`requires_delivery` calculations. Stores nothing. |
 
@@ -554,7 +557,22 @@ What goes wrong without each guard in `sources/nse_fo_contracts.py`:
 - `check_contract_master` rejects two tokens for one contract. A warning-only check would let
   a later token silently win in the merge.
 - UDiFF bhavcopies exist from 1-Jan-2024 (`SESSION_UDIFF_FROM`), earlier than the CM switch.
-  Using the CM date would lose six months of session lots and tokens.
+  Using the CM date would lose six months of session lots and tokens. The UDiFF URL for
+  29-Dec-2023 is 404, but that day's legacy file exists and is the one requested.
+- The session file stores NSE's raw prices too (version 2). Prices and turnover go through
+  `_finite`, so `inf`/`nan` or non-numeric text rejects the file (an infinite price would pass
+  every comparison check); exponents are accepted, as `pd.to_numeric` does. Counts go through
+  `_int` (blank is null), so `5.5` or `1e3` contracts can't become a whole number. These are
+  parser failures (`InvalidArchiveError`): nothing is stored and nothing reaches `_rejected/`.
+- `check_session_prices` rejects only finite values that can't be real (negative prices,
+  turnover, volume, trades or open interest; a positive high below the low); `change_in_oi` may
+  be negative. It does not warn about NSE conventions found in real files: untraded rows (63% of
+  rows in Feb-2024) have zero open/high/low and a carried-forward close, deep out-of-the-money
+  options settle at 0 before expiry, and expiring options carry the underlying's price or 0 in
+  the settlement field. Warning on them would log on every session.
+- Legacy turnover (`VAL_INLAKH`) is in lakhs, UDiFF (`TtlTrfVal`) in rupees; volume is
+  contracts and open interest underlying units in both. Stored values keep the file's unit;
+  converting at parse time would make a units mistake require re-downloading every file.
 
 ## F&O specifications are built when reading
 
@@ -609,6 +627,52 @@ re-downloaded.
 - **Cost.** `find_amendments` converts the frame to records once and walks consecutive rows;
   one `to_dict` per token group made a whole-market day take five minutes instead of ten
   seconds.
+
+## F&O prices are built when reading
+
+`DataLake.get_fo_prices` and `fo_price_coverage` share `_fo_price_run`. It calls `_fo_run`
+with `masters=False` unless specs are requested, projects the run's sessions table to the
+equity `SESSION_COLUMNS` (`_fo_price_sessions`, adding hours from the run's FO calendar rows)
+and builds bars from the session-file rows in `run["parts"]` with `build_fo_bars`. Nothing new
+is stored, for the reason in decision 38.
+
+- **Masters.** `masters=False` plans no master job and marks every master `not_requested`,
+  which is in neither the failed nor the unresolved set. Without it a price-only read before
+  5-Feb-2024 logged `fo_coverage_unresolved` for masters it never needed, and an offline read
+  raised for an unstored master. `parts[day]` keeps its four-item shape with `None` masters,
+  because `_parts_in_order` and `_known_observations` unpack it.
+- **Evidence version.** `require_evidence_version=False` skips the pin's `FO_EVIDENCE_VERSION`
+  check for price-only reads: raw bars don't depend on reviewed circulars, so a later review
+  must not expire every price pin. `with_specs=True` enforces it.
+- **Identity.** Range queries accept contract IDs and keys only; tokens and trading symbols are
+  dated aliases. A requested contract is unknown only if no session-file row lists it and at
+  least one session file was valid: a closed-only or unresolved range can't prove a typo, and a
+  master-only contract has no price. Coverage reports it `not_observed` instead.
+- **Untraded rows.** Zero contracts traded means NaN open/high/low/close/last
+  (`stale_price_dropped:` flags), because NSE carries the previous close forward on those rows.
+  Keeping it would show a trade that didn't happen.
+- **Zeros.** Traded-price and underlying-price zeros are markers. A zero settlement is a
+  marker for futures and in an expiring option's field, but a value for options before expiry
+  (deep out of the money); see decision 55.
+- **Expiring options.** NSE puts the underlying's settlement price (or 0 in 2015) in an
+  expiring option's settlement field. It goes to `underlying_settlement_price`; reading it as
+  the option's settlement would value a worthless out-of-the-money option at the index level.
+- **Units.** `FO_UNITS` names each format's units. Raw counts keep the file's unit in `*_raw`
+  columns; `*_contracts` columns are always contracts, null (`unit_unresolved:`) unless
+  `session_lot` divides exactly. A single column with an `oi_unit` label would let a roll rule
+  compare contracts with shares. Real long-dated NIFTY options kept open interest in the old lot
+  of 25 after the lot became 50, so exact division is checked, not assumed.
+- **Specs.** `with_specs=True` merges `run["observations"]` with the bars' (contract, session)
+  pairs and runs `build_specs` once per session (`_fo_specs_by_session`) with that session's
+  `session_open` and CM underlyings, after one `_fo_expiry_calendar` for the whole range.
+  Calling `get_fo_contract_specs` per day would repeat the run for every session.
+- **Old versions.** `RevisionStore.read` raises `IncompatibleVersionError` (a `ValueError`, for
+  existing callers) when a retained revision has another dataset version. `_fo_read` maps it to
+  `history_unavailable`, so a DSC-32 pin of version-1 session files raises
+  `HistoryUnavailableError` for prices and specs (and coverage reports it) instead of a bare
+  `ValueError` from deep in the cache.
+- **Adjustment.** `_check_basis` refuses `attrs["dsc_frame"] == "nse_fo_prices"` as well as F&O
+  columns, so bars reshaped to look like equity prices can't be equity-adjusted.
 
 ## Corporate-action factors are computed when reading
 
@@ -711,7 +775,14 @@ and the folder README.
   specs, amendments, knowledge time, failures, caching, pins and calculations;
   `test_nse_fo_live.py` is the opt-in live check and
   `examples/nse_fo_contracts_reconciliation.py` wrote
-  `docs/evidence/dsc-32-fo-contracts-sample.json`.
+  `docs/evidence/dsc-32-fo-contracts-sample.json`. `Contract` also carries the session file's
+  price fields as text (defaults reproduce the original fixed values; `""` writes a blank), and
+  `calendar_with_2023()` adds a small 2023 holiday list for the legacy-to-UDiFF switch without
+  changing tests that expect 2023 to be `calendar_unavailable`.
+- `test_nse_fo_prices.py` covers parsing, checks, compatibility with DSC-32, pure bars,
+  price-only runs, selection, specs, coverage, pins and old versions; its rows mirror what the
+  live probe found. `test_nse_fo_prices_live.py` is the opt-in live check and
+  `examples/nse_fo_prices_reconciliation.py` wrote `docs/evidence/dsc-33-fo-prices-sample.json`.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -875,8 +946,9 @@ you make a choice a future reader might otherwise undo.
 46. **Contract identity is published terms, not underlying IDs.** Expiry and strike changes
     are new contracts linked by evidence; lot and token changes are not. Merging re-dated
     contracts would rewrite which contract a historical trade was in.
-47. **Only identity columns of the F&O bhavcopy are stored.** Prices belong to the later
-    derivative-price dataset; storing them here would onboard them without their checks.
+47. **Only identity columns of the F&O bhavcopy are stored (replaced by decision 54).** Prices
+    belong to the later derivative-price dataset; storing them here would onboard them without
+    their checks.
 48. **Calculations refuse instead of defaulting.** `fo_notional` and friends raise on any
     unresolved lot, value per point or tick, and `requires_delivery` raises on unresolved
     settlement. A default of 1 or today's lot would look plausible and be wrong.
@@ -899,12 +971,44 @@ you make a choice a future reader might otherwise undo.
     expiry dates separately and disagreed (a holiday or wrong-month re-dating was `reviewed` in
     one and a conflict in the other). The report now defers to the specs' `expiry_conflict`.
 
+54. **F&O prices are stored in the session file, with their checks (replaces decision 47).**
+    Prices come from the same file as identity; a second dataset would download every
+    bhavcopy twice, and snapshot datasets can't be fetched together. `Dataset.version` 2
+    re-downloads older items once; `IDENTITY_VERSION` is unchanged so contract IDs are too.
+    Rejected: a separate price dataset (double downloads) and teaching the cache to group
+    snapshot datasets (a core change for one file).
+55. **A zero settlement is a value only for an option before expiry.** It looks natural to
+    accept zero only for an option expiring worthless, but real files show the opposite:
+    expiring options never carry a premium in that field, while deep out-of-the-money options
+    settle at 0 before expiry in every sampled year, many of them traded at 0.05-4.05. A zero
+    futures settlement can't be real, so it is NaN and warned.
+56. **An expiring option's settlement field is the underlying's price.** Every expiring option
+    in 2024 files equals the underlying price there (0 in 2015). It is reported as
+    `underlying_settlement_price`, never as the option's settlement.
+57. **Raw and contract-normalised counts are separate columns.** `*_raw` keeps the file's unit,
+    `*_contracts` is always contracts or null. One column labelled by unit lets a consumer
+    compare mixed units without noticing; the roll rules in the second DSC-33 delivery need
+    comparable open interest and must not fall back to raw values.
+58. **Price-only reads skip masters and the evidence version.** Raw bars need neither; asking
+    for masters cost a download per session and reported unrelated gaps, and enforcing the
+    evidence version would expire price pins on every circular review. `with_specs` restores
+    both.
+59. **`with_specs` builds terms per session in one run.** A lot change must show on the session
+    it took effect, and looping the single-day spec call would repeat the calendar, master and
+    CM reads per day.
+60. **A pin of an older dataset version is unavailable history.** It can't reproduce today's
+    columns; `HistoryUnavailableError` is what pinned callers already handle, where a bare
+    `ValueError` looked like a bad argument.
+61. **A contract is unknown only after a valid session file.** Closed or unresolved days can't
+    prove an identifier wrong, so the price call returns empty there; contracts seen only in a
+    master are not price contracts.
+
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
 broker transactions, historical universes so official NSE bars can be selected without
-survivorship bias); reviewed rights/demerger terms; daily derivative prices joined on
-`contract_id` (DSC-33), with older contract masters, stock lot revisions and settlement
-schedules if they can be sourced;
+survivorship bias); reviewed rights/demerger terms; futures roll mappings and continuous
+series over the daily F&O bars (second DSC-33 delivery), with older contract masters, stock
+lot revisions and settlement schedules if they can be sourced;
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

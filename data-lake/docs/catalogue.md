@@ -17,11 +17,11 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. Yahoo, `provider_adjusted`; not exchange raw. |
 | `nse_equity_daily_prices` | DSC-31 | Limited | Official raw NSE bars from bhavcopy sessions: reconcile across the legacy/UDiFF switch, a corporate-action date, a rename and a delisted security; report session, instrument and identity gaps. A query over `nse_cm_bhavcopy`, not a stored dataset. |
 | `nse_fo_contract_master` | DSC-32 | Limited | Parse NSE's end-of-day contract master; reconcile lot and token with the next session's bhavcopy and dated circulars; never cache a missing file on an open or unknown FO session. |
-| `nse_fo_session_contracts` | DSC-32 | Limited | Contract identity from legacy and UDiFF F&O bhavcopies; UDiFF lot and token; no prices. |
+| `nse_fo_session_contracts` | DSC-32 | Limited | Contract identity and raw daily prices (schema v2, DSC-33) from legacy and UDiFF F&O bhavcopies; UDiFF lot and token; values stored as published. |
 | `futures_specifications` | DSC-32 | Limited | Validate contract value and tick PnL, specification changes, delivery cutoffs and expiry calendars. A query over the F&O files, not a stored dataset. |
-| `futures_prices` | DSC-33 | Proposed | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. |
+| `futures_prices` | DSC-33 | Limited | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. Daily bars delivered; roll mappings pending. A query over `nse_fo_session_contracts`, not a stored dataset. |
 | `options_specifications` | DSC-32 | Limited | Verify expiry/strike/side, historical lot/tick changes and settlement terms. A query over the F&O files, not a stored dataset. |
-| `options_prices` | DSC-33 | Proposed | Reconcile daily active/expired calls and puts; distinguish traded premium, settlement and missing/untraded contracts. |
+| `options_prices` | DSC-33 | Limited | Reconcile daily active/expired calls and puts; distinguish traded premium, settlement and missing/untraded contracts. A query over `nse_fo_session_contracts`, not a stored dataset. |
 | `earnings_events` | DSC-34 | Proposed | Preserve original schedules and revisions; test after-close/weekend availability and uncertain timestamps. |
 | `fundamentals` | DSC-35 | Proposed | Preserve filings and amendments; distinguish fiscal period from availability; test restatement queries and issuer joins. |
 | `analyst_estimates` | DSC-36 | Proposed | Verify historical consensus rights and snapshots; match estimates to released actuals using prior knowledge only. |
@@ -37,8 +37,9 @@ Daily (1d) observations only across instrument classes, initially NSE equities, 
 options, including expired contracts. Prefer public NSE CM/F&O date/segment archives, audit
 coverage/rights and parse both legacy/UDiFF formats. Download on demand and reuse each file
 across instruments; no daily refresh. Reference/events retain native validity and availability
-timestamps. Intraday/tick feeds and intraday resampling are deferred. The DSC-33 price entries
-are proposed, not executable source integrations.
+timestamps. Intraday/tick feeds and intraday resampling are deferred. The DSC-33 daily F&O
+bars are delivered as queries over the stored session files; futures roll mappings are still
+proposed.
 
 ## Common acceptance gate
 
@@ -305,7 +306,7 @@ and BANKNIFTY futures pilot and a RELIANCE future, call and put resolve fully on
 the BANKNIFTY re-dating (Feb/Mar 2024), the NIFTY April 2024 lot change and the RELIANCE 1:1
 bonus are detected token by token with exact boundaries and linked to their circulars; a
 reused token stays two contracts; the Tuesday-expiry rule and a holiday-moved 2026 schedule
-match; a 2015 legacy session gives identity only. In six sessions every bhavcopy contract
+match; a 2015 legacy session gives identity and prices but no terms. In six sessions every bhavcopy contract
 matched its prior master's lot and token, and all 16 circular hashes matched on download.
 
 **Technical and data gaps:** no contract master before 5-Feb-2024 was found, so earlier lot,
@@ -317,3 +318,28 @@ were audited.
 
 **Ownership and permitted-use gaps** are unresolved as for every NSE source
 ([above](#ownership-and-permitted-use)). Readiness stays Limited for all four entries.
+
+## DSC-33 F&O daily prices slice
+
+`get_fo_prices`, `fo_price_coverage` and `snapshot_fo_contracts` pins give official daily
+bars for NSE index and stock futures and options, including expired contracts, from the stored
+session bhavcopies (`nse_fo_session_contracts`, schema v2). Columns and policies are in
+[the usage guide](usage.md#nse-futures-and-options-daily-prices).
+
+**What the sample shows** ([evidence](evidence/dsc-33-fo-prices-sample.json)): on 28 and
+29-Feb-2024 NSE's legacy and UDiFF files list the same contracts with identical prices,
+settlement, contracts traded and open interest; UDiFF turnover is legacy turnover x 100,000;
+open interest is in underlying units. The NIFTY October 2024 future reads through its expiry
+with lot 25 proven each session; its 24500 call and put show the underlying's settlement price
+in the option's settlement field on expiry; the April 2024 NIFTY lot change and the October
+2024 RELIANCE bonus show on the right sessions; deep out-of-the-money options carry settlement 0
+before expiry in every sampled year; every sampled June week 2015-2026 has its files; a
+restarted lake and a pin read the same bars.
+
+**Technical and data gaps:** a sample only; legacy units before 2015 unaudited; open interest
+in contracts needs a session lot (UDiFF, from 2024); option turnover is notional; final
+settlement prices beyond the expiry-session field are not ingested; futures roll mappings and
+continuous series are the second DSC-33 delivery.
+
+**Ownership and permitted-use gaps** are unresolved as for every NSE source. Readiness stays
+Limited for `futures_prices` and `options_prices`.

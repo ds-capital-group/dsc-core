@@ -407,7 +407,7 @@ def _check_basis(prices: pd.DataFrame, price_basis: str) -> None:
         raise IncompatibleAdjustmentError(
             "prices['symbol'] must be exchange-qualified like 'NSE:RELIANCE'"
         )
-    if DERIVATIVE_COLUMNS & set(prices.columns):
+    if DERIVATIVE_COLUMNS & set(prices.columns) or prices.attrs.get("dsc_frame") == "nse_fo_prices":
         raise IncompatibleAdjustmentError(
             "Equity factors never apply to futures or options; contract adjustments follow "
             "NSE F&O circulars"
