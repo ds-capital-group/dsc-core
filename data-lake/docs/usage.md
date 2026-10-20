@@ -1416,8 +1416,9 @@ Legacy files run to 31-Dec-2023 (sampled back to 2015 for prices); UDiFF files s
 
 The frame's `attrs` hold `dsc_frame="nse_fo_prices"`, `price_basis="raw"`, `granularity`,
 `currency`, `units` (the unit of every quantity column; a value naming another column, such as
-`price_unit` or `oi_raw_unit`, means the unit that column gives), and `evidence_version` when
-`with_specs=True`. Legacy rows don't carry `unit_unresolved:` flags, so filtering on
+`price_unit` or `oi_raw_unit`, means the unit that column gives), and with `with_specs=True`
+the same keys plus `evidence_version`. A range with no sessions returns an empty frame with
+the same columns, with or without specs. Legacy rows don't carry `unit_unresolved:` flags, so filtering on
 `quality_flags == ""` keeps pre-2024 history.
 
 **How NSE's values are read.** These rules come from comparing real files (see

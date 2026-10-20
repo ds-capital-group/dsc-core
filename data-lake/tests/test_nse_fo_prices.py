@@ -696,6 +696,25 @@ def test_with_specs_uses_each_sessions_prior_master(fo_lake, http):
     assert list(bars.columns) == FO_BAR_COLUMNS + SPEC_JOIN_COLUMNS
 
 
+def test_with_specs_on_a_weekend_only_range_is_empty_not_an_error(fo_lake, http):
+    for options in ({}, {"contracts": [NIFTY_OCT_KEY]}, {"resolve_underlying": False}):
+        bars = fo_lake.get_fo_prices(
+            "NIFTY", "2024-10-26", "2024-10-27", with_specs=True, **options
+        )
+        assert bars.empty and list(bars.columns) == FO_BAR_COLUMNS + SPEC_JOIN_COLUMNS
+        assert bars.attrs["units"] and bars.attrs["evidence_version"]
+    assert session_calls(http) == [] and master_calls(http) == []
+
+
+def test_with_specs_keeps_the_bar_metadata(fo_lake, http):
+    serve_day(http, "2024-10-25", "2024-10-24", MARKET)
+    plain = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25")
+    joined = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", with_specs=True)
+    assert joined.attrs == {**plain.attrs, "evidence_version": joined.attrs["evidence_version"]}
+    assert joined.attrs["units"] == plain.attrs["units"] and joined.attrs["currency"] == "INR"
+    pd.testing.assert_frame_equal(joined.loc[:, FO_BAR_COLUMNS], plain, check_like=False)
+
+
 def test_with_specs_reads_one_run_and_each_cm_file_once(fo_lake, http):
     serve_day(http, "2024-10-24", "2024-10-23", MARKET)
     serve_day(http, "2024-10-25", "2024-10-24", MARKET)

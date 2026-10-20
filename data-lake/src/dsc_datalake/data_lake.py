@@ -1497,13 +1497,25 @@ class DataLake:
         return found
 
     def _fo_join_specs(self, bars: pd.DataFrame, run: dict, *, resolve_underlying: bool):
-        """Bars plus each (contract, session)'s terms, built from the same run."""
+        """Bars plus each (contract, session)'s terms, built from the same run.
+
+        A run without sessions (e.g. a weekend) has untyped empty observations that can't be
+        merged on dates, so empty bars join the typed empty specs instead. `merge` drops
+        `attrs`; the bars' metadata (units, currency, ...) is carried over.
+        """
         keys = ["contract_id", "session_date"]
-        observations = run["observations"].merge(bars[keys], on=keys, how="inner")
-        specs = self._fo_specs_by_session(run, observations, resolve_underlying=resolve_underlying)
-        self._warn_fo_review_stale(specs)
+        if bars.empty:
+            specs = build_specs(bars.iloc[0:0], today=run["reference_day"])
+        else:
+            observations = run["observations"].merge(bars[keys], on=keys, how="inner")
+            specs = self._fo_specs_by_session(
+                run, observations, resolve_underlying=resolve_underlying
+            )
+            self._warn_fo_review_stale(specs)
         joined = bars.merge(specs[[*keys, *SPEC_JOIN_COLUMNS]], on=keys, how="left")
-        return joined.loc[:, [*FO_BAR_COLUMNS, *SPEC_JOIN_COLUMNS]]
+        joined = joined.loc[:, [*FO_BAR_COLUMNS, *SPEC_JOIN_COLUMNS]]
+        joined.attrs = dict(bars.attrs)
+        return joined
 
     def _fo_specs_by_session(
         self, run: dict, observations: pd.DataFrame, *, resolve_underlying: bool

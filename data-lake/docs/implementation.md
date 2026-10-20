@@ -676,7 +676,10 @@ is stored, for the reason in decision 38.
 - **Specs.** `with_specs=True` merges `run["observations"]` with the bars' (contract, session)
   pairs and runs `build_specs` once per session (`_fo_specs_by_session`) with that session's
   `session_open` and CM underlyings, after one `_fo_expiry_calendar` for the whole range.
-  Calling `get_fo_contract_specs` per day would repeat the run for every session.
+  Calling `get_fo_contract_specs` per day would repeat the run for every session. Empty bars
+  (a weekend-only range) join typed empty specs, because the run's empty observations have an
+  untyped `session_date` that `merge` refuses; and `merge` drops `attrs`, so the join copies
+  the bars' metadata back.
 - **Old versions.** `RevisionStore.read` raises `IncompatibleVersionError` (a `ValueError`, for
   existing callers) when a retained revision has another dataset version. `_fo_read` maps it to
   `history_unavailable`, so a DSC-32 pin of version-1 session files raises
