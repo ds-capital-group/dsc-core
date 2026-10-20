@@ -1368,13 +1368,20 @@ Legacy files run to 31-Dec-2023 (sampled back to 2015 for prices); UDiFF files s
 
 - `underlying` is a symbol, a list of symbols, or `None` for every underlying.
 - `contracts` takes contract IDs (`fo_...`), contract keys (`NSE:FO:...`), `FoContract`
-  objects or a frame with a `contract_id` column. With `underlying` too, you get the
-  intersection; a contract key on another underlying raises `ValueError`.
+  objects or a frame with a `contract_id` column, such as `find_fo_contracts` output. With
+  `underlying` too, you get the intersection; a contract on another underlying raises
+  `ValueError` (checked before reading when its underlying is known, against the stored files
+  for a bare ID).
 - Tokens and trading symbols raise `ValueError`: NSE reuses them, so over a range they can name
   several contracts. Resolve one with `resolve_fo_contract(identifier, on)` first.
-- A requested contract that no session file in the range lists raises `UnknownIdentityError`,
-  but only when at least one session file was actually read; a range of closed or unresolved
-  days returns an empty frame. Contracts that appear only in a contract master don't count.
+- A requested contract that no session file in the range lists raises `UnknownIdentityError`
+  (naming the first few and counting the rest), but only when at least one session file was
+  actually read; a range of closed or unresolved days returns an empty frame. Contracts that
+  appear only in a contract master don't count.
+- Frame rows with `in_session_file` False (`find_fo_contracts` lists contracts that were only in
+  that day's contract master, often half of an option chain on an expiry day) are optional:
+  you get their bars on any session whose file lists them, and no error if none does. So
+  `get_fo_prices(u, start, end, contracts=lake.find_fo_contracts(u, start))` just works.
 - `instrument`, `expiry`, `option_type` (`CE`/`PE`/`CA`/`PA` or `call`/`put`) and exact `strike`
   filter as in `find_fo_contracts`.
 
@@ -1388,7 +1395,7 @@ Legacy files run to 31-Dec-2023 (sampled back to 2015 for prices); UDiFF files s
 | `expiry_date`, `actual_expiry_date` | Published expiry; actual expiry (UDiFF only). |
 | `strike`, `strike_paise`, `option_type`, `option_side` | Options only (`Decimal`, exact paise, `CE`..., `call`/`put`). |
 | `token`, `trading_symbol`, `session_lot` | From UDiFF files only; `session_lot` is that session's market lot. |
-| `open`, `high`, `low`, `close`, `last`, `prev_close` | NSE's traded prices, unadjusted. `last`, `prev_close` are UDiFF only. |
+| `open`, `high`, `low`, `close`, `last`, `prev_close` | NSE's prices, unadjusted. `last`, `prev_close` are UDiFF only. `close` is not always a trade: in legacy files NSE writes the settlement price there for some futures (the APOLLOHOSP August 2015 future traded only at 1295.00 yet shows close 1312.05); such rows are flagged `outside_high_low`. For the last traded price use `last` (UDiFF). |
 | `underlying_price` | UDiFF only. |
 | `settlement_price` | NSE's daily settlement price for the contract (see below). |
 | `underlying_settlement_price` | An expiring option's settlement field, which is the underlying's price (see below). |
@@ -1396,7 +1403,7 @@ Legacy files run to 31-Dec-2023 (sampled back to 2015 for prices); UDiFF files s
 | `volume_raw`, `volume_raw_unit` | The file's volume and its unit. |
 | `turnover_inr` | NSE's turnover in rupees (legacy lakhs x 100,000). For options this is notional value, (strike + premium) x quantity, not premium paid. |
 | `trades` | Number of trades (UDiFF only). |
-| `open_interest_contracts`, `change_in_oi_contracts` | In contracts: the file's value divided by `session_lot`, null when there is no session lot (legacy files) or it doesn't divide exactly. |
+| `open_interest_contracts`, `change_in_oi_contracts` | In contracts: the file's value divided by `session_lot`, null when there is no session lot (legacy files, not flagged: the format has none) or it doesn't divide exactly (flagged `unit_unresolved:`). |
 | `open_interest_raw`, `change_in_oi_raw`, `oi_raw_unit` | As published; NSE publishes open interest in `underlying_units` (shares or index units). |
 | `price_unit` | `index_points` or `inr_per_share`. |
 | `currency`, `granularity`, `price_basis` | `INR`, `1d`, `raw`. |
@@ -1408,7 +1415,10 @@ Legacy files run to 31-Dec-2023 (sampled back to 2015 for prices); UDiFF files s
 | `revision_id`, `fetched_at`, `available_at`, `availability_basis` | The lake revision read; `available_at` is the lake's commit time (`lake_commit`), never a guessed NSE publication time. |
 
 The frame's `attrs` hold `dsc_frame="nse_fo_prices"`, `price_basis="raw"`, `granularity`,
-`currency`, `units`, and `evidence_version` when `with_specs=True`.
+`currency`, `units` (the unit of every quantity column; a value naming another column, such as
+`price_unit` or `oi_raw_unit`, means the unit that column gives), and `evidence_version` when
+`with_specs=True`. Legacy rows don't carry `unit_unresolved:` flags, so filtering on
+`quality_flags == ""` keeps pre-2024 history.
 
 **How NSE's values are read.** These rules come from comparing real files (see
 [What was checked](#what-was-checked-2)):
@@ -1472,7 +1482,9 @@ another version raises `ValueError`, as for specs. `as_of`, `cache="offline"` an
 previous revision per file. A pin or `as_of` revision stored under an older dataset version
 (session files before DSC-33 had no prices) raises `HistoryUnavailableError` naming both
 versions; the coverage call reports it as `history_unavailable`. Stored session files from
-before DSC-33 are downloaded again once on the next normal read.
+before DSC-33 are downloaded again once on the next normal read. Until then `cache="offline"`
+raises `CacheMissError` for those days, for the contract calls too, saying the file is stored
+under another dataset version rather than missing.
 
 ### What was checked
 
@@ -1595,7 +1607,9 @@ not re-audited for them.
 `fo_coverage_unresolved` (from the F&O contract and price calls) lists days whose session file
 or prior contract master can't be named or read without failing: before the archives, a
 previous session the calendar can't decide, or an unknown weekend. Fields from them stay
-unresolved. Price-only calls request no masters, so only session files count there.
+unresolved. Price-only calls request no masters, so only session files count there. The
+message names the report to read: `fo_contract_coverage` for contract calls,
+`fo_price_coverage` for price calls.
 
 ## Where the data lives
 

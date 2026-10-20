@@ -1353,11 +1353,12 @@ class DataLake:
             strict=True,
         )
         self._raise_fo_failures(run)
-        if missing and (sessions["file_status"] == VALID).any():
+        unknown = [given for _, given, required in missing if required]
+        if unknown and (sessions["file_status"] == VALID).any():
             raise UnknownIdentityError(
-                f"No session file between {first} and {last} lists "
-                f"{[given for _, given in missing]}; contracts listed only in the contract "
-                "master don't count, and none is guessed"
+                f"No session file between {first} and {last} lists {len(unknown)} requested "
+                f"contract(s): {_few(unknown)}. Contracts listed only in a contract master "
+                "don't count, and none is guessed"
             )
         bars = _filter_fo(bars, instrument, expiry, option_type, strike)
         if with_specs:
@@ -1407,7 +1408,8 @@ class DataLake:
             strict=False,
         )
         bars = _filter_fo(bars, instrument, expiry, option_type, strike)
-        return build_fo_price_coverage(sessions, bars, missing, run["notes"])
+        unseen = [(cid, given) for cid, given, _ in missing]
+        return build_fo_price_coverage(sessions, bars, unseen, run["notes"])
 
     def _fo_price_run(
         self,
@@ -1426,6 +1428,9 @@ class DataLake:
         """(run, sessions table, bars of the requested contracts, requested but unseen).
 
         Identity is checked against session-file rows only; master-only contracts never count.
+        `missing` holds (contract_id, as given, required) for requested contracts no session
+        file listed. A bare contract ID that a stored file lists under another underlying
+        raises ValueError, as a contract key on another underlying does.
         """
         symbols, wanted = _fo_price_selection(underlying, contracts)
         run = self._fo_run(
@@ -1439,15 +1444,57 @@ class DataLake:
             probe_unknown_weekends=probe_unknown_weekends,
             masters=with_specs,
             require_evidence_version=with_specs,
+            coverage_call="fo_price_coverage",
         )
         sessions = self._fo_price_sessions(run)
         bars = build_fo_bars(_fo_session_rows(run), sessions)
         missing = []
         if wanted:
             seen = set(bars["contract_id"])
-            missing = list(dict.fromkeys((cid, given) for cid, given in wanted if cid not in seen))
-            bars = bars[bars["contract_id"].isin({cid for cid, _ in wanted})]
+            missing = [
+                (cid, e["key"] or e["given"], e["required"])
+                for cid, e in wanted.items()
+                if cid not in seen
+            ]
+            bars = bars[bars["contract_id"].isin(set(wanted))]
+            unplaced = [cid for cid, _, _ in missing if wanted[cid]["symbol"] is None]
+            if underlying is not None and unplaced:
+                elsewhere = self._fo_listed_elsewhere(run, sessions, unplaced)
+                if elsewhere:
+                    cid, symbol = next(iter(elsewhere.items()))
+                    raise ValueError(
+                        f"Contract {wanted[cid]['given']} is on {symbol}, which is not among "
+                        f"underlying {sorted(symbols)}"
+                    )
         return run, sessions, bars, missing
+
+    def _fo_listed_elsewhere(self, run: dict, sessions: pd.DataFrame, ids: list[str]) -> dict:
+        """contract_id -> underlying for `ids` that a valid stored session file lists.
+
+        Only for the error path: the run kept just the requested underlyings, so the files are
+        read again in the run's mode (offline for live reads; they are stored by now).
+        """
+        wanted, found = set(ids), {}
+        mode = run["mode"] if run["mode"] in ("snapshot", "as_of") else "offline"
+        for day in sessions.loc[sessions["file_status"] == VALID, "date"]:
+            result = self._fo_read(
+                NSE_FO_SESSION_CONTRACTS,
+                pd.Timestamp(day).date().isoformat(),
+                mode=mode,
+                pin=run["pin"],
+                as_of=run["as_of"],
+                required=True,
+                expected=True,
+                probe=False,
+            )
+            frame = result["frame"]
+            if frame is None:
+                continue
+            rows = frame[frame["contract_id"].isin(wanted - set(found))]
+            found.update(zip(rows["contract_id"], rows["underlying_symbol"], strict=True))
+            if len(found) == len(wanted):
+                break
+        return found
 
     def _fo_join_specs(self, bars: pd.DataFrame, run: dict, *, resolve_underlying: bool):
         """Bars plus each (contract, session)'s terms, built from the same run."""
@@ -1548,6 +1595,7 @@ class DataLake:
         probe_unknown_weekends=False,
         masters=True,
         require_evidence_version=True,
+        coverage_call="fo_contract_coverage",
     ) -> dict:
         """Plan each day, read its bhavcopy and previous-session master, and merge them.
 
@@ -1558,7 +1606,8 @@ class DataLake:
         `masters=False` (price-only reads) asks for no master: its status is `not_requested`,
         never unresolved or failed, and `parts[day]` is `(session, meta, None, None)`.
         `require_evidence_version=False` reads a pin made under another reviewed-evidence
-        version, because raw session-file prices don't depend on it.
+        version, because raw session-file prices don't depend on it. `coverage_call` is the
+        report the `fo_coverage_unresolved` warning points to.
         """
         if first > last:
             raise ValueError("start must not be after end")
@@ -1749,9 +1798,9 @@ class DataLake:
         if not unresolved.empty:
             logger.warning(
                 "fo_coverage_unresolved: %s day(s) lack a session file or prior contract master "
-                "without proof that none exists; fields from them stay unresolved. See "
-                "fo_contract_coverage",
+                "without proof that none exists; fields from them stay unresolved. See %s",
                 len(unresolved),
+                coverage_call,
                 extra={
                     "event": "fo_coverage_unresolved",
                     "dataset": NSE_FO_CONTRACTS,
@@ -1837,10 +1886,16 @@ class DataLake:
                 result["status"] = BEFORE_ARCHIVE
             return result
         except CacheMissError as error:
+            detail = "not stored; cache='offline' never fetches"
+            if self._cache.has_history(dataset, source, key):
+                # Committed before, yet not readable now: typically the session files written
+                # before DSC-33 (dataset version 1). A normal read downloads the file once.
+                detail = (
+                    "stored under another dataset version or source settings (or deleted), so "
+                    "not current; cache='offline' never fetches, a normal read downloads it again"
+                )
             result.update(
-                status=NOT_STORED if required else UNKNOWN_NOT_STORED,
-                detail="not stored; cache='offline' never fetches",
-                error=error,
+                status=NOT_STORED if required else UNKNOWN_NOT_STORED, detail=detail, error=error
             )
             return result
         except HistoryUnavailableError as error:
@@ -2558,37 +2613,83 @@ def _filter_fo(frame: pd.DataFrame, instrument, expiry, option_type, strike) -> 
     return frame.reset_index(drop=True)
 
 
-def _fo_price_selection(underlying, contracts) -> tuple[set[str] | None, list[tuple[str, str]]]:
-    """(underlying symbols to read, requested (contract_id, as given)) for a range query.
+def _fo_price_selection(underlying, contracts) -> tuple[set[str] | None, dict[str, dict]]:
+    """(underlying symbols to read, contract_id -> {given, symbol, required}) for a range query.
 
     Tokens and trading symbols are dated aliases (NSE reuses them), so over a range they could
-    name several contracts; they are refused. A contract key outside `underlying` is a
-    contradiction and raises; an opaque contract ID can only be checked against the files.
+    name several contracts; they are refused. A contract whose underlying is known (a key, an
+    FoContract, a frame's `underlying_symbol`) outside `underlying` raises before any read; a
+    bare contract ID is checked against the files. Frame rows with `in_session_file` False (a
+    `find_fo_contracts` master-only contract) are optional: returned if a session file lists
+    them, never an unknown-contract error, because a later session in the range may.
     """
     symbols = _fo_symbols(underlying)
     if contracts is None:
-        return symbols, []
-    wanted = []
-    for kind, value in _fo_identifiers(contracts):
+        return symbols, {}
+    if isinstance(contracts, pd.DataFrame):
+        if "contract_id" not in contracts:
+            raise ValueError("A frame of contracts needs a contract_id column")
+        listed = (
+            contracts["in_session_file"].fillna(False).astype(bool)
+            if "in_session_file" in contracts
+            else pd.Series(True, index=contracts.index)
+        )
+
+        def column(name):
+            return contracts[name] if name in contracts else pd.Series(None, index=contracts.index)
+
+        items = list(
+            zip(
+                contracts["contract_id"],
+                column("underlying_symbol"),
+                listed,
+                column("contract_key"),
+                strict=True,
+            )
+        )
+    else:
+        values = [contracts] if isinstance(contracts, str | int | FoContract) else list(contracts)
+        items = [
+            (v, v.underlying_symbol, True, v.contract_key)
+            if isinstance(v, FoContract)
+            else (v, None, True, None)
+            for v in values
+        ]
+    if not items:
+        raise ValueError("Pass at least one contract")
+    wanted: dict[str, dict] = {}
+    for value, symbol, required, key in items:
+        kind, ident = _fo_identifier(value)
         if kind in ("token", "trading_symbol"):
             raise ValueError(
-                f"{value!r} is a {kind.replace('_', ' ')}, a dated alias NSE reuses; resolve it "
+                f"{ident!r} is a {kind.replace('_', ' ')}, a dated alias NSE reuses; resolve it "
                 "for one session with resolve_fo_contract(identifier, on) and pass the "
                 "contract_id or contract_key"
             )
+        cid = fo_contract_id(ident) if kind == "contract_key" else ident
         if kind == "contract_key":
-            symbol = str(value).split(":")[3]
-            if symbols is not None and symbol not in symbols:
-                raise ValueError(
-                    f"Contract {value} is on {symbol}, which is not among underlying "
-                    f"{sorted(symbols)}"
-                )
-            wanted.append((fo_contract_id(value), value))
-        else:
-            wanted.append((value, value))
-    if symbols is None:
-        symbols = _fo_key_symbols(_fo_identifiers(contracts))
+            symbol, key = str(ident).split(":")[3], ident
+        symbol = None if symbol is None or pd.isna(symbol) else str(symbol)
+        key = None if key is None or pd.isna(key) else str(key)
+        if symbol is not None and symbols is not None and symbol not in symbols:
+            raise ValueError(
+                f"Contract {ident} is on {symbol}, which is not among underlying {sorted(symbols)}"
+            )
+        entry = wanted.setdefault(
+            cid, {"given": ident, "symbol": symbol, "key": key, "required": False}
+        )
+        entry["required"] = entry["required"] or bool(required)
+        entry["symbol"] = entry["symbol"] or symbol
+        entry["key"] = entry["key"] or key
+    if symbols is None and all(e["symbol"] for e in wanted.values()):
+        symbols = {e["symbol"] for e in wanted.values()}
     return symbols, wanted
+
+
+def _few(items: list, shown: int = 5) -> str:
+    """At most `shown` items, then how many more, so an error never lists thousands."""
+    head = ", ".join(str(i) for i in items[:shown])
+    return head + (f" and {len(items) - shown} more" if len(items) > shown else "")
 
 
 def _only(frame: pd.DataFrame | None, symbols: set[str]) -> pd.DataFrame | None:

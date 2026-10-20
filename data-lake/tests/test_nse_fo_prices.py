@@ -28,6 +28,7 @@ from nse_fo_fixtures import (
 from nse_fo_fixtures import fo_lake as build_fo_lake
 
 from dsc_datalake import (
+    CacheMissError,
     FetchFailedError,
     HistoryUnavailableError,
     UnknownIdentityError,
@@ -425,7 +426,8 @@ def test_contract_columns_null_when_lot_cannot_convert_exactly():
         [NIFTY_OCT.but(expiry="2015-07-30", turnover="12.34")], "2015-06-25", "legacy"
     ).iloc[0]
     assert pd.isna(legacy_row.session_lot) and pd.isna(legacy_row.open_interest_contracts)
-    assert "unit_unresolved:open_interest_contracts" in flags(legacy_row)
+    # Legacy files publish no lot at all: a format limit, not a row problem, so no flag.
+    assert not any(f.startswith("unit_unresolved:") for f in flags(legacy_row))
     assert legacy_row.contracts_traded == 5 and legacy_row.turnover_inr == 1234000.0
     assert pd.isna(legacy_row.trades) and pd.isna(legacy_row["last"])
     assert "not_published:last" not in flags(legacy_row)  # legacy files have no such field
@@ -556,9 +558,50 @@ def test_underlying_and_contracts_intersect_and_contradictions_raise(fo_lake, ht
     assert both["contract_key"].tolist() == [NIFTY_OCT_KEY]
     with pytest.raises(ValueError, match="RELIANCE"):
         fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", contracts=[REL_FUT_KEY])
-    rel_id = fo_contract_id(REL_FUT_KEY)  # an opaque ID can only be checked against the files
-    with pytest.raises(UnknownIdentityError):
+    rel_id = fo_contract_id(REL_FUT_KEY)  # an opaque ID is checked against the stored files
+    with pytest.raises(ValueError, match="is on RELIANCE"):
         fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", contracts=[rel_id])
+
+
+def test_contract_on_another_underlying_raises_a_clear_error(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    nifty_id = fo_contract_id(NIFTY_OCT_KEY)
+    for call in (fo_lake.get_fo_prices, fo_lake.fo_price_coverage):
+        with pytest.raises(ValueError, match="is on NIFTY, which is not among underlying"):
+            call("BANKNIFTY", "2024-10-25", "2024-10-25", contracts=[nifty_id])
+    calls = len(http.calls)
+    frame = pd.DataFrame({"contract_id": [nifty_id], "underlying_symbol": ["NIFTY"]})
+    with pytest.raises(ValueError, match="is on NIFTY"):  # known symbol: refused before reading
+        fo_lake.get_fo_prices("BANKNIFTY", "2024-10-25", "2024-10-25", contracts=frame)
+    assert len(http.calls) == calls
+
+
+def test_find_fo_contracts_output_feeds_get_fo_prices(fo_lake, http):
+    # Listed in the 24-Oct master but not in the 25-Oct bhavcopy; it first appears on 28-Oct.
+    later = future("NIFTY", "2025-01-30", token=99, lot=25)
+    serve_day(http, "2024-10-25", "2024-10-24", MARKET, master_contracts=[*MARKET, later])
+    serve_fo_session(http, "2024-10-28", [*MARKET, later])
+    found = fo_lake.find_fo_contracts("NIFTY", "2024-10-25")
+    assert found["in_session_file"].tolist().count(False) == 1
+    day = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", contracts=found)
+    assert len(day) == 3  # master-only rows are optional, not unknown
+    week = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-28", contracts=found)
+    later_key = "NSE:FO:IDX:NIFTY:FUT:2025-01-30"
+    assert week.loc[week["contract_key"] == later_key, "session_date"].tolist() == [
+        pd.Timestamp("2024-10-28")
+    ]  # not hidden on a later session that lists it
+    coverage = fo_lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-25", contracts=found)
+    status = coverage.contracts.set_index("contract_key")["contract_status"]
+    assert status[later_key] == "not_observed"
+
+
+def test_unknown_contract_error_names_a_few_and_counts_the_rest(fo_lake, http):
+    serve_sessions(http, OCT_WEEK[:1])
+    typos = [f"NSE:FO:IDX:NIFTY:OPT:2024-10-31:{n}.00:CE" for n in range(30000, 30050)]
+    with pytest.raises(UnknownIdentityError) as raised:
+        fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25", contracts=typos)
+    message = str(raised.value)
+    assert "and 45 more" in message and len(message) < 600
 
 
 def test_unknown_contract_raises_only_after_a_valid_session_file(fo_lake, http):
@@ -890,6 +933,34 @@ def test_version_1_pin_is_reported_in_price_coverage(make_lake, clock, http):
     day = coverage.sessions.iloc[0]
     assert day.file_status == "history_unavailable" and "version 2" in day.detail
     assert not coverage.summary["market_files_complete"]
+
+
+def test_units_attr_names_every_quantity_column():
+    bars = bars_of([NIFTY_OCT])
+    quantities = {
+        c for c in FO_BAR_COLUMNS if c != "token" and str(bars[c].dtype) in ("float64", "Int64")
+    }
+    assert quantities | {"strike"} == set(bars.attrs["units"])
+
+
+def test_price_calls_point_unresolved_days_to_fo_price_coverage(fo_lake, caplog):
+    fo_lake.get_fo_prices("NIFTY", "2018-03-03", "2018-03-04")
+    assert "See fo_price_coverage" in caplog.text
+    assert "See fo_contract_coverage" not in caplog.text
+    caplog.clear()
+    fo_lake.find_fo_contracts("NIFTY", "2018-03-03")
+    assert "See fo_contract_coverage" in caplog.text
+
+
+def test_offline_read_of_an_older_version_says_so(make_lake, clock, http):
+    version_1_pin(make_lake, clock, http)
+    lake = build_fo_lake(make_lake, clock, http)
+    for call in (
+        lambda: lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], cache="offline"),
+        lambda: lake.find_fo_contracts("NIFTY", OCT_WEEK[0], cache="offline"),
+    ):
+        with pytest.raises(CacheMissError, match="another dataset version"):
+            call()
 
 
 def test_price_unit_and_expiry_session():

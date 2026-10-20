@@ -10,6 +10,8 @@ decides the rules (see docs/evidence/dsc-33-fo-prices-sample.json):
   forward in `close` (and often `last`). A row with zero contracts traded therefore has no
   traded price: open, high, low, close and last are NaN and `bar_status="no_trades_reported"`.
 - A zero in a traded-price field or the underlying price is NSE's "no value" marker.
+- `close` is not always a trade: legacy files write the settlement price there for some
+  futures (flagged `outside_high_low` when it lies outside the day's range).
 - A zero futures settlement is a marker too. Before expiry a zero option settlement is a value:
   files from 2015 to 2026 carry 0 for deep out-of-the-money options, traded (at 0.05-2.00) or
   not, so it is kept and flagged `zero_settlement`.
@@ -166,14 +168,23 @@ SPEC_JOIN_COLUMNS = [
 settlement; the bar's own `settlement_price` is the bhavcopy's price and is unrelated."""
 DATE_COLUMNS = ["session_date", "expiry_date", "actual_expiry_date"]
 UNITS = {
-    "open": "price_unit",
+    **{c: "price_unit" for c in ("open", "high", "low", "close", "last", "prev_close")},
     "settlement_price": "price_unit",
-    "underlying_settlement_price": "price_unit of the underlying",
+    "strike": "price_unit",
+    "strike_paise": "price_unit x 100 (paise or hundredths of an index point)",
+    "underlying_price": "the underlying's price_unit",
+    "underlying_settlement_price": "the underlying's price_unit",
+    "session_lot": "underlying units per contract",
     "contracts_traded": "contracts",
+    "volume_raw": "volume_raw_unit",
     "turnover_inr": "INR (options: notional, not premium)",
+    "trades": "trades (count)",
     "open_interest_contracts": "contracts",
+    "change_in_oi_contracts": "contracts",
     "open_interest_raw": "oi_raw_unit",
+    "change_in_oi_raw": "oi_raw_unit",
 }
+"""Unit of every quantity column; a value naming another column means "the unit it gives"."""
 
 
 def build_fo_bars(rows: pd.DataFrame, sessions: pd.DataFrame) -> pd.DataFrame:
@@ -256,10 +267,9 @@ def build_fo_bars(rows: pd.DataFrame, sessions: pd.DataFrame) -> pd.DataFrame:
         exact = (lot > 0) & ((values % lot) == 0)
         converted = (values / lot).where(exact.fillna(False))
         result = values.where(in_contracts, converted)
-        flag(
-            values.notna().to_numpy(bool) & result.isna().to_numpy(bool),
-            f"unit_unresolved:{target}",
-        )
+        # Only a published lot that doesn't divide is a row problem; legacy files have no lot.
+        unresolved = values.notna() & result.isna() & lot.notna()
+        flag(unresolved.to_numpy(bool), f"unit_unresolved:{target}")
         rows[target] = result
     factor = units.map(lambda u: TURNOVER_TO_INR[u["turnover"]])
     rows["turnover_inr"] = (rows["turnover"].astype(float) * factor).round(2)

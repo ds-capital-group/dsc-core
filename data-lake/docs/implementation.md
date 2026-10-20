@@ -647,7 +647,17 @@ is stored, for the reason in decision 38.
 - **Identity.** Range queries accept contract IDs and keys only; tokens and trading symbols are
   dated aliases. A requested contract is unknown only if no session-file row lists it and at
   least one session file was valid: a closed-only or unresolved range can't prove a typo, and a
-  master-only contract has no price. Coverage reports it `not_observed` instead.
+  master-only contract has no price. Coverage reports it `not_observed` instead. The error
+  names five contracts and counts the rest; listing all of a 280-contract option chain made a
+  93 KB message.
+- **Frames from `find_fo_contracts`.** Rows with `in_session_file` False are optional, not
+  required (decision 62). Requiring them made the natural `contracts=find_fo_contracts(...)`
+  call raise on any expiry day.
+- **Another underlying.** A contract whose underlying is known (key, `FoContract`, frame
+  column) outside `underlying` raises `ValueError` before any read. A bare ID that no kept
+  row matches is looked up in the stored files (`_fo_listed_elsewhere`, error path only,
+  offline or in the run's pinned mode), because the run kept only the requested underlyings
+  and "no session file lists it" was false.
 - **Untraded rows.** Zero contracts traded means NaN open/high/low/close/last
   (`stale_price_dropped:` flags), because NSE carries the previous close forward on those rows.
   Keeping it would show a trade that didn't happen.
@@ -658,8 +668,9 @@ is stored, for the reason in decision 38.
   expiring option's settlement field. It goes to `underlying_settlement_price`; reading it as
   the option's settlement would value a worthless out-of-the-money option at the index level.
 - **Units.** `FO_UNITS` names each format's units. Raw counts keep the file's unit in `*_raw`
-  columns; `*_contracts` columns are always contracts, null (`unit_unresolved:`) unless
-  `session_lot` divides exactly. A single column with an `oi_unit` label would let a roll rule
+  columns;   `*_contracts` columns are always contracts, null unless `session_lot` divides exactly
+  (flagged `unit_unresolved:` only when a lot was published; legacy files have none, and
+  flagging every legacy row made "no flags" mean "no pre-2024 history"). A single column with an `oi_unit` label would let a roll rule
   compare contracts with shares. Real long-dated NIFTY options kept open interest in the old lot
   of 25 after the lot became 50, so exact division is checked, not assumed.
 - **Specs.** `with_specs=True` merges `run["observations"]` with the bars' (contract, session)
@@ -671,6 +682,10 @@ is stored, for the reason in decision 38.
   `history_unavailable`, so a DSC-32 pin of version-1 session files raises
   `HistoryUnavailableError` for prices and specs (and coverage reports it) instead of a bare
   `ValueError` from deep in the cache.
+- **Messages.** `_fo_run(coverage_call=...)` makes `fo_coverage_unresolved` name the report
+  that explains the call (`fo_price_coverage` for prices). An offline miss on a key with
+  committed history says the file is stored under another version or settings: after the
+  version bump, "not stored" sent users looking for files that were there.
 - **Adjustment.** `_check_basis` refuses `attrs["dsc_frame"] == "nse_fo_prices"` as well as F&O
   columns, so bars reshaped to look like equity prices can't be equity-adjusted.
 
@@ -1002,6 +1017,10 @@ you make a choice a future reader might otherwise undo.
 61. **A contract is unknown only after a valid session file.** Closed or unresolved days can't
     prove an identifier wrong, so the price call returns empty there; contracts seen only in a
     master are not price contracts.
+62. **Master-only rows of a contracts frame are optional, not dropped.** A contract that was
+    only in the master on the `find_fo_contracts` date may be in a later session file of the
+    range; dropping it would hide those bars, and requiring it made the call raise. Its bars
+    are returned where a file lists them and its absence is never an error.
 
 ## Planned next
 
