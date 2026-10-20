@@ -18,7 +18,8 @@ the legacy `foDDMONYYYYbhav.csv.zip`, which has no lot, tick, token or settlemen
 carry the settlement price (`SETTLE_PR`). Both formats were published for 1-Jan to 5-Jul-2024 and
 agree on every price, settlement, volume and open-interest field; units differ only for turnover
 (legacy lakhs, UDiFF rupees). Prices and counts are stored as NSE wrote them: finite numbers or
-blank, counts whole numbers. Instruments other than FUTIDX/FUTSTK/OPTIDX/OPTSTK (for example
+blank, counts whole numbers (2005 files write untraded counts as `0.0`, which is accepted; a real
+fraction is not). Instruments other than FUTIDX/FUTSTK/OPTIDX/OPTSTK (for example
 FUTIVX in 2015) are counted in the receipt and left out.
 
 A 404 is "no file" only when the FO calendar says the day was closed; otherwise it is a failure,
@@ -31,6 +32,7 @@ import csv
 import gzip
 import hashlib
 import io
+import re
 import zipfile
 from collections import Counter
 from collections.abc import Callable
@@ -94,6 +96,10 @@ LEGACY_REQUIRED = (
     "INSTRUMENT", "SYMBOL", "EXPIRY_DT", "STRIKE_PR", "OPTION_TYP", "TIMESTAMP",
     *LEGACY_PRICES.values(), *LEGACY_COUNTS.values(),
 )  # fmt: skip
+LEGACY_ALIASES = {"OPTIONTYPE": "OPTION_TYP"}
+"""Header spellings in most 2005 legacy files; renamed exactly, and a file with both rejects."""
+LEGACY_FUTURE_SIDES = ("", "XX", "FF")
+"""Some 2005 files (e.g. 20-Jul-2005) mark futures FF instead of XX; UDiFF files never do."""
 UDIFF_REQUIRED = (
     "TradDt", "Sgmt", "FinInstrmTp", "FinInstrmId", "TckrSymb", "XpryDt", "FininstrmActlXpryDt",
     "StrkPric", "OptnTp", "FinInstrmNm", "NewBrdLotQty",
@@ -133,14 +139,34 @@ def _int(text: str) -> int:
     return int(value)
 
 
+_WHOLE_COUNT = re.compile(r"-?\d+(?:\.0+)?")
+
+
 def _count(text: str) -> int | None:
-    """A whole-number count, or None when NSE left the field blank."""
-    return None if not text.strip() else _int(text)
+    """A whole-number count, or None when NSE left the field blank.
+
+    NSE sometimes writes a whole count as a decimal (`0.0` on every untraded row of 2005 files);
+    only an all-zero fraction is accepted, so 100.5 contracts are never rounded to 100.
+    """
+    value = text.strip()
+    if not value:
+        return None
+    if not _WHOLE_COUNT.fullmatch(value):
+        raise ValueError(f"not a whole-number count: {text!r}")
+    return int(value.split(".")[0])
 
 
-def _reader(text: str, required) -> csv.DictReader:
+def _reader(text: str, required, aliases=None) -> csv.DictReader:
+    """A reader whose header has every `required` column, after exact `aliases` renames."""
     reader = csv.DictReader(io.StringIO(text))
-    columns = [h.strip() for h in reader.fieldnames or [] if h and h.strip()]
+    names = [h.strip() if h else h for h in reader.fieldnames or []]
+    for alias, name in (aliases or {}).items():
+        if alias in names:
+            if name in names:
+                raise ValueError(f"both {alias} and {name} in the header")
+            names[names.index(alias)] = name
+    reader.fieldnames = names
+    columns = [h for h in names if h]
     # A repeated header would let csv.DictReader silently keep the last column's values.
     if len(columns) != len(set(columns)) or not set(required) <= set(columns):
         raise ValueError("unexpected header")
@@ -223,7 +249,11 @@ def parse_session_file(
                 raise ValueError("expected one CSV")
             text = archive.read(names[0]).decode("utf-8-sig")
         udiff = file_format == "udiff"
-        reader = _reader(text, UDIFF_REQUIRED if udiff else LEGACY_REQUIRED)
+        if udiff:
+            reader = _reader(text, UDIFF_REQUIRED)
+        else:
+            reader = _reader(text, LEGACY_REQUIRED, LEGACY_ALIASES)
+        future_sides = ("", "XX") if udiff else LEGACY_FUTURE_SIDES
         rows, other = [], Counter()
         for record in reader:
             record = {k.strip(): (v or "").strip() for k, v in record.items() if k}
@@ -253,7 +283,7 @@ def parse_session_file(
                     raise ValueError("option without side")
                 strike = strike_paise(strike_text)
             else:
-                if side not in ("", "XX") or strike_text not in ("", "0", "0.00"):
+                if side not in future_sides or strike_text not in ("", "0", "0.00"):
                     raise ValueError("future with a strike or side")
                 strike, side = None, None
             row = {

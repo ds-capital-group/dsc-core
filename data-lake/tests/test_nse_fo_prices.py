@@ -133,9 +133,85 @@ def test_price_exponent_is_accepted():
     assert udiff([NIFTY_OCT.but(close="2.405e4")]).close[0] == 24050.0
 
 
+WHOLE_COUNTS = [
+    ("volume", "0.0", "volume", 0),  # 2005 files write untraded rows' counts like this
+    ("oi", "100.00", "open_interest", 100),
+    ("chg_oi", "-75.0", "change_in_oi", -75),
+    ("trades", "3.0", "trades", 3),
+]
+
+
+@pytest.mark.parametrize(("field", "text", "column", "value"), WHOLE_COUNTS)
+def test_whole_counts_written_as_decimals_parse_as_integers(field, text, column, value):
+    assert udiff([NIFTY_OCT.but(**{field: text})])[column][0] == value
+    if field != "trades":  # legacy files don't carry trades
+        parsed = legacy([NIFTY_OCT.but(expiry="2015-06-25", **{field: text})])
+        assert parsed[column][0] == value and str(parsed[column].dtype) == "Int64"
+
+
+def test_identity_fields_stay_strict_about_decimals():
+    with pytest.raises(InvalidArchiveError):
+        udiff([NIFTY_OCT.but(lot="25.0")])  # a lot is a term, not a count
+
+
+def parse_legacy(day, contracts, **options):
+    raw = legacy_session_file(day, contracts, **options)
+    return parse_session_file(raw, day=date.fromisoformat(day), file_format="legacy", url="u")[0]
+
+
+def test_2005_header_spelling_optiontype_is_an_exact_alias():
+    call = option("NIFTY", "2005-06-30", "2100", "CE")
+    frame = parse_legacy(
+        "2005-06-01", [future("NIFTY", "2005-06-30"), call], option_header="OPTIONTYPE"
+    )
+    assert frame["option_type"].tolist()[1] == "CE" and pd.isna(frame["option_type"].iloc[0])
+
+
+def test_both_option_header_spellings_in_one_file_reject_it():
+    import io
+    import zipfile
+
+    text = legacy_session_file("2005-06-01", [future("NIFTY", "2005-06-30")])
+    with zipfile.ZipFile(io.BytesIO(text)) as archive:
+        name = archive.namelist()[0]
+        body = archive.read(name).decode()
+    lines = body.splitlines()
+    lines[0] = lines[0].replace("OPTION_TYP,", "OPTION_TYP,OPTIONTYPE,")
+    lines[1:] = [line.replace(",XX,", ",XX,XX,") for line in lines[1:]]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(name, "\n".join(lines) + "\n")
+    with pytest.raises(InvalidArchiveError):
+        parse_session_file(buffer.getvalue(), day=date(2005, 6, 1), file_format="legacy", url="u")
+
+
+def test_2005_futures_side_code_ff_is_accepted_only_on_futures_with_no_strike():
+    frame = parse_legacy("2005-07-20", [future("ACC", "2005-07-28", stock=True)], future_side="FF")
+    assert frame["instrument"].tolist() == ["FUTSTK"] and pd.isna(frame["option_type"].iloc[0])
+    assert pd.isna(frame["strike_paise"].iloc[0])
+    with pytest.raises(InvalidArchiveError):  # an option can't be "FF"
+        parse_legacy("2005-07-20", [option("ACC", "2005-07-28", "300", "FF", stock=True)])
+    with pytest.raises(InvalidArchiveError):  # nor a future with a strike
+        parse_legacy(
+            "2005-07-20", [future("ACC", "2005-07-28", stock=True, strike="300", side="FF")]
+        )
+    with pytest.raises(InvalidArchiveError):  # UDiFF files never used it
+        udiff([NIFTY_OCT.but(side="FF")])
+
+
 BAD_PRICES = [("open", "inf"), ("settle_price", "nan"), ("turnover", "Infinity"), ("close", "-inf")]
 NON_NUMERIC = [("close", "abc"), ("high", "1.2.3"), ("underlying_price", "n/a")]
-BAD_COUNTS = [("volume", "5.5"), ("oi", "1e3"), ("trades", "3.0"), ("chg_oi", "-1.5")]
+BAD_COUNTS = [
+    ("volume", "5.5"),
+    ("volume", "100.5"),
+    ("oi", "1e3"),
+    ("chg_oi", "-1.5"),
+    ("volume", "+5"),
+    ("oi", "1."),
+    ("oi", ".0"),
+    ("volume", "inf"),
+    ("chg_oi", "nan"),
+]
 
 
 @pytest.mark.parametrize(("field", "text"), BAD_PRICES + NON_NUMERIC + BAD_COUNTS)
@@ -153,6 +229,32 @@ def test_a_rejected_file_stores_nothing_and_writes_no_rejected_rows(fo_lake, htt
         fo_lake.get(SESSION, keys="2024-10-25")
     assert fo_lake.summary(SESSION).empty
     assert not list((lake_folder / "_rejected").rglob("*.parquet"))
+
+
+def test_a_day_rejected_for_a_fractional_count_is_read_again_once_fixed(fo_lake, http):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(volume="5.5")])
+    with pytest.raises(FetchFailedError, match="Invalid NSE F&O bhavcopy"):
+        fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25")
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(volume="5.0")])
+    bars = fo_lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25")
+    assert bars["contracts_traded"].tolist() == [5]
+
+
+def test_a_2005_file_with_decimal_zero_counts_keeps_every_contract(fo_lake, http):
+    # Real 2005 files write every untraded row's counts as 0.0, e.g. BANKNIFTY futures from
+    # 10-Jun-2005; one such row used to reject the whole day.
+    untraded = future("BANKNIFTY", "2005-06-30", open="0", high="0", low="0", close="4100.5")
+    untraded = untraded.but(settle_price="4100.5", volume="0.0", oi="0.0", chg_oi="0.0")
+    traded = future("NIFTY", "2005-06-30", token=2, settle_price="2100.25", volume="4210")
+    serve_fo_session(http, "2005-06-10", [untraded, traded], option_header="OPTIONTYPE")
+    bars = fo_lake.get_fo_prices(None, "2005-06-10", "2005-06-10").set_index("underlying_symbol")
+    assert set(bars.index) == {"BANKNIFTY", "NIFTY"}
+    bank = bars.loc["BANKNIFTY"]
+    assert (bank.contracts_traded, bank.open_interest_raw, bank.change_in_oi_raw) == (0, 0, 0)
+    assert bank.bar_status == "no_trades_reported" and bank.settlement_price == 4100.5
+    assert str(bars["contracts_traded"].dtype) == "Int64"
+    assert bars.loc["NIFTY", "contracts_traded"] == 4210
+    assert len(fo_lake.find_fo_contracts(None, "2005-06-10")) == 2
 
 
 # ----- Checks on stored session files -----

@@ -180,12 +180,21 @@ def udiff_session_file(day: str, contracts, *, segment="FO", trade_day=None) -> 
     return zip_of(f"BhavCopy_NSE_FO_0_0_0_{day.replace('-', '')}_F_0000.csv", lines)
 
 
-def legacy_session_file(day: str, contracts, *, extra_lines=(), trade_day=None) -> bytes:
+def legacy_session_file(
+    day: str,
+    contracts,
+    *,
+    extra_lines=(),
+    trade_day=None,
+    option_header="OPTION_TYP",
+    future_side="XX",
+) -> bytes:
+    """`option_header="OPTIONTYPE"` and `future_side="FF"` are spellings found in 2005 files."""
     stamp = pd.Timestamp(trade_day or day).strftime("%d-%b-%Y").upper()
-    lines = [LEGACY_HEAD]
+    lines = [LEGACY_HEAD.replace("OPTION_TYP", option_header)]
     for c in contracts:
         expiry = pd.Timestamp(c.expiry).strftime("%d-%b-%Y")
-        strike, side = (c.strike, c.side) if c.strike is not None else ("0", "XX")
+        strike, side = (c.strike, c.side) if c.strike is not None else ("0", future_side)
         turnover = "1.5" if c.turnover is None else c.turnover
         fields = [c.instrument, c.symbol, expiry, strike, side, c.open, c.high, c.low, c.close]
         fields += [c.settle_price, c.volume, turnover, c.oi, c.chg_oi, stamp]

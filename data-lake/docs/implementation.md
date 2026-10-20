@@ -562,8 +562,16 @@ What goes wrong without each guard in `sources/nse_fo_contracts.py`:
 - The session file stores NSE's raw prices too (version 2). Prices and turnover go through
   `_finite`, so `inf`/`nan` or non-numeric text rejects the file (an infinite price would pass
   every comparison check); exponents are accepted, as `pd.to_numeric` does. Counts go through
-  `_int` (blank is null), so `5.5` or `1e3` contracts can't become a whole number. These are
+  `_count` (blank is null): digits, optionally with a fraction of only zeros. Every 2005 file
+  writes untraded rows' counts as `0.0` (26,562 rows in June-December 2005), and refusing them
+  rejected the whole day, so every contract that day was lost. `5.5`, `1e3`, `+5`, `1.` and
+  `.0` still reject the file, so a fraction of a contract never becomes a whole number. Identity
+  fields (tokens, lots, ticks, strikes in paise, timestamps) keep the strict `_int`. These are
   parser failures (`InvalidArchiveError`): nothing is stored and nothing reaches `_rejected/`.
+- Most 2005 legacy files spell the header `OPTIONTYPE` instead of `OPTION_TYP`
+  (`LEGACY_ALIASES`, an exact rename; a file with both rejects), and a few (e.g. 20-Jul-2005)
+  mark futures `FF` instead of `XX` (`LEGACY_FUTURE_SIDES`, futures with no strike only). Without
+  them 129 of 146 sampled 2005 files were rejected outright. UDiFF files accept neither.
 - `check_session_prices` rejects only finite values that can't be real (negative prices,
   turnover, volume, trades or open interest; a positive high below the low); `change_in_oi` may
   be negative. It does not warn about NSE conventions found in real files: untraded rows (63% of
