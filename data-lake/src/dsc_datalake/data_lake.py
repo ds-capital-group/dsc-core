@@ -1246,12 +1246,7 @@ class DataLake:
             sessions=run["sessions"],
             contracts=_fo_contract_summary(observations, specs),
             aliases=alias_intervals(observations),
-            amendments=find_amendments(
-                observations,
-                lambda day: previous_open_session(calendar, day)[0],
-                lambda day: _closed_fo_day(calendar, day),
-                _expiry_conflicts(specs),
-            ),
+            amendments=_fo_amendments(observations, calendar, specs),
             unresolved=_fo_unresolved(specs),
             limitations=run["notes"] + list(FO_LIMITATIONS),
         )
@@ -2419,6 +2414,17 @@ FO_PRICE_SESSION_RENAMES = {
     "session_fetched_at": "fetched_at",
     "session_available_at": "available_at",
 }
+
+
+def _fo_amendments(observations: pd.DataFrame, calendar: dict, specs: pd.DataFrame):
+    """Term and identity changes between consecutive sessions, judged as the coverage report
+    judges them; the roll calls link re-dated contracts only through this."""
+    return find_amendments(
+        observations,
+        lambda day: previous_open_session(calendar, day)[0],
+        lambda day: _closed_fo_day(calendar, day),
+        _expiry_conflicts(specs),
+    )
 
 
 def _expiry_conflicts(specs: pd.DataFrame) -> dict:
