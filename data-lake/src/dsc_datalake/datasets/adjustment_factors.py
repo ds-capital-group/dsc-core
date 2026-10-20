@@ -55,6 +55,8 @@ applied its own splits/bonuses, and possibly its own rights/demerger factors, wh
 `stock_daily_prices` does (RELIANCE 2020 rights and 2023 demerger). Anything else is rejected."""
 
 DERIVATIVE_COLUMNS = {"expiry", "strike", "option_type", "instrument_type", "contract_id"}
+FO_FRAMES = {"nse_fo_prices", "nse_fo_roll_map", "nse_continuous_futures"}
+"""`attrs["dsc_frame"]` markers of F&O query results; equity factors never apply to them."""
 PRICE_COLUMNS = ["open", "high", "low", "close"]
 
 FACTOR_COLUMNS = [
@@ -407,7 +409,7 @@ def _check_basis(prices: pd.DataFrame, price_basis: str) -> None:
         raise IncompatibleAdjustmentError(
             "prices['symbol'] must be exchange-qualified like 'NSE:RELIANCE'"
         )
-    if DERIVATIVE_COLUMNS & set(prices.columns) or prices.attrs.get("dsc_frame") == "nse_fo_prices":
+    if DERIVATIVE_COLUMNS & set(prices.columns) or prices.attrs.get("dsc_frame") in FO_FRAMES:
         raise IncompatibleAdjustmentError(
             "Equity factors never apply to futures or options; contract adjustments follow "
             "NSE F&O circulars"

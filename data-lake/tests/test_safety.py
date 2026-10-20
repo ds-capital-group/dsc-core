@@ -474,3 +474,120 @@ def test_fo_calculations_never_assume_a_contract_size():
     ):
         with pytest.raises(UnresolvedContractTermsError):
             call()
+
+
+def _roll_inputs(legs, days, **options):
+    from datetime import date
+
+    import pandas as pd
+    from nse_fo_fixtures import roll_bars, roll_calendar
+
+    from dsc_datalake.datasets.fo_contract_specs import AMENDMENT_COLUMNS
+    from dsc_datalake.datasets.fo_rolls import RollInputs
+
+    return RollInputs(
+        bars=roll_bars(days, legs),
+        calendar=roll_calendar(days[0], "2025-03-31", ["2024-10-02"]),
+        amendments=pd.DataFrame(columns=AMENDMENT_COLUMNS),
+        start=date.fromisoformat(options.get("start", "2024-10-14")),
+        today=date(2025, 1, 10),
+        evidence_version="test",
+    )
+
+
+def _roll_legs():
+    from nse_fo_fixtures import Leg
+
+    return [
+        Leg("2024-09-26", base=23900),
+        Leg("2024-10-31", base=24000, oi={}),
+        Leg("2024-11-28", base=24100),
+    ]
+
+
+def test_a_roll_decision_never_uses_its_own_sessions_or_later_data():
+    from dataclasses import replace
+
+    import pandas as pd
+    from nse_fo_fixtures import Leg, session_days
+
+    from dsc_datalake.datasets.fo_rolls import build_roll_map
+
+    days = session_days("2024-09-02", "2024-11-08", ["2024-10-02"])
+    legs = _roll_legs()
+    plain = build_roll_map(_roll_inputs(legs, days), rule="open_interest").set_index("session_date")
+    # A contract first listed on the expiry session, a same-day open-interest spike and wild
+    # later data change nothing about the decision on that session or before it.
+    late = Leg("2024-11-07", base=1, listed_from="2024-10-31")
+    spiked = [
+        legs[0],
+        replace(legs[1], oi={"2024-10-31": 1}),
+        replace(legs[2], oi={"2024-10-31": 10**9}),
+    ]
+    spiked = [
+        *spiked[:2],
+        replace(spiked[2], settle={d: 99999.0 for d in days if d > "2024-10-31"}),
+        late,
+    ]
+    changed = build_roll_map(_roll_inputs(spiked, days), rule="open_interest").set_index(
+        "session_date"
+    )
+    up_to = pd.Timestamp("2024-10-31")
+    columns = ["held_contract_id", "target_contract_id", "roll", "trigger", "decision_status"]
+    pd.testing.assert_frame_equal(changed.loc[:up_to, columns], plain.loc[:up_to, columns])
+
+
+def test_a_continuous_futures_value_is_never_a_contract_price():
+    import pandas as pd
+    from nse_fo_fixtures import session_days
+
+    from dsc_datalake import IncompatibleAdjustmentError, adjust_prices
+    from dsc_datalake.datasets.fo_rolls import build_continuous_futures, build_roll_map
+
+    days = session_days("2024-09-02", "2024-11-08", ["2024-10-02"])
+    inputs = _roll_inputs(_roll_legs(), days)
+    series = build_continuous_futures(inputs, units=25, adjustment="ratio")
+    assert series.attrs["executable"] is False and "slippage" in series.attrs["execution_model"]
+    assert series["settlement_price"].notna().all()  # the actual contract's price stays beside it
+    for frame in (series, build_roll_map(inputs)):
+        shaped = frame.assign(symbol="NSE:NIFTY", date=frame["session_date"], close=1.0)
+        with pytest.raises(IncompatibleAdjustmentError):  # declares a settlement basis
+            adjust_prices(shaped, pd.DataFrame(), price_basis="raw", convention="split_adjusted")
+        shaped.attrs.pop("price_basis")  # even relabelled, the frame marker refuses it
+        with pytest.raises(IncompatibleAdjustmentError, match="futures or options"):
+            adjust_prices(shaped, pd.DataFrame(), price_basis="raw", convention="split_adjusted")
+
+
+def test_pnl_never_includes_a_roll_basis_or_bridges_a_break():
+    from dataclasses import replace
+
+    from nse_fo_fixtures import session_days
+
+    from dsc_datalake.datasets.fo_rolls import build_continuous_futures
+
+    days = session_days("2024-09-02", "2024-11-08", ["2024-10-02"])
+    legs = _roll_legs()
+    legs[1] = replace(legs[1], settle={"2024-10-30": 99.0, "2024-10-31": 100.0})
+    legs[2] = replace(legs[2], settle={"2024-10-31": 110.0, "2024-11-01": 111.0})
+    frame = build_continuous_futures(_roll_inputs(legs, days), units=1).set_index("session_date")
+    assert frame.loc["2024-10-31", "pnl_points"] == 1.0
+    assert frame.loc["2024-11-01", "pnl_points"] == 1.0
+    assert frame.loc["2024-10-31", "roll_basis_points"] == 10.0
+    broken = [d for d in days if d != "2024-10-31"]  # the expiry session is never observed
+    gap = build_continuous_futures(_roll_inputs(_roll_legs(), broken), units=1).set_index(
+        "session_date"
+    )
+    restart = gap.loc["2024-11-01"]
+    assert restart.break_reason == "held_expired_unobserved"
+    assert restart.pnl_status == "break" and restart.pnl_points != restart.pnl_points  # NaN
+
+
+def test_a_theoretical_position_is_never_presented_as_tradable():
+    from nse_fo_fixtures import session_days
+
+    from dsc_datalake.datasets.fo_rolls import build_continuous_futures
+
+    days = session_days("2024-09-02", "2024-11-08", ["2024-10-02"])
+    frame = build_continuous_futures(_roll_inputs(_roll_legs(), days), units=10)
+    assert frame["contracts_not_whole"].all() and (frame["contracts_held"] == 0.4).all()
+    assert (frame["units"] == 10).all()  # exposure is kept, never rounded to a contract

@@ -360,6 +360,22 @@ flowchart TD
    option's settlement field (the underlying's price) moves to `underlying_settlement_price`.
    F&O bars are never equity-adjusted.
 
+21. **A roll decision never uses its own session's or later data.** Whether to roll on session
+   D, and into which contract, comes from the previous session's file and the calendar as
+   published by 00:00 India time on D; D's file only prices the switch.
+
+22. **A continuous futures value is never a contract price.** The held contract's actual
+   settlement sits beside it, frames say `executable=False` (theoretical settlement
+   rebalances), and `adjust_prices` refuses roll and continuous frames.
+
+23. **PnL never includes a roll basis or bridges a break.** The gap between outgoing and
+   incoming settlements is `roll_basis_points`, never PnL; a break restarts on its own row with
+   null PnL, and a missing price stays null instead of looking like a zero move.
+
+24. **A theoretical position is never presented as tradable.** Constant underlying-unit
+   exposure that isn't a whole number of contracts is flagged (`contracts_not_whole`) and
+   logged (`fo_fractional_contracts`); it is never rounded.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
@@ -367,7 +383,8 @@ Everything is logged with Python's `logging`, under the logger name `dsc_datalak
 `cutoff_delayed` (INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`,
 `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`,
 `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`,
-`fo_coverage_unresolved`, `fo_evidence_review_stale` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
+`fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`,
+`fo_fractional_contracts` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
 `dataset`, `key` and `source`, so the logs can be sent somewhere as JSON later without code changes.
 
 ## Where the data is stored

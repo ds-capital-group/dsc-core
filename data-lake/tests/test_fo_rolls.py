@@ -1209,3 +1209,26 @@ def test_as_of_and_an_offline_restart_reproduce_the_roll_map(nifty, tmp_path):
     offline = restarted.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", cache="offline")
     pd.testing.assert_frame_equal(offline, live)
     assert silent.calls == []
+
+
+def test_fractional_contracts_are_flagged_and_warned_once(nifty, caplog):
+    frame = nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-08", units=10)
+    assert frame["contracts_not_whole"].all() and (frame["contracts_held"] == 0.4).all()
+    assert caplog.text.count("fo_fractional_contracts") == 1
+    caplog.clear()
+    nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-08", units=75)
+    assert "fo_fractional_contracts" not in caplog.text
+
+
+def test_windows_past_the_lakes_calendar_are_provisional_and_warned(nifty, caplog):
+    saved = nifty.clock.now
+    try:
+        nifty.clock.set_india_time(2024, 11, 20, 21)
+        frame = nifty.lake.get_fo_roll_map(
+            "NIFTY", "2024-11-04", "2024-11-20", sessions_before=5, cache="offline"
+        )
+    finally:
+        nifty.clock.now = saved
+    # Every row holds November (expiry 28-Nov), whose window reaches past the moved "today".
+    assert frame["provisional"].all() and caplog.text.count("fo_roll_provisional") == 1
+    assert (frame["held_expiry_date"] == pd.Timestamp("2024-11-28")).all()
