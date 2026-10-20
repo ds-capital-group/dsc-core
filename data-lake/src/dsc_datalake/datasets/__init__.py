@@ -1,4 +1,4 @@
-"""Built-in Indian datasets: daily prices/actions, identities, NSE sessions and action evidence."""
+"""Built-in Indian datasets: daily prices/actions, identities, NSE sessions, action and F&O evidence."""
 
 from __future__ import annotations
 
@@ -20,6 +20,12 @@ from dsc_datalake.datasets.indian_stocks import (
     stock_daily_prices,
 )
 from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY, nse_cm_bhavcopy
+from dsc_datalake.datasets.nse_fo_contracts import (
+    NSE_FO_CONTRACT_MASTER,
+    NSE_FO_SESSION_CONTRACTS,
+    nse_fo_contract_master,
+    nse_fo_session_contracts,
+)
 from dsc_datalake.datasets.security_master import SECURITY_MASTER, security_master
 
 if TYPE_CHECKING:
@@ -34,6 +40,10 @@ __all__ = [
     "corporate_action_observations",
     "NSE_CM_BHAVCOPY",
     "nse_cm_bhavcopy",
+    "NSE_FO_CONTRACT_MASTER",
+    "NSE_FO_SESSION_CONTRACTS",
+    "nse_fo_contract_master",
+    "nse_fo_session_contracts",
     "EXCHANGE_CALENDAR",
     "exchange_calendar",
     "SECURITY_MASTER",
@@ -75,3 +85,15 @@ def add_built_in_datasets(lake: DataLake) -> None:
     lake.add_dataset(
         nse_cm_bhavcopy, NseBhavcopySource(calendar=lake._cm_session_row, clock=lake._clock)
     )
+
+    from dsc_datalake.sources.nse_fo_contracts import (
+        NseFoContractMasterSource,
+        NseFoSessionContractsSource,
+    )
+    from dsc_datalake.sources.nse_http import NseHttp
+
+    # One client so the two whole-market F&O files share NSE's request spacing.
+    fo_http = NseHttp()
+    options = {"calendar": lake._fo_session_row, "clock": lake._clock, "http": fo_http}
+    lake.add_dataset(nse_fo_contract_master, NseFoContractMasterSource(**options))
+    lake.add_dataset(nse_fo_session_contracts, NseFoSessionContractsSource(**options))

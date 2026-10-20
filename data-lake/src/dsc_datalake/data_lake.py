@@ -12,6 +12,8 @@ returns it.
 
 from __future__ import annotations
 
+import math
+import numbers
 import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -53,6 +55,25 @@ from dsc_datalake.datasets.exchange_calendar import (
     daily_completeness,
     next_session,
 )
+from dsc_datalake.datasets.fo_contract_specs import (
+    BEFORE_ARCHIVE,
+    BEFORE_SEGMENT,
+    FO_SEGMENT_FROM,
+    FO_SESSION_COLUMNS,
+    FO_UNRESOLVED_STATUSES,
+    PREVIOUS_SESSION_UNKNOWN,
+    FoContract,
+    FoContractCoverage,
+    alias_intervals,
+    build_specs,
+    contracts_frame,
+    find_amendments,
+    merge_observations,
+    previous_open_session,
+    resolve_stock_underlyings,
+    session_open,
+    to_moment,
+)
 from dsc_datalake.datasets.indian_stocks import clean_symbol
 from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY
 from dsc_datalake.datasets.nse_equity_prices import (
@@ -86,8 +107,24 @@ from dsc_datalake.datasets.nse_equity_prices import (
     normalize_identifiers,
     normalize_series,
 )
+from dsc_datalake.datasets.nse_fo_contracts import (
+    FO_CONTRACT_ID,
+    FO_CONTRACT_KEY,
+    INSTRUMENTS,
+    NSE_FO_CONTRACT_MASTER,
+    NSE_FO_CONTRACTS,
+    NSE_FO_SESSION_CONTRACTS,
+    OPTION_TYPES,
+    PRODUCT_TYPES,
+    strike_decimal,
+    strike_paise,
+)
+from dsc_datalake.datasets.nse_fo_contracts import (
+    clean_symbol as clean_fo_symbol,
+)
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
+    AmbiguousIdentityError,
     SecurityIdentity,
     UnknownIdentityError,
     resolve_security,
@@ -108,6 +145,9 @@ from dsc_datalake.sources.nse_calendar_evidence import (
     EXCEPTIONS_REVIEWED_THROUGH,
     EXPIRY_NOTICES,
 )
+from dsc_datalake.sources.nse_fo_contracts import MASTER_ARCHIVE_FROM
+from dsc_datalake.sources.nse_fo_evidence import FO_EVIDENCE_VERSION
+from dsc_datalake.sources.nse_fo_evidence import REVIEWED_THROUGH as FO_REVIEWED_THROUGH
 from dsc_datalake.sources.source import Source, SourceError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
@@ -965,8 +1005,8 @@ class DataLake:
             "notes": notes,
         }
 
-    def _cm_calendar(self, first: date, last: date, *, mode, pin, as_of, strict=True):
-        """CM calendar rows by date for the range, read year by year under the same mode.
+    def _cm_calendar(self, first: date, last: date, *, mode, pin, as_of, strict=True, segment="CM"):
+        """Calendar rows of one segment (CM unless told) by date, read year by year in one mode.
 
         Returns (rows, notes, unavailable years). A missing or failed year adds a note; its
         weekdays are then treated as expected sessions. An expired pinned or as_of calendar
@@ -994,22 +1034,706 @@ class DataLake:
                         unavailable.add(year)
                         continue
                     frame = self.get_exchange_calendar(
-                        a, b, segments="CM", snapshot_id=calendar_pin
+                        a, b, segments=segment, snapshot_id=calendar_pin
                     )
                 elif mode == "as_of":
-                    frame = self.get_exchange_calendar(a, b, segments="CM", as_of=as_of)
+                    frame = self.get_exchange_calendar(a, b, segments=segment, as_of=as_of)
                 else:
                     policy = "offline" if mode == "offline" else "normal"
-                    frame = self.get_exchange_calendar(a, b, segments="CM", cache=policy)
+                    frame = self.get_exchange_calendar(a, b, segments=segment, cache=policy)
             except (FetchFailedError, CacheMissError, HistoryUnavailableError) as error:
                 if isinstance(error, HistoryUnavailableError) and strict:
                     raise
-                notes.append(f"{year}: CM calendar unavailable ({type(error).__name__}).")
+                notes.append(f"{year}: {segment} calendar unavailable ({type(error).__name__}).")
                 unavailable.add(year)
                 continue
             for record in frame.to_dict("records"):
                 rows[record["session_date"].date()] = record
         return rows, notes, unavailable
+
+    # ----- NSE F&O contract specifications -----
+
+    def find_fo_contracts(
+        self,
+        underlying: str | Iterable[str] | None,
+        on: str | date,
+        *,
+        instrument: str | Iterable[str] | None = None,
+        expiry: str | date | None = None,
+        option_type: str | None = None,
+        strike=None,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """NSE F&O contracts listed for session `on`, including ones that have since expired.
+
+        Evidence for `on` is its F&O bhavcopy and the contract master generated at the end of
+        the previous FO session; both whole-market files are fetched once and shared. Pass
+        `underlying=None` for every underlying. Filters: instrument (FUTIDX, FUTSTK, OPTIDX,
+        OPTSTK), expiry, option_type (CE/PE/CA/PA or call/put) and exact strike. A failed file
+        raises; a day outside the archives is logged as `fo_coverage_unresolved`.
+        """
+        day = to_date(on)
+        run = self._fo_run(
+            _fo_symbols(underlying), day, day, cache=cache, snapshot_id=snapshot_id, as_of=as_of
+        )
+        self._raise_fo_failures(run)
+        contracts = contracts_frame(run["observations"])
+        if instrument is not None:
+            contracts = contracts[contracts["instrument"].isin(_fo_instruments(instrument))]
+        if expiry is not None:
+            contracts = contracts[contracts["expiry_date"] == pd.Timestamp(to_date(expiry))]
+        if option_type is not None:
+            side = str(option_type).strip().upper()
+            if side in ("CALL", "PUT"):
+                contracts = contracts[contracts["option_side"] == side.lower()]
+            elif side in OPTION_TYPES:
+                contracts = contracts[contracts["option_type"] == side]
+            else:
+                raise ValueError(
+                    f"option_type must be one of {list(OPTION_TYPES)}, 'call' or 'put', "
+                    f"not {option_type!r}"
+                )
+        if strike is not None:
+            contracts = contracts[contracts["strike_paise"] == strike_paise(strike)]
+        contracts = contracts.reset_index(drop=True)
+        contracts.attrs["dsc_frame"] = NSE_FO_CONTRACTS
+        return contracts
+
+    def resolve_fo_contract(
+        self,
+        identifier: str | int,
+        on: str | date,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> FoContract:
+        """One contract from a contract ID, contract key, token or trading symbol on session `on`.
+
+        Tokens and trading symbols are dated aliases: NSE reuses tokens for later contracts, so
+        they only mean something together with a date. Raises UnknownIdentityError when nothing
+        observed on `on` matches and AmbiguousIdentityError when several contracts do; it never
+        picks the latest contract.
+        """
+        day = to_date(on)
+        kind, value = _fo_identifier(identifier)
+        run = self._fo_run(
+            _fo_key_symbols([(kind, value)]),
+            day,
+            day,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+        self._raise_fo_failures(run)
+        return _resolve_fo(run["observations"], kind, value, day)
+
+    def get_fo_contract_specs(
+        self,
+        contracts,
+        on: str | date,
+        *,
+        known_at: str | datetime | None = None,
+        resolve_underlying: bool = True,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """The terms each contract traded under on session `on`, one row per contract.
+
+        `contracts` takes contract IDs, contract keys, tokens, trading symbols, FoContract
+        objects or a frame with a `contract_id` column. Every field the dated evidence doesn't
+        prove is null, with its reason in `unresolved_fields`. `known_at` keeps only exchange
+        evidence published by then; `as_of`/`snapshot_id` pick the lake's retained revisions.
+        Stock underlyings are resolved from that session's CM bhavcopy unless
+        `resolve_underlying=False`. See docs/usage.md for every column.
+        """
+        day = to_date(on)
+        moment = to_moment(known_at)
+        identifiers = _fo_identifiers(contracts)
+        run = self._fo_run(
+            _fo_key_symbols(identifiers),
+            day,
+            day,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+        self._raise_fo_failures(run)
+        observations = run["observations"]
+        opens = session_open(run["calendar"], day)
+        if moment is not None:
+            # Identity, tokens and trading symbols may come only from files known by then.
+            observations = _known_observations(run["parts"].get(day), day, opens, moment)
+        chosen = list(
+            dict.fromkeys(
+                _resolve_fo(observations, kind, value, day, known_at=moment).contract_id
+                for kind, value in identifiers
+            )
+        )
+        rows = observations[observations["contract_id"].isin(chosen)]
+        calendar = self._fo_expiry_calendar(run, rows, strict=True)
+        if moment is not None and calendar:
+            frame = pd.DataFrame(calendar.values())
+            calendar = {
+                record["session_date"].date(): record
+                for record in as_known_at(frame, moment).to_dict("records")
+            }
+        stocks = sorted(
+            set(rows.loc[rows["instrument"].isin(["FUTSTK", "OPTSTK"]), "underlying_symbol"])
+        )
+        if resolve_underlying:
+            underlyings = self._fo_underlyings(stocks, day, run, known_at=moment)
+        else:
+            underlyings = {symbol: (None, "not_requested", None) for symbol in stocks}
+        specs = build_specs(
+            rows,
+            today=run["reference_day"],
+            calendar=calendar,
+            known_at=moment,
+            session_open=opens,
+            underlyings=underlyings,
+        )
+        self._warn_fo_review_stale(specs)
+        specs.attrs["dsc_frame"] = "nse_fo_contract_specs"
+        specs.attrs["evidence_version"] = FO_EVIDENCE_VERSION
+        return specs
+
+    def fo_contract_coverage(
+        self,
+        underlying: str | Iterable[str] | None,
+        start: str | date,
+        end: str | date,
+        *,
+        instrument: str | Iterable[str] | None = None,
+        probe_unknown_weekends: bool = False,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> FoContractCoverage:
+        """What the lake can prove about contracts in [start, end], without raising for failed files.
+
+        Same fetching rules as the single-day calls (one bhavcopy and one prior contract master
+        per session; offline never fetches). Returns per-day file outcomes, per-contract first
+        and last observed sessions, dated token/trading-symbol aliases, amendments between
+        observed sessions with reviewed evidence, and every unresolved field with its reason.
+        Observed dates are not listing or last-trading dates.
+        """
+        first, last = to_date(start), to_date(end)
+        run = self._fo_run(
+            _fo_symbols(underlying),
+            first,
+            last,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+            strict=False,
+            probe_unknown_weekends=probe_unknown_weekends,
+        )
+        observations = run["observations"]
+        if instrument is not None:
+            observations = observations[
+                observations["instrument"].isin(_fo_instruments(instrument))
+            ]
+        calendar = self._fo_expiry_calendar(run, observations)
+        specs = build_specs(
+            observations,
+            today=run["reference_day"],
+            calendar=calendar,
+            underlyings={
+                s: (None, "not_resolved_in_coverage", None)
+                for s in set(observations["underlying_symbol"])
+            },
+        )
+        self._warn_fo_review_stale(specs)
+        return FoContractCoverage(
+            sessions=run["sessions"],
+            contracts=_fo_contract_summary(observations, specs),
+            aliases=alias_intervals(observations),
+            amendments=find_amendments(
+                observations,
+                lambda day: previous_open_session(calendar, day)[0],
+                lambda day: _closed_fo_day(calendar, day),
+                _expiry_conflicts(specs),
+            ),
+            unresolved=_fo_unresolved(specs),
+            limitations=run["notes"] + list(FO_LIMITATIONS),
+        )
+
+    def snapshot_fo_contracts(self, start: str | date, end: str | date) -> str:
+        """Pin every stored F&O file, the FO calendar and CM bhavcopies for [start, end].
+
+        Never fetches: run the queries first. Contract masters from 14 days before `start` are
+        included, because a session's terms come from the previous session's master. The pin
+        records the reviewed-evidence version; reading it under another version raises. Each
+        part keeps its own two-version retention.
+        """
+        first, last = to_date(start), to_date(end)
+        if first > last:
+            raise ValueError("start must not be after end")
+        sessions = self._stored_keys(NSE_FO_SESSION_CONTRACTS, first, last)
+        masters = self._stored_keys(NSE_FO_CONTRACT_MASTER, first - timedelta(days=14), last)
+        if not sessions and not masters:
+            raise CacheMissError(
+                f"No NSE F&O file is stored for {first} to {last}; run the F&O queries first"
+            )
+        components: dict[str, str | None] = {}
+        for name, keys in ((NSE_FO_SESSION_CONTRACTS, sessions), (NSE_FO_CONTRACT_MASTER, masters)):
+            dataset, source = self._find(name)
+            column = dataset.key_columns[0]
+            components[name] = (
+                self._cache.snapshot([dataset], source, [{column: k} for k in keys])
+                if keys
+                else None
+            )
+        cm_sessions = []
+        if NSE_CM_BHAVCOPY in self._datasets:
+            cm_sessions = self._stored_keys(NSE_CM_BHAVCOPY, first, last)
+            if cm_sessions:
+                dataset, source = self._find(NSE_CM_BHAVCOPY)
+                components[NSE_CM_BHAVCOPY] = self._cache.snapshot(
+                    [dataset], source, [{"session": s} for s in cm_sessions]
+                )
+        components[EXCHANGE_CALENDAR] = None
+        if EXCHANGE_CALENDAR in self._datasets:
+            try:
+                components[EXCHANGE_CALENDAR] = self.snapshot(EXCHANGE_CALENDAR)
+            except CacheMissError:
+                pass
+        return self._cache.bundle_snapshot(
+            NSE_FO_CONTRACTS,
+            components,
+            start=first.isoformat(),
+            end=last.isoformat(),
+            sessions=sessions,
+            master_files=masters,
+            cm_sessions=cm_sessions,
+            evidence_version=FO_EVIDENCE_VERSION,
+        )
+
+    def _fo_expiry_calendar(
+        self, run: dict, observations: pd.DataFrame, *, strict: bool = False
+    ) -> dict:
+        """The run's FO calendar plus the weeks around each past expiry, read in the run's mode.
+
+        With `strict`, an expired pinned or as_of calendar raises instead of leaving the expiry
+        checks unresolved, so a reproduced spec can't silently lose its calendar evidence.
+        """
+        calendar = dict(run["calendar"])
+        expiries = {pd.Timestamp(e).date() for e in observations["expiry_date"]}
+        past = [e for e in expiries if e <= run["reference_day"]]
+        if past:
+            extra, _, _ = self._cm_calendar(
+                min(past) - timedelta(days=14),
+                min(max(_month_end(e) for e in past), run["reference_day"]),
+                mode=run["mode"],
+                pin=run["pin"],
+                as_of=run["as_of"],
+                strict=strict,
+                segment="FO",
+            )
+            calendar.update(extra)
+        return calendar
+
+    def _warn_fo_review_stale(self, specs: pd.DataFrame) -> None:
+        """Say once when terms rely on F&O rules nobody re-reviewed after REVIEWED_THROUGH."""
+        if specs.empty or not (specs["session_date"] > pd.Timestamp(FO_REVIEWED_THROUGH)).any():
+            return
+        self._warn_once(
+            ("fo_evidence_review_stale",),
+            "fo_evidence_review_stale",
+            f"F&O sessions after {FO_REVIEWED_THROUGH} rely on reviewed rules (value per point, "
+            "lot revisions, expiry weekdays) that nobody has re-audited; a later circular may "
+            "have changed them (docs/catalogue.md#ownership-and-permitted-use)",
+            dataset=NSE_FO_CONTRACTS,
+            reviewed_through=str(FO_REVIEWED_THROUGH),
+        )
+
+    def _stored_keys(self, name: str, first: date, last: date) -> list[str]:
+        dataset, source = self._find(name)
+        stored = self._cache.summary(dataset, source)
+        return sorted(
+            key
+            for key, current in zip(stored["key"], stored["is_current"], strict=True)
+            if bool(current) and first <= date.fromisoformat(key) <= last
+        )
+
+    def _fo_run(
+        self,
+        symbols,
+        first: date,
+        last: date,
+        *,
+        cache,
+        snapshot_id,
+        as_of,
+        strict=True,
+        probe_unknown_weekends=False,
+    ) -> dict:
+        """Plan each day, read its bhavcopy and previous-session master, and merge them.
+
+        A weekday the FO calendar doesn't show closed is required, as for equity bars. The
+        master for session S is the one dated P(S), the previous open FO session; it is read
+        only when the calendar shows S open (or S's own file is valid) and P(S) is known.
+        """
+        if first > last:
+            raise ValueError("start must not be after end")
+        if cache not in ("normal", "refresh", "offline"):
+            raise ValueError("cache must be 'normal', 'refresh' or 'offline'")
+        if snapshot_id is not None and as_of is not None:
+            raise ValueError("Use snapshot_id or as_of, not both")
+        if (snapshot_id is not None or as_of is not None) and cache == "refresh":
+            raise ValueError("Historical reads never refresh or fetch")
+        session_dataset, _ = self._find(NSE_FO_SESSION_CONTRACTS)
+        self._find(NSE_FO_CONTRACT_MASTER)
+        pin, mode = None, cache
+        now = self._clock()
+        reference_day = now.astimezone(session_dataset.timezone).date()
+        if snapshot_id is not None:
+            pin = self._cache.snapshot_info(snapshot_id)
+            if pin.get("kind") != NSE_FO_CONTRACTS:
+                raise ValueError("Use a pin from snapshot_fo_contracts")
+            if pin.get("evidence_version") != FO_EVIDENCE_VERSION:
+                raise ValueError(
+                    f"The pin was made under F&O evidence version {pin.get('evidence_version')}; "
+                    f"this library has {FO_EVIDENCE_VERSION}, so its terms can't be reproduced"
+                )
+            if first < date.fromisoformat(pin["start"]) or last > date.fromisoformat(pin["end"]):
+                raise ValueError(
+                    f"The pin covers {pin['start']} to {pin['end']}; {first} to {last} is outside"
+                )
+            mode = "snapshot"
+            reference_day = pd.Timestamp(pin["created_at"]).tz_convert(INDIA).date()
+        elif as_of is not None:
+            mode = "as_of"
+            moment = pd.Timestamp(as_of)
+            if moment.tzinfo is None:
+                raise ValueError("as_of must be timezone-aware, e.g. '2024-10-26T00:00+05:30'")
+            reference_day = moment.tz_convert(INDIA).date()
+        historical = mode in ("snapshot", "as_of")
+        today = date.max if historical else reference_day
+        calendar, notes, unavailable = self._cm_calendar(
+            first - timedelta(days=14),
+            min(last, today),
+            mode=mode,
+            pin=pin,
+            as_of=as_of,
+            strict=strict,
+            segment="FO",
+        )
+
+        def plan(day: date) -> dict:
+            row = calendar.get(day)
+            if row is not None:
+                status = row["trading_status"]
+            elif day.year < CALENDAR_FIRST_YEAR:
+                status = "no_nse_calendar"
+            elif day.year in unavailable or EXCHANGE_CALENDAR not in self._datasets:
+                status = "calendar_unavailable"
+            else:
+                status = "unknown"
+            record = {
+                "date": pd.Timestamp(day),
+                "calendar_status": status,
+                "session_type": row["session_type"] if row is not None else None,
+                "session_file_status": None,
+                "master_file_status": None,
+                "master_file_date": None,
+                "detail": None,
+            }
+            close = row["close_utc"] if row is not None else pd.NaT
+            if day > today:
+                record["session_file_status"] = FUTURE
+            elif day < FO_SEGMENT_FROM:
+                record["session_file_status"] = BEFORE_SEGMENT
+            elif status == "closed":
+                record["session_file_status"] = CLOSED
+            elif day == today and not _session_final(now, status, close):
+                record["session_file_status"] = NOT_YET_AVAILABLE
+            if day > today:
+                record["master_file_status"] = FUTURE
+            elif status == "closed":
+                record["master_file_status"] = CLOSED
+            elif day <= MASTER_ARCHIVE_FROM:
+                record["master_file_status"] = BEFORE_ARCHIVE
+            elif status != "open":
+                record["master_file_status"] = PREVIOUS_SESSION_UNKNOWN
+            else:
+                previous, reason = previous_open_session(calendar, day)
+                if previous is None:
+                    record["master_file_status"] = reason
+                elif previous < MASTER_ARCHIVE_FROM:
+                    record["master_file_status"] = BEFORE_ARCHIVE
+                else:
+                    record["master_file_date"] = previous.isoformat()
+            return record
+
+        days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+        planned = [plan(day) for day in days]
+        session_jobs = [
+            (
+                NSE_FO_SESSION_CONTRACTS,
+                r["date"].date().isoformat(),
+                r["calendar_status"] == "open" or r["date"].weekday() < 5,
+                r["calendar_status"] == "open"
+                or (r["calendar_status"] == "calendar_unavailable" and r["date"].weekday() < 5),
+            )
+            for r in planned
+            if r["session_file_status"] is None
+        ]
+        master_jobs = [
+            (NSE_FO_CONTRACT_MASTER, key, True, True)
+            for key in sorted({r["master_file_date"] for r in planned if r["master_file_date"]})
+        ]
+        jobs = session_jobs + master_jobs
+
+        def read(job):
+            name, key, required, expected = job
+            return job, self._fo_read(
+                name,
+                key,
+                mode=mode,
+                pin=pin,
+                as_of=as_of,
+                required=required,
+                expected=expected,
+                probe=probe_unknown_weekends,
+            )
+
+        workers = max(1, min(self.settings.max_parallel_fetches, len(jobs) or 1))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = dict(((job[0], job[1]), result) for job, result in pool.map(read, jobs))
+        errors: dict[str, Exception] = {}
+        observations = []
+        parts: dict[date, tuple] = {}
+        for record in planned:
+            day = record["date"].date()
+            session = results.get((NSE_FO_SESSION_CONTRACTS, day.isoformat()))
+            master = (
+                results.get((NSE_FO_CONTRACT_MASTER, record["master_file_date"]))
+                if record["master_file_date"]
+                else None
+            )
+            for prefix, result in (("session", session), ("master", master)):
+                if result is None:
+                    continue
+                record[f"{prefix}_file_status"] = result["status"]
+                for key in ("url", "sha256", "revision_id", "fetched_at", "available_at"):
+                    record[f"{prefix}_{key}"] = result["meta"].get(key)
+                record[f"{prefix}_rows_in_file"] = result["rows"]
+                if result["detail"]:
+                    detail = f"{prefix}: {result['detail']}"
+                    record["detail"] = (
+                        f"{record['detail']}; {detail}" if record["detail"] else detail
+                    )
+                if result["error"] is not None and result["status"] in FAILED_STATUSES:
+                    errors[f"{day} {prefix}"] = result["error"]
+            if session is not None:
+                record["session_file_format"] = session["meta"].get("file_format")
+            session_frame = session["frame"] if session else None
+            master_frame = master["frame"] if master else None
+            if session_frame is None and record["calendar_status"] != "open":
+                master_frame = None
+            if symbols is not None:
+                session_frame = _only(session_frame, symbols)
+                master_frame = _only(master_frame, symbols)
+            if session_frame is not None or master_frame is not None:
+                parts[day] = (
+                    session_frame,
+                    session["meta"] if session_frame is not None else None,
+                    master_frame,
+                    dict(master["meta"], file_date=record["master_file_date"])
+                    if master_frame is not None
+                    else None,
+                )
+                observations.append(merge_observations(day, *_parts_in_order(parts[day])))
+        sessions = pd.DataFrame(planned).reindex(columns=FO_SESSION_COLUMNS)
+        for column in ("session_rows_in_file", "master_rows_in_file"):
+            sessions[column] = sessions[column].astype("Int64")
+        observations = [o for o in observations if not o.empty]
+        frame = (
+            pd.concat(observations, ignore_index=True)
+            if observations
+            else merge_observations(first, None, None)
+        )
+        unresolved = sessions[
+            sessions["session_file_status"].isin(UNRESOLVED_STATUSES)
+            | sessions["master_file_status"].isin(UNRESOLVED_STATUSES | FO_UNRESOLVED_STATUSES)
+        ]
+        if not unresolved.empty:
+            logger.warning(
+                "fo_coverage_unresolved: %s day(s) lack a session file or prior contract master "
+                "without proof that none exists; fields from them stay unresolved. See "
+                "fo_contract_coverage",
+                len(unresolved),
+                extra={
+                    "event": "fo_coverage_unresolved",
+                    "dataset": NSE_FO_CONTRACTS,
+                    "days": [str(d.date()) for d in unresolved["date"]],
+                },
+            )
+        return {
+            "sessions": sessions,
+            "observations": frame,
+            "parts": parts,
+            "calendar": calendar,
+            "errors": errors,
+            "notes": notes,
+            "mode": mode,
+            "pin": pin,
+            "as_of": as_of,
+            "reference_day": reference_day,
+        }
+
+    def _fo_read(self, name, key_value, *, mode, pin, as_of, required, expected, probe) -> dict:
+        """Read or fetch one F&O file item, mapping every outcome to a file status."""
+        dataset, source = self._find(name)
+        key = {dataset.key_columns[0]: key_value}
+        result = {"status": None, "frame": None, "error": None, "detail": None, "rows": None}
+        result["meta"] = {}
+        try:
+            if mode == "snapshot":
+                listed = (
+                    pin["sessions"] if name == NSE_FO_SESSION_CONTRACTS else pin["master_files"]
+                )
+                component = pin["components"].get(name)
+                if component is None or key_value not in listed:
+                    result["status"] = NOT_IN_SNAPSHOT if required else UNKNOWN_NOT_STORED
+                    return result
+                frame = self._cache.historical(
+                    dataset, source, [key], None, None, snapshot_id=component
+                )
+            elif mode == "as_of":
+                frame = self._cache.historical(dataset, source, [key], None, None, as_of=as_of)
+            else:
+                policy = mode
+                if mode != "offline" and not required and not probe:
+                    policy = "offline"
+                try:
+                    frame = self._cache.get(
+                        [dataset], source, [key], None, None, cache=policy, on_error="raise"
+                    )
+                except CacheMissError:
+                    if policy == "offline" and mode != "offline":
+                        result["status"] = UNKNOWN_NOT_PROBED
+                        result["detail"] = "calendar-unknown weekend; probe_unknown_weekends"
+                        return result
+                    raise
+        except FetchFailedError as failure:
+            error = next(iter(failure.failures.values()))
+            result.update(status=_failure_status(error, expected), detail=str(error), error=error)
+            if isinstance(error, ArchiveMissingError) and error.calendar_status == "before_archive":
+                result["status"] = BEFORE_ARCHIVE
+            return result
+        except CacheMissError as error:
+            result.update(
+                status=NOT_STORED if required else UNKNOWN_NOT_STORED,
+                detail="not stored; cache='offline' never fetches",
+                error=error,
+            )
+            return result
+        except HistoryUnavailableError as error:
+            kept = mode == "snapshot" or self._cache.has_history(dataset, source, key)
+            result.update(
+                status=HISTORY_UNAVAILABLE if required or kept else UNKNOWN_NOT_STORED,
+                detail=str(error),
+                error=error,
+            )
+            return result
+        parts = frame.attrs.pop("_dsc_selection", [])
+        revision_id, published_at = self._cache.selection_revision(parts[0])
+        result["meta"] = {
+            "revision_id": revision_id,
+            "available_at": pd.Timestamp(published_at) if published_at else None,
+        }
+        if frame.empty:
+            result.update(status=STORED_EMPTY, rows=0, detail="stored empty: calendar said closed")
+            return result
+        first_row = frame.iloc[0]
+        result["meta"].update(
+            url=first_row["evidence_url"],
+            sha256=first_row["evidence_sha256"],
+            fetched_at=first_row["fetched_at"],
+            file_format=first_row.get("file_format", "contract_master"),
+        )
+        result.update(status=VALID, frame=frame, rows=len(frame))
+        return result
+
+    def _raise_fo_failures(self, run: dict) -> None:
+        sessions = run["sessions"]
+        failed = []
+        for row in sessions.itertuples():
+            for prefix in ("session", "master"):
+                status = getattr(row, f"{prefix}_file_status")
+                if status in FAILED_STATUSES:
+                    failed.append((f"{row.date.date()} {prefix}", status, row.detail))
+        if not failed:
+            return
+        lines = "\n".join(f"  {key}: {status}: {detail}" for key, status, detail in failed)
+        statuses = {status for _, status, _ in failed}
+        if statuses == {NOT_STORED}:
+            raise CacheMissError(f"Not stored, and cache='offline' forbids fetching:\n{lines}")
+        if statuses <= {NOT_IN_SNAPSHOT, HISTORY_UNAVAILABLE}:
+            raise HistoryUnavailableError(f"Pinned or as_of F&O files unavailable:\n{lines}")
+        raise FetchFailedError(
+            NSE_FO_CONTRACTS,
+            {
+                key: run["errors"].get(key) or SourceError(f"{status}: {detail}")
+                for key, status, detail in failed
+            },
+        )
+
+    def _fo_underlyings(self, symbols, day: date, run: dict, *, known_at=None) -> dict:
+        """Stock underlying identities from the same session's CM bhavcopy, in the run's mode.
+
+        A CM file the pin lists, or one the lake has history for under `as_of`, must be
+        readable: if it has expired the call raises HistoryUnavailableError rather than
+        dropping the identity. Under `known_at` the file counts only from its lake commit.
+        """
+        if not symbols:
+            return {}
+        if NSE_CM_BHAVCOPY not in self._datasets:
+            return resolve_stock_underlyings(None, symbols, "no_cm_bhavcopy_dataset")
+        dataset, source = self._find(NSE_CM_BHAVCOPY)
+        key = {"session": day.isoformat()}
+        mode, pin = run["mode"], run["pin"]
+        try:
+            if mode == "snapshot":
+                component = pin["components"].get(NSE_CM_BHAVCOPY)
+                if component is None or day.isoformat() not in pin.get("cm_sessions", []):
+                    return resolve_stock_underlyings(None, symbols, "cm_file_not_in_snapshot")
+                frame = self._cache.historical(
+                    dataset, source, [key], None, None, snapshot_id=component
+                )
+            elif mode == "as_of":
+                try:
+                    frame = self._cache.historical(
+                        dataset, source, [key], None, None, as_of=run["as_of"]
+                    )
+                except HistoryUnavailableError:
+                    if self._cache.has_history(dataset, source, key):
+                        raise
+                    return resolve_stock_underlyings(None, symbols, "cm_file_not_stored")
+            else:
+                policy = "offline" if mode == "offline" else "normal"
+                try:
+                    frame = self._cache.get(
+                        [dataset], source, [key], None, None, cache=policy, on_error="raise"
+                    )
+                except CacheMissError:
+                    return resolve_stock_underlyings(None, symbols, "cm_file_not_stored")
+        except FetchFailedError:
+            return resolve_stock_underlyings(None, symbols, "cm_file_unavailable")
+        selection = frame.attrs.pop("_dsc_selection", [])
+        if known_at is not None:
+            _, committed = (
+                self._cache.selection_revision(selection[0]) if selection else (None, None)
+            )
+            if committed is None or pd.Timestamp(committed) > known_at:
+                return resolve_stock_underlyings(None, symbols, "not_known_at")
+        return resolve_stock_underlyings(frame, symbols, "cm_file_unavailable")
 
     def get_adjustment_factors(
         self,
@@ -1303,18 +2027,21 @@ class DataLake:
             for row in rows.itertuples()
         ]
 
-    def _cm_session_row(self, day: date) -> tuple[str, datetime | None]:
-        """CM trading status and close for one day; ("unknown", None) when it can't be read."""
+    def _cm_session_row(self, day: date, segment: str = "CM") -> tuple[str, datetime | None]:
+        """Trading status and close for one day; ("unknown", None) when it can't be read."""
         if EXCHANGE_CALENDAR not in self._datasets or day.year < CALENDAR_FIRST_YEAR:
             return "unknown", None
         try:
-            rows = self.get_exchange_calendar(day, day, segments="CM")
+            rows = self.get_exchange_calendar(day, day, segments=segment)
         except (FetchFailedError, CacheMissError):
             return "unknown", None
         if rows.empty:
             return "unknown", None
         close = rows["close_utc"].iloc[0]
         return rows["trading_status"].iloc[0], None if pd.isna(close) else close.to_pydatetime()
+
+    def _fo_session_row(self, day: date) -> tuple[str, datetime | None]:
+        return self._cm_session_row(day, "FO")
 
     def _find(self, name: str) -> tuple[Dataset, Source]:
         try:
@@ -1388,6 +2115,289 @@ def _session_final(now: datetime, status: str, close) -> bool:
     if pd.notna(close):
         return now >= close + PUBLICATION_LAG
     return status == "closed"
+
+
+FO_LIMITATIONS = (
+    "First/last observed sessions are the requested sessions with evidence, not listing or "
+    "last-trading dates; a contract absent from a file is not proof it didn't exist.",
+    f"Contract masters are requested from {MASTER_ARCHIVE_FROM} (earliest sampled archive file); "
+    "earlier sessions have no tick, settlement or exercise-style evidence.",
+    "Legacy session files (before 2024-01-01) publish no market lot or token.",
+    "Final settlement dates, physical-delivery schedules and margin terms are not ingested.",
+    "Reviewed circulars are a sample (see nse_fo_evidence); an `unexplained` amendment means "
+    "not reviewed, not wrong.",
+)
+
+
+def _expiry_conflicts(specs: pd.DataFrame) -> dict:
+    """(contract ID, session) -> the spec layer's expiry conflict, for amendment checks."""
+    rows = specs[specs["expiry_conflict"].notna()]
+    return {
+        (cid, pd.Timestamp(day)): reason
+        for cid, day, reason in zip(
+            rows["contract_id"], rows["session_date"], rows["expiry_conflict"], strict=True
+        )
+    }
+
+
+def _closed_fo_day(calendar: dict, day: date) -> bool | None:
+    row = calendar.get(day)
+    if row is None or row["trading_status"] not in ("open", "closed"):
+        return None
+    return row["trading_status"] == "closed"
+
+
+def _parts_in_order(parts) -> tuple:
+    session_frame, session_meta, master_frame, master_meta = parts
+    return session_frame, master_frame, session_meta, master_meta
+
+
+def _known_observations(parts, day: date, opens, moment) -> pd.DataFrame:
+    """Observations for `day` from only the files exchange-published by `moment`.
+
+    The prior master counts from the session's open (NSE says to load it before trading); the
+    session bhavcopy, published after the session at an unrecorded time, from its lake commit.
+    """
+    if parts is None:
+        return merge_observations(day, None, None)
+    session_frame, session_meta, master_frame, master_meta = parts
+    if master_frame is not None and (opens is None or opens > moment):
+        master_frame, master_meta = None, None
+    if session_frame is not None:
+        committed = session_meta.get("available_at")
+        if committed is None or pd.isna(committed) or pd.Timestamp(committed) > moment:
+            session_frame, session_meta = None, None
+    return merge_observations(day, session_frame, master_frame, session_meta, master_meta)
+
+
+def _fo_symbols(underlying) -> set[str] | None:
+    if underlying is None:
+        return None
+    names = [underlying] if isinstance(underlying, str) else list(underlying)
+    if not names:
+        raise ValueError("Pass at least one underlying, or None for all")
+    return {clean_fo_symbol(str(name).strip().upper().removeprefix("NSE:")) for name in names}
+
+
+def _fo_identifier(identifier) -> tuple[str, object]:
+    if isinstance(identifier, FoContract):
+        return "contract_id", identifier.contract_id
+    if isinstance(identifier, bool):
+        raise ValueError("A contract identifier can't be a boolean")
+    if isinstance(identifier, numbers.Integral):
+        return "token", int(identifier)
+    if isinstance(identifier, numbers.Real):
+        if not math.isfinite(identifier) or identifier != int(identifier):
+            raise ValueError(f"A token must be a whole number, not {identifier!r}")
+        return "token", int(identifier)
+    text = str(identifier).strip()
+    if FO_CONTRACT_ID.fullmatch(text):
+        return "contract_id", text
+    if text.upper().startswith("NSE:FO:"):
+        key = text.upper()
+        if not FO_CONTRACT_KEY.fullmatch(key):
+            raise ValueError(
+                f"Malformed contract key {text!r}; expected e.g. NSE:FO:IDX:NIFTY:FUT:2024-12-26 "
+                "or NSE:FO:STK:RELIANCE:OPT:2024-10-31:2960.00:CE"
+            )
+        return "contract_key", key
+    if text.isdigit():
+        return "token", int(text)
+    if not text:
+        raise ValueError("A contract identifier is required")
+    return "trading_symbol", text.upper()
+
+
+def _fo_instruments(instrument) -> set[str]:
+    names = [instrument] if isinstance(instrument, str) else list(instrument)
+    wanted = {str(name).strip().upper() for name in names}
+    unknown = wanted - set(INSTRUMENTS)
+    if unknown or not wanted:
+        raise ValueError(f"Unknown instrument(s) {sorted(unknown)}; use {list(INSTRUMENTS)}")
+    return wanted
+
+
+def _fo_identifiers(contracts) -> list[tuple[str, object]]:
+    if isinstance(contracts, pd.DataFrame):
+        if "contract_id" not in contracts:
+            raise ValueError("A frame of contracts needs a contract_id column")
+        values = list(contracts["contract_id"])
+    elif isinstance(contracts, str | int | FoContract):
+        values = [contracts]
+    else:
+        values = list(contracts)
+    if not values:
+        raise ValueError("Pass at least one contract")
+    return [_fo_identifier(value) for value in values]
+
+
+def _fo_key_symbols(identifiers) -> set[str] | None:
+    """Underlying symbols when every identifier is a contract key, so only they are merged."""
+    if all(kind == "contract_key" for kind, _ in identifiers):
+        return {str(value).split(":")[3] for _, value in identifiers}
+    return None
+
+
+def _resolve_fo(
+    observations: pd.DataFrame, kind: str, value, day: date, *, known_at=None
+) -> FoContract:
+    if observations.empty:
+        when = f" known at {known_at}" if known_at is not None else ""
+        raise UnknownIdentityError(f"No F&O contract evidence for {day}{when}")
+    column = {"contract_id": "contract_id", "contract_key": "contract_key"}.get(kind, kind)
+    values = observations[column]
+    if kind == "trading_symbol":
+        values = values.astype("string").str.upper()
+    matched = values == value
+    if kind == "token":
+        # Either file's token is an alias; a token the two files disagree on is not resolvable.
+        matched = matched.fillna(False) | (observations["session_token"] == value).fillna(False)
+    rows = observations[matched.fillna(False).astype(bool)]
+    if kind == "token" and rows["token_conflict"].astype(bool).any():
+        raise AmbiguousIdentityError(
+            f"Token {value} on {day}: the session file and contract master disagree on which "
+            f"contract it names ({sorted(rows['contract_key'].unique())}); resolve by contract key"
+        )
+    found = rows["contract_id"].drop_duplicates()
+    if found.empty:
+        when = f" in evidence known at {known_at}" if known_at is not None else ""
+        raise UnknownIdentityError(
+            f"No NSE F&O contract with {kind} {value!r} observed for session {day}{when}; an "
+            "alias only means something on the dates it was observed"
+        )
+    if len(found) > 1:
+        raise AmbiguousIdentityError(
+            f"{kind} {value!r} matches {len(found)} contracts on {day}: "
+            f"{sorted(rows['contract_key'].unique())}"
+        )
+    row = rows.iloc[0]
+    evidence = tuple(
+        f"{label}:{row[column]}"
+        for label, column in (("session_file", "session_url"), ("contract_master", "master_url"))
+        if row[column] is not None and pd.notna(row[column])
+    )
+    strike = row["strike_paise"]
+    return FoContract(
+        contract_id=row["contract_id"],
+        contract_key=row["contract_key"],
+        exchange="NSE",
+        segment="FO",
+        instrument=row["instrument"],
+        product_type=PRODUCT_TYPES[row["instrument"]],
+        underlying_kind=INSTRUMENTS[row["instrument"]][0],
+        underlying_symbol=row["underlying_symbol"],
+        expiry_date=pd.Timestamp(row["expiry_date"]).date(),
+        strike=strike_decimal(strike),
+        option_type=None if pd.isna(row["option_type"]) else row["option_type"],
+        option_side=None if pd.isna(row["option_type"]) else _side_of(row["option_type"]),
+        session_date=day,
+        token=None if pd.isna(row["token"]) else int(row["token"]),
+        trading_symbol=None if pd.isna(row["trading_symbol"]) else row["trading_symbol"],
+        evidence=evidence,
+    )
+
+
+def _side_of(code: str) -> str:
+    return "call" if code.startswith("C") else "put"
+
+
+def _only(frame: pd.DataFrame | None, symbols: set[str]) -> pd.DataFrame | None:
+    if frame is None:
+        return None
+    return frame[frame["underlying_symbol"].isin(symbols)]
+
+
+def _month_end(day: date) -> date:
+    return date(day.year + day.month // 12, day.month % 12 + 1, 1) - timedelta(days=1)
+
+
+def _fo_contract_summary(observations: pd.DataFrame, specs: pd.DataFrame) -> pd.DataFrame:
+    """One row per contract: what was observed, and when, in the range read."""
+    columns = [
+        "contract_id",
+        "contract_key",
+        "instrument",
+        "product_type",
+        "underlying_symbol",
+        "expiry_date",
+        "strike",
+        "strike_paise",
+        "option_type",
+        "first_observed_session",
+        "last_observed_session",
+        "sessions_observed",
+        "sessions_in_contract_master",
+        "sessions_in_session_file",
+        "contract_start_date",
+        "tokens",
+        "trading_symbols",
+        "units_per_contract_seen",
+        "expiry_calendar_status",
+        "last_trading_date",
+        "last_trading_status",
+    ]
+    if observations.empty:
+        return pd.DataFrame(columns=columns)
+
+    def joined(values) -> str:
+        return ";".join(sorted({str(v) for v in values if v is not None and pd.notna(v)}))
+
+    grouped = observations.groupby("contract_id", sort=False)
+    summary = grouped.agg(
+        contract_key=("contract_key", "first"),
+        instrument=("instrument", "first"),
+        underlying_symbol=("underlying_symbol", "first"),
+        expiry_date=("expiry_date", "first"),
+        strike_paise=("strike_paise", "first"),
+        option_type=("option_type", "first"),
+        first_observed_session=("session_date", "min"),
+        last_observed_session=("session_date", "max"),
+        sessions_observed=("session_date", "nunique"),
+        sessions_in_contract_master=("in_contract_master", "sum"),
+        sessions_in_session_file=("in_session_file", "sum"),
+        contract_start_date=("start_date", "min"),
+        tokens=("token", joined),
+        trading_symbols=("trading_symbol", joined),
+    ).reset_index()
+    last = specs.sort_values("session_date").groupby("contract_id").tail(1).set_index("contract_id")
+    lots = specs.groupby("contract_id")["units_per_contract"].agg(joined)
+    summary["units_per_contract_seen"] = summary["contract_id"].map(lots)
+    for column in ("expiry_calendar_status", "last_trading_date", "last_trading_status"):
+        summary[column] = summary["contract_id"].map(last[column])
+    summary["product_type"] = summary["instrument"].map(PRODUCT_TYPES)
+    summary["strike"] = [strike_decimal(p) for p in summary["strike_paise"]]
+    summary["strike_paise"] = summary["strike_paise"].astype("Int64")
+    summary["last_trading_date"] = pd.to_datetime(summary["last_trading_date"])
+    return summary.loc[:, columns].sort_values("contract_key", ignore_index=True)
+
+
+def _fo_unresolved(specs: pd.DataFrame) -> pd.DataFrame:
+    """Every unresolved field per contract, with its reason and the sessions it applies to."""
+    columns = [
+        "contract_id",
+        "contract_key",
+        "field",
+        "reason",
+        "sessions",
+        "first_session",
+        "last_session",
+    ]
+    if specs.empty:
+        return pd.DataFrame(columns=columns)
+    rows = specs[["contract_id", "contract_key", "session_date", "unresolved_fields"]].copy()
+    rows["item"] = rows.pop("unresolved_fields").str.split(";")
+    rows = rows.explode("item")
+    rows = rows[rows["item"].notna() & rows["item"].ne("")]
+    if rows.empty:
+        return pd.DataFrame(columns=columns)
+    parts = rows["item"].str.split(":", n=1, expand=True)
+    rows["field"], rows["reason"] = parts[0], parts[1]
+    result = rows.groupby(["contract_id", "contract_key", "field", "reason"], as_index=False).agg(
+        sessions=("session_date", "nunique"),
+        first_session=("session_date", "min"),
+        last_session=("session_date", "max"),
+    )
+    return result.loc[:, columns].sort_values(["contract_key", "field"], ignore_index=True)
 
 
 def _failure_status(error: Exception, known_open: bool) -> str:

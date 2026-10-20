@@ -34,7 +34,8 @@ lake = DataLake(settings=Settings(max_parallel_fetches=8))
 
 A new lake knows Yahoo daily prices/actions, the NSE equity security-master observations, the
 NSE exchange calendar, NSE corporate-action evidence and NSE bhavcopy files, which also serve
-[official NSE daily equity prices](#official-nse-daily-equity-prices). Pass
+[official NSE daily equity prices](#official-nse-daily-equity-prices), and the NSE F&O contract
+master and session files behind [F&O contract specifications](#nse-futures-and-options-contracts). Pass
 `add_built_in_datasets=False` if you only want your own.
 
 Several programs can share one data folder at the same time. If two of them ask for the same
@@ -764,8 +765,8 @@ lake.expiry_session("NIFTY", "2025-10-21").effective  # date(2025, 10, 20), Muhu
 
 `expiry_session(underlying, scheduled, *, known_at=None, cache="normal")` returns an
 `ExpiryAdjustment` with `underlying, scheduled, effective, adjusted, basis, evidence,
-available_at`. You supply the scheduled expiry from the contract specification (for example
-"last Tuesday of the month"); the lake does not hold contract specifications.
+available_at`. You supply the scheduled expiry; [`get_fo_contract_specs`](#nse-futures-and-options-contracts)
+gives each contract's published expiry and checks it against the reviewed weekday rules.
 
 - `basis="circular"`: an NSE circular fixed the date for this underlying or for every
   contract on that day (22-Jan-2024 to 20-Jan-2024; 20-May-2024 to 17-May-2024; BANKNIFTY
@@ -1021,7 +1022,9 @@ timing is unknown; don't assume it is paid on the ex-date.
 
 Equity factors are never applied to F&O contracts. NSE adjusts F&O contracts for corporate
 actions through separate F&O circulars, which this ledger doesn't ingest; the `derivatives_note`
-column says so. `adjust_prices` rejects frames with contract columns.
+column says so. `adjust_prices` rejects frames with contract columns. The contracts' own
+amended strikes and lots come from NSE's dated contract files; see
+[NSE futures and options contracts](#nse-futures-and-options-contracts).
 
 ### Reference prices (`nse_cm_bhavcopy`)
 
@@ -1063,6 +1066,256 @@ availability as historical publication time; cash-timing studies needing payment
 studies on board-meeting announcement times (only record-date/book-closure notices are matched);
 F&O, BSE, SME, ETF or REIT units. NSE's terms restrict automated collection and simulation use;
 see [Ownership and permitted use](catalogue.md#ownership-and-permitted-use).
+
+## NSE futures and options contracts
+
+```python
+from dsc_datalake import DataLake, fo_notional, fo_tick_value, requires_delivery
+
+lake = DataLake()
+futures = lake.find_fo_contracts("NIFTY", "2024-10-25", instrument="FUTIDX")  # incl. expired
+contract = lake.resolve_fo_contract("NIFTY24OCTFUT", "2024-10-25")  # a dated alias
+spec = lake.get_fo_contract_specs(contract, "2024-10-25")  # terms on that session
+fo_notional(spec, 24500, contracts=2)  # Decimal('1225000'): 24,500 x 25 units x 2
+coverage = lake.fo_contract_coverage("RELIANCE", "2024-10-25", "2024-10-28")
+pin = lake.snapshot_fo_contracts("2024-10-25", "2024-10-28")
+```
+
+`examples/nse_fo_contracts.py` runs every step below against real NSE files (one notebook
+cell per `# %%` block). This is contract reference data for NSE index and stock futures and
+options; daily derivative prices, continuous futures, rolls, margins and Greeks are not here.
+
+### Where the terms come from
+
+For a session S the lake reads two official whole-market files, each downloaded once and
+shared by every contract, query and process:
+
+| File | What it proves | History |
+| --- | --- | --- |
+| Contract master `NSE_FO_contract_DDMMYYYY.csv.gz` (`nse_fo_contract_master`) | Generated at the end of the previous FO session P(S) and loaded before trading on S: token, trading symbol, market lot, tick, settlement method, exercise style, contract start date. | Requested from 5-Feb-2024, the earliest file found; 2-Feb-2024 and every older sampled date is missing, so nothing earlier is asked for. |
+| F&O bhavcopy (`nse_fo_session_contracts`) | The contracts listed in session S. UDiFF files (from 1-Jan-2024) add the token, trading symbol, actual expiry and that session's market lot. | Legacy files before 2024 (sampled back to 2010) give identity only: no lot, tick, token or settlement. |
+
+P(S) comes from the FO [exchange calendar](#exchange-calendar-and-trading-sessions). Closed
+days are never requested. A file missing on an open day, an HTTP or access failure, a rate
+limit and a malformed file (bad header, `inf`/`nan`/decimal text in a whole-number field, a
+sub-paise strike, two tokens for one contract) raise and store nothing. A 404 is stored as
+"no contracts" only on a day the calendar shows closed. Dates outside the archives are
+reported, never filled from another date, and today's files never stand in for history. No
+prices are stored. Dated NSE circulars, reviewed by hand and pinned by SHA-256, explain or
+cross-check what the files show; they never supply a value no file published.
+
+### Contract identity
+
+```text
+NSE:FO:IDX:NIFTY:FUT:2024-12-26
+NSE:FO:STK:RELIANCE:OPT:2024-10-31:2960.00:CE
+```
+
+`contract_key` is built from exchange-published terms only: exchange and segment, index
+(`IDX`) or stock (`STK`), NSE's underlying symbol, future or option, the expiry date and, for
+options, the exact strike (two decimals, from whole paise) and the option code (`CE`/`PE`
+European, `CA`/`PA` American in older legacy files). `contract_id` is a UUID5 of the key
+(`fo_...`), the same on every machine and in every process; `fo_contract_key` and
+`fo_contract_id` compute them. Strikes are compared as whole paise: `"44800"`, `44800.0`,
+`Decimal("44800.00")` and `"4.48E4"` are one strike; `0.1 + 0.2`, `"1.234"`, `inf` and `nan`
+raise. Use `strike_paise` or the `Decimal` `strike` column for equality, never floats.
+
+- **A lot, tick or token change keeps the contract.** The 2024 NIFTY lot cut kept every
+  contract ID.
+- **An expiry or strike change makes a new contract**, linked to the old one by evidence,
+  never merged. When NSE moved BANKNIFTY to Wednesday expiries, token 36611 went from
+  `...:FUT:2024-03-28` (session 29-Feb-2024) to `...:FUT:2024-03-27` (1-Mar-2024); both IDs
+  stay valid for the sessions they were observed on.
+- **Tokens and trading symbols are dated aliases.** NSE reuses tokens: 35089 was a BANKNIFTY
+  August 2024 future in June 2024 and a NIFTY November 2024 future in October 2024. A token
+  reused after its contract expired is never linked to the old one.
+- **Trading symbols are not parsed.** Weekly options use another layout (`NIFTY24N0719150CE`).
+- **Index underlyings** get `idx_...` IDs from NSE's F&O index symbol. NIFTY, BANKNIFTY,
+  FINNIFTY, MIDCPNIFTY and NIFTYNXT50 are tabulated in NSE/FAOP/64625
+  (`underlying_status="reviewed_index_symbol"`); other index symbols are
+  `unreviewed_index`. No index is given an ISIN.
+- **Stock underlyings** get the ISIN-scoped `sec_...` ID from the same session's CM bhavcopy
+  (`underlying_basis="nse_cm_bhavcopy_same_session"`), never today's security master.
+  Otherwise `underlying_id` is null with a status such as `cm_file_unavailable`,
+  `cm_file_not_stored` (offline), `symbol_not_in_cm_file`, `multiple_isins_in_cm_file` or
+  `not_known_at`. A renamed stock's contracts carry
+  the new symbol, so they are new contracts.
+
+### Finding and resolving contracts
+
+`find_fo_contracts(underlying, on, *, instrument=None, expiry=None, option_type=None,
+strike=None, cache="normal", snapshot_id=None, as_of=None)` returns one row per contract seen
+for session `on`, expired or not: `session_date, contract_id, contract_key, exchange, segment,
+instrument, product_type, underlying_kind, underlying_symbol, expiry_date, strike,
+strike_paise, option_type, option_side, token, trading_symbol, in_session_file,
+in_contract_master, prtd_to_trad, master_file_date, session_file_format`, sorted by contract
+key; an empty result has the same columns and types. `underlying=None` means every
+underlying. `instrument` is `FUTIDX`, `FUTSTK`, `OPTIDX` or `OPTSTK` (any case); `option_type` is a code
+(`CE`, `PE`, `CA`, `PA`) or `"call"`/`"put"`. Any other value raises `ValueError`, as does a
+naive `as_of`.
+
+A contract with `in_session_file=False` is defined in the master but absent from that
+session's bhavcopy; NSE keeps tens of thousands of such strikes (consistent with its
+reserve-strike scheme). Don't treat it as having been listed or traded that session.
+`prtd_to_trad` is NSE's raw `PrtdToTrad` code; in sampled files the contracts in the bhavcopy
+had 0 and most master-only contracts had 1, so its meaning is unverified and the lake
+doesn't use it.
+
+Today, before the session's files are final (18:30 and the FO close plus 3 hours), only the
+previous session's master is used. Dates after today return nothing: the calendar stops at
+today, so the next session can't be named.
+
+`resolve_fo_contract(identifier, on, ...)` returns an `FoContract` (`contract_id,
+contract_key, exchange, segment, instrument, product_type, underlying_kind,
+underlying_symbol, expiry_date, strike, option_type, option_side, session_date, token,
+trading_symbol, evidence`). The identifier is a contract ID, a contract key, a token (an int,
+a NumPy integer, a whole float such as `35382.0`, or digits) or a trading symbol. A malformed
+contract key raises `ValueError`. A token the session file and master disagree on raises
+`AmbiguousIdentityError` for either value; resolve that contract by its key. Nothing observed for `on` raises `UnknownIdentityError`; several
+contracts raise `AmbiguousIdentityError`. It never picks the latest contract, and an old key
+is not resolved on a date after its contract was re-dated.
+
+### Specifications on a session
+
+`get_fo_contract_specs(contracts, on, *, known_at=None, resolve_underlying=True,
+cache="normal", snapshot_id=None, as_of=None)` takes identifiers, `FoContract`s or a frame
+with `contract_id` and returns one row per contract with the terms it traded under on
+session `on`. Every field has a status; anything the evidence doesn't prove is null and its
+reason is in `unresolved_fields` (`field:reason;...`). `spec_status` is `resolved` (lot, value
+per point, tick and settlement all proven), `partially_resolved` or `unresolved`.
+
+| Columns | Meaning |
+| --- | --- |
+| `units_per_contract`, `lot_status`, `lot_evidence` | NSE's market lot: units of the underlying in one contract. `verified_master_and_session` (both files agree), `contract_master`, `session_file`, or null with `not_published_in_legacy_session_file`, `conflict_master_vs_session`, `conflict_min_lot_vs_market_lot`, `conflict_with_reviewed_circular`, `not_known_at`, `no_dated_evidence`. `lot_evidence` names the reviewed circular the lot agrees with. |
+| `value_per_price_unit`, `multiplier_status`, `multiplier_evidence` | INR per 1.00 of quoted price per unit: `1` for index points and shares (contract value = price x lot, per NSE/FAOP/61415, 64625 and 64286). NSE's files leave their multiplier field blank, so the lot is the only quantity: never multiply by a second factor. `reviewed_contract_value_rule` inside the reviewed window (2024-02-05 to 2026-10-19); after it, `contract_value_rule_unreviewed_since_window`: the rule still applies until a reviewed circular changes it, and `fo_evidence_review_stale` is logged once. Null before 5-Feb-2024 (`outside_reviewed_window`). |
+| `currency`, `quote_unit` | `INR`; `INR per index point` or `INR per share`. |
+| `tick_size`, `tick_paise`, `tick_status` | The minimum price step published in the prior master for that contract (`0.05` for most; `0.01` for some low-priced stock futures; larger for index futures in the 2025-2026 samples). Only the master has it; tick rules are not modelled beyond what each day's file says. |
+| `settlement_method`, `settlement_status`, `delivery_status` | `cash` or `physical` from the master; `delivery_status` is `cash_settled`, `physical_delivery_schedule_not_ingested` or `unresolved`. |
+| `exercise_style` | Options: `european`/`american` from the master and the option code; null for futures. |
+| `expiry_date`, `expiry_basis`, `actual_expiry_date` | The published expiry (part of the identity) and UDiFF's actual-expiry field. |
+| `expiry_calendar_status` | `calendar_open_session`, `calendar_closed_conflict`, `calendar_unknown`, `calendar_unavailable`, or `source_published_future` for an expiry after today: NSE published it, but no calendar has confirmed that day. |
+| `expiry_rule_status`, `expiry_rule_evidence` | Monthly futures on NIFTY, BANKNIFTY and stocks: `matches_reviewed_rule` or `differs_from_reviewed_rule` against the weekday rule in force when the contract was observed (BANKNIFTY Thursday, Wednesday from 1-Mar-2024, Thursday from 2-Jan-2025, Tuesday for September 2025 and later expiries; NIFTY and stocks Thursday, then Tuesday), moved for holidays by the FO calendar or, after today, the published annual holiday list. `no_reviewed_rule`, `rule_holiday_unknown` or `not_checked_options` otherwise. The published date is kept either way. |
+| `expiry_conflict` | Why the expiry evidence disagrees, `;`-separated, or null: `actual_expiry_differs` (UDiFF's actual expiry isn't the published one), `token_claimed_by_another_contract` (one token names two contracts that session), `differs_from_reviewed_rule`, `expiry_on_closed_day`. Any conflict leaves the last trading date null and the spec `partially_resolved`. |
+| `last_trading_date`, `last_trading_time_local`, `last_trading_status` | The expiry day and its FO close (e.g. 15:30) once the calendar confirms the session and no expiry evidence conflicts (`expiry_evidence_conflict` otherwise); null for future expiries (`future_session_unconfirmed`), and the time is null from 3-Aug-2026 (`expiry_day_cutoff_unreviewed_closing_auction`). |
+| `final_settlement_date`, `final_settlement_status` | Always null, `not_ingested`: NSE Clearing schedules aren't read. NSE equity derivatives have no first-notice date, and none is invented. |
+| `underlying_id`, `underlying_status`, `underlying_basis`, `underlying_isin` | See [Contract identity](#contract-identity). |
+| `contract_start_date`, `token`, `trading_symbol` | From the master (token and symbol fall back to UDiFF). |
+| `terms_basis`, `master_*`, `session_*`, `evidence_version` | `pre_session_contract_master` or `session_file_only`; each file's URL, SHA-256, lake revision, fetch and commit times; the reviewed-evidence version. |
+
+**Lot size versus multiplier.** NSE's `NewBrdLotQty`, `MinLot` and the UDiFF bhavcopy's
+`NewBrdLotQty` describe the same quantity; they are cross-checked, never multiplied. A
+disagreement leaves the lot unresolved.
+
+**Historical lot changes are per contract and per maturity.** The lake reads each session's
+own files, so a rule that reached only some maturities is reflected as published: on
+26-Apr-2024 the NIFTY May contract went from 50 to 25 (NSE/FAOP/61415), while a FINNIFTY
+weekly created that day kept 40 because its expiry was before July 2024. Reviewed revisions
+(April 2024, November 2024, April 2025 and October 2025 for the five indices) cross-check the
+observed lot: a lot contradicting the revision in force is `conflict_with_reviewed_circular`
+and unresolved.
+
+**Two kinds of time.** `known_at` keeps only exchange evidence published by then: the prior
+master from the open of session `on` (NSE says to load it before trading), the session
+bhavcopy only from the lake's commit (NSE's publication time isn't recorded), circulars from
+the India day after their date, and calendar rows as in `as_known_at`. The same session's CM
+bhavcopy (for a stock's underlying ID) also counts only from its lake commit. Contract
+identity, tokens and trading symbols come only from the files known by then, so a contract
+seen only in a later file, or any contract asked for before the session opened, raises
+`UnknownIdentityError`. `as_of` and `snapshot_id` pick the lake's own
+retained revisions instead. A file downloaded today was not in this lake years ago.
+
+### Coverage, aliases and amendments
+
+`fo_contract_coverage(underlying, start, end, *, instrument=None, probe_unknown_weekends=False,
+cache="normal", snapshot_id=None, as_of=None)` reads the same files for every day from
+`start` to `end` (both included) and never raises for failed files. It returns an
+`FoContractCoverage`:
+
+- `sessions`: one row per date with `calendar_status`, the session file's and the master's
+  status, format, row count, URL, SHA-256, revision and times, and `detail`. Statuses are
+  those of the [equity coverage](#official-nse-daily-equity-prices) plus `before_archive`,
+  `before_fo_segment`, `previous_session_unknown` and `calendar_unavailable`.
+- `contracts`: one row per contract with `first_observed_session`, `last_observed_session`
+  and counts. These are the requested sessions that had evidence, **not** listing or
+  last-trading dates; `contract_start_date` (from the master) and `last_trading_date` are the
+  published or calendar-confirmed facts.
+- `aliases`: dated tokens and trading symbols per contract, with the first and last session
+  each was observed.
+- `amendments`: changes of one token between consecutive observed sessions. `relation` is
+  `same_contract` (lot, tick or settlement changed), `expiry_revised`, `strike_adjusted` or
+  `token_reassigned`, with `before`/`after`, the two sessions, `boundary` (`exact` when they
+  are consecutive FO sessions, else `bracketed`) and `status`: `reviewed` with the circular,
+  `unexplained` (no reviewed circular: not reviewed, not wrong),
+  `contradicts_reviewed_circular` (a circular covers the date, but the new expiry is not its
+  weekday or that weekday moved back over days the FO calendar shows closed, lands on a closed
+  day, moves a monthly future into another month, or has an `expiry_conflict` in the new
+  contract's specs; `evidence` names the circular and `detail` the reason). An expiry change is
+  `reviewed` only where the specifications accept the new date, so the two never disagree), or
+  `matches_deferred_circular_only` (a circular NSE deferred, such as the 2025 Monday-expiry
+  plan NSE/FAOP/66938, is never applied).
+- `unresolved`: every unresolved field per contract with its reason and the sessions it
+  applies to.
+- `limitations`: what the report can't tell you.
+
+The RELIANCE 1:1 bonus (ex 28-Oct-2024, NSE/FAOP/64728) shows a corporate-action amendment:
+each option kept its token while its strike halved, so 2,960 CE became a new contract at
+1,480 CE (`strike_adjusted`, `reviewed`) and its lot went from 250 to 500; futures kept their
+IDs and changed lot (`same_contract`). Equity adjustment factors are never applied to
+contracts, and amended terms are never inferred from adjusted prices.
+
+Costs: under a second per session for one underlying once its files are stored, about
+10 seconds per session for `underlying=None`, plus about 3 MB of downloads per session.
+Nothing is fetched ahead and there is no daily job.
+
+### Calculations
+
+`fo_notional(spec, price, contracts=1)` (futures), `fo_premium_value(spec, premium,
+contracts=1)` (options) and `fo_tick_value(spec, contracts=1, ticks=1)` take one row from
+`get_fo_contract_specs` and return an exact `Decimal` in INR: price (or premium, or tick) x
+`value_per_price_unit` x `units_per_contract` x contracts. A synthetic 50-unit contract at
+20,000 is 1,000,000; a 0.05 tick is 2.50 per contract. Premium x units is the premium's cash
+value, not delta-adjusted exposure. `contracts` and `ticks` are signed whole numbers (Python or
+NumPy integers): a negative count is a short or written position and gives a negative value.
+Prices must be positive and premiums non-negative. They raise `UnresolvedContractTermsError` (a
+`ValueError`) when the lot, value per point or tick is unresolved, and `ValueError` for
+non-finite prices or fractional contracts; no default lot or multiplier is ever used.
+`requires_delivery(spec)` returns False for cash settlement and True for physical delivery,
+and raises when settlement is unresolved, so nothing can conclude that a position is safe to
+carry through expiry without evidence.
+
+### Pinning, offline and as_of
+
+`snapshot_fo_contracts(start, end)` never fetches. It pins every stored session file in the
+range, every stored master from 14 days before `start` (a session's terms come from the
+previous session's master), the CM bhavcopies used for underlying IDs and the FO calendar,
+and records the reviewed-evidence version. Read it back with `snapshot_id=pin` in any of the
+four calls for dates in the range. A day without retained files raises
+`HistoryUnavailableError`, and so does an expired pinned CM bhavcopy or FO calendar (also under
+`as_of`): a reproduced spec never quietly loses its underlying ID or expiry checks; a pin made under another evidence version raises `ValueError`
+rather than re-interpreting old files. Retention is the usual current plus one previous
+revision per file: after two refreshes of a pinned file the pin raises. `cache="offline"`
+never fetches and raises `CacheMissError` for a missing file. `cache="refresh"` downloads the
+dates' files again, the deliberate way to pick up an NSE correction.
+
+### What was checked
+
+The [DSC-32 sample](evidence/dsc-32-fo-contracts-sample.json) holds real files with URLs and
+SHA-256 hashes: NIFTY and BANKNIFTY futures on 25-Oct-2024, a RELIANCE future, call and put,
+the BANKNIFTY re-dating (29-Feb/1-Mar-2024), the NIFTY lot change (25/26-Apr-2024, 2,403
+amended NIFTY contracts, all `reviewed`), the RELIANCE bonus (618 strike adjustments, all
+`reviewed`), the token reuse above, the Tuesday-expiry era (1-Sep-2025), the published 2026
+schedule (NIFTY 23-Nov-2026, moved from the 24-Nov holiday) and a legacy-only 2015 session.
+In six sampled sessions every bhavcopy contract was in the prior master with the same lot and
+token, and all 16 reviewed circular hashes matched. NSE's current `fo_mktlots.csv` agrees
+with today's master for current contracts and is not used: it has no history.
+`examples/nse_fo_contracts_reconciliation.py` re-creates the sample; `uv run pytest -m live
+tests/test_nse_fo_live.py` is a short live check. This is a sample, not a completeness audit.
+
+**Not covered:** lot, tick and settlement before 6-Feb-2024 (no archived master), weekly
+option expiry cycles, expiry-day rules for FINNIFTY, MIDCPNIFTY and NIFTYNXT50, stock lot
+revisions and most stock corporate-action adjustments (circulars not reviewed, so changes
+show as `unexplained`), expiry-day cutoffs under the 2026 closing auction, final settlement
+and delivery schedules, margins and position limits.
 
 ## Onboarding registry
 
@@ -1107,6 +1360,7 @@ All of these can be imported from `dsc_datalake`.
 | `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment or next-session lookup depends on. |
 | `IncompatibleAdjustmentError` | The prices' basis can't take the requested adjustment without double-counting (already adjusted, mislabelled, provider total return, derivatives, or reviewed capital factors on provider-adjusted prices). A `ValueError`. |
 | `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
+| `UnresolvedContractTermsError` | `fo_notional`, `fo_tick_value`, `fo_premium_value` or `requires_delivery` needs a contract term the dated evidence doesn't prove. A `ValueError`. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |
 | `TemporarySourceError` | A rate limit or network problem. Trying again later may work. Yahoo calls are already retried a few times before this is raised. |
@@ -1133,7 +1387,7 @@ logging.basicConfig(level=logging.INFO)
 | --- | --- |
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved` |
+| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale` |
 | ERROR | `data_rejected` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
@@ -1155,6 +1409,14 @@ default equity series.
 
 `session_coverage_unresolved` (from `get_nse_equity_prices`) lists days with no session file
 and no proof the market was closed, e.g. unknown weekends before 2019. They are not filled.
+
+`fo_evidence_review_stale` is logged once per lake when F&O specs cover sessions after the
+reviewed window (2026-10-19): the value-per-point rule, lot revisions and expiry weekdays were
+not re-audited for them.
+
+`fo_coverage_unresolved` (from the F&O contract calls) lists days whose session file or prior
+contract master can't be named or read without failing: before the archives, a previous session
+the calendar can't decide, or an unknown weekend. Fields from them stay unresolved.
 
 ## Where the data lives
 
@@ -1222,6 +1484,10 @@ lake won't ask for those days again.
 - The corporate-action ledger covers NSE equity symbols you ask for. Rights issues, demergers and
   mergers stay unresolved without reviewed terms; payment dates are unknown. See
   [What works and what doesn't](#what-works-and-what-doesnt).
+- F&O contract terms: lot, tick and settlement only from 6-Feb-2024 (the archived contract
+  masters), identity only before 2024; final settlement and delivery schedules, weekly option
+  cycles and unreviewed stock lot changes are not covered. See
+  [What was checked](#what-was-checked-1).
 - The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2019-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
 - v1 stores data only on this computer.

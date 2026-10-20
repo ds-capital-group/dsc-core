@@ -7,7 +7,8 @@ cache miss, fetches only the missing part from the data source, stores it, and r
 
 v1 stores data on this computer and comes with daily prices and corporate actions for Indian
 stocks (NSE and BSE) from Yahoo Finance, official unadjusted NSE daily equity prices built from
-NSE's bhavcopy files, plus official NSE identity, calendar and corporate-action evidence. Any
+NSE's bhavcopy files, dated NSE futures and options contract specifications, plus official NSE
+identity, calendar and corporate-action evidence. Any
 other kind of data can be added: mutual fund NAVs, transactions, reference lists, and so on.
 
 For the full guide, see [`docs/usage.md`](docs/usage.md). To change the library, start with
@@ -98,6 +99,26 @@ separate from the Yahoo prices above, which are provider-adjusted. See the
 [NSE price guide](docs/usage.md#official-nse-daily-equity-prices) and
 `examples/nse_equity_prices.py`.
 
+## NSE futures and options contracts
+
+```python
+from dsc_datalake import fo_notional
+
+futures = lake.find_fo_contracts("NIFTY", "2024-10-25", instrument="FUTIDX")  # incl. expired
+spec = lake.get_fo_contract_specs("NIFTY24OCTFUT", "2024-10-25")
+fo_notional(spec, 24500, contracts=2)  # Decimal('1225000'); raises if the lot is unproven
+coverage = lake.fo_contract_coverage("RELIANCE", "2024-10-25", "2024-10-28")  # amendments
+```
+
+The terms a contract traded under on a session (market lot, value per point, tick, cash or
+physical settlement, exercise style, expiry checked against dated rules and the FO calendar,
+last trading time) come from NSE's dated contract master for the previous session and that
+session's F&O bhavcopy, each downloaded once and shared by every contract. Contract IDs come
+from published terms (`NSE:FO:IDX:NIFTY:FUT:2024-12-26`); tokens and trading symbols are dated
+aliases. Lot, tick and settlement are proven from 6-Feb-2024; earlier sessions give identity
+only, and anything unproven is null with its reason. No prices are stored. See the
+[F&O guide](docs/usage.md#nse-futures-and-options-contracts) and `examples/nse_fo_contracts.py`.
+
 ## Equity security identities
 
 ```python
@@ -159,13 +180,14 @@ and `examples/corporate_actions.py`.
 
 Initial price onboarding is **daily (1d) only** across supported instruments, starting with
 NSE equities, futures and options. Prefer NSE CM/F&O archives, including legacy/UDiFF formats;
-intraday, ticks and live feeds are deferred. Options datasets below remain proposed.
+intraday, ticks and live feeds are deferred. F&O price datasets remain proposed.
 
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.
 Yahoo daily prices/actions, NSE security observations, the NSE exchange calendar, NSE
 corporate-action evidence, NSE bhavcopy files and the official NSE equity bars built from them
-(`nse_equity_daily_prices`) are callable; all remain Limited. Unknown fields are null.
+(`nse_equity_daily_prices`), and the NSE F&O contract files with the futures and options
+specifications built from them, are callable; all remain Limited. Unknown fields are null.
 Snapshot pins and historical reads are supported with current-plus-one-previous retention.
 Provider reconciliation and verified rights/coverage are still required before any dataset is Ready.
 
@@ -298,13 +320,21 @@ flowchart TD
    session is an error; an absent instrument has no bar; NSE's `0` placeholders are NaN, not
    prices; nothing is forward-filled; Yahoo prices are never presented as exchange raw data.
 
+17. **F&O terms are never filled from another date.** A session's terms come only from its own
+   bhavcopy and the previous session's contract master; a missing or failed file raises, dates
+   outside the archives stay unresolved, and today's file never stands in for history.
+
+18. **Calculations never assume a contract size.** Notional, tick value and delivery helpers
+   raise when the lot, value per point, tick or settlement isn't proven.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
 `cache_hit` (DEBUG), `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`,
 `cutoff_delayed` (INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`,
 `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`,
-`calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
+`calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`,
+`fo_coverage_unresolved`, `fo_evidence_review_stale` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
 `dataset`, `key` and `source`, so the logs can be sent somewhere as JSON later without code changes.
 
 ## Where the data is stored
@@ -351,6 +381,8 @@ You can also set them in code: `DataLake(root="/data/lake")`, or
 | `exchange_calendar` | NSE CM/FO session status, local and UTC hours, settlement holidays, publication times and evidence; see the calendar guide |
 | `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log` | NSE action records, related announcements and one log row per observation (raw ledger evidence); read with `get_corporate_action_ledger` |
 | `nse_cm_bhavcopy` | NSE's raw CM bhavcopy for one session, keyed by session date; read with `get_bhavcopy`, or across dates and stocks with `get_nse_equity_prices` (which stores nothing else) |
+| `nse_fo_contract_master` | NSE's end-of-day F&O contract master for one file date (applies to the next session); read through the F&O contract calls |
+| `nse_fo_session_contracts` | Contract identity columns (and UDiFF token and lot) of one F&O bhavcopy session; no prices |
 
 - Symbols are written `NSE:RELIANCE` or `BSE:RELIANCE`. `RELIANCE` on its own means NSE, and
   Yahoo-style `RELIANCE.NS` / `RELIANCE.BO` work too.
@@ -441,11 +473,14 @@ src/dsc_datalake/
   checks.py           data checks (errors and warnings)
   settings.py         settings from environment variables
   storage/            the Storage interface, LocalStorage, safe folder names
-  sources/            Source, Yahoo, NSE security-master, calendar, corporate-action and bhavcopy sources
+  sources/            Source, Yahoo, NSE security-master, calendar, corporate-action, bhavcopy and
+                      F&O contract-file sources; reviewed calendar and F&O circular evidence
   datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors,
-                      official NSE equity bars and coverage (nse_equity_prices.py)
+                      official NSE equity bars and coverage (nse_equity_prices.py), F&O contract
+                      identity (nse_fo_contracts.py) and specifications (fo_contract_specs.py)
 tests/                unit tests, plus live tests marked "live"
-examples/             quickstart, corporate actions, NSE equity prices, and the live reconciliations
+examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, and the live
+                      reconciliations
 docs/                 usage guide and implementation notes
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
@@ -470,8 +505,12 @@ AGENTS.md             where agents should start
   covers every NSE source here; whether this use is permitted is an open owner decision.
 - **Corporate events.** NSE change files are retained as unresolved evidence. Historical alias/issuer/merger coverage and automatic identity joins to Yahoo prices are not complete.
   The corporate-action ledger covers requested NSE symbols only; rights issues, demergers and
-  mergers need reviewed terms, payment dates are unknown, and F&O contract adjustments are out
-  of scope. Yahoo's prices include its own unverified rights/demerger factors.
+  mergers need reviewed terms and payment dates are unknown. Yahoo's prices include its own
+  unverified rights/demerger factors.
+- **F&O contracts.** Lot, tick and settlement only from 6-Feb-2024 (NSE's archived contract
+  masters); identity only before. Final settlement and delivery schedules, margins, weekly
+  option cycles, stock lot revisions and most stock corporate-action adjustments are not
+  reviewed or ingested. Daily derivative prices are not part of the lake yet.
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 - **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed

@@ -16,9 +16,11 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | `nse_cm_bhavcopy` | DSC-30 | Limited | Raw reference closes for factors; legacy and UDiFF formats; never cache a missing file on an open or unknown session. |
 | `stock_daily_prices` | DSC-31 | Limited | Reconcile a pinned bar sample and raw/adjusted basis; report gaps, delisting limits and supported granularity. Yahoo, `provider_adjusted`; not exchange raw. |
 | `nse_equity_daily_prices` | DSC-31 | Limited | Official raw NSE bars from bhavcopy sessions: reconcile across the legacy/UDiFF switch, a corporate-action date, a rename and a delisted security; report session, instrument and identity gaps. A query over `nse_cm_bhavcopy`, not a stored dataset. |
-| `futures_specifications` | DSC-32 | Proposed | Validate contract value and tick PnL, specification changes, delivery cutoffs and expiry calendars. |
+| `nse_fo_contract_master` | DSC-32 | Limited | Parse NSE's end-of-day contract master; reconcile lot and token with the next session's bhavcopy and dated circulars; never cache a missing file on an open or unknown FO session. |
+| `nse_fo_session_contracts` | DSC-32 | Limited | Contract identity from legacy and UDiFF F&O bhavcopies; UDiFF lot and token; no prices. |
+| `futures_specifications` | DSC-32 | Limited | Validate contract value and tick PnL, specification changes, delivery cutoffs and expiry calendars. A query over the F&O files, not a stored dataset. |
 | `futures_prices` | DSC-33 | Proposed | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. |
-| `options_specifications` | DSC-32 | Proposed | Verify expiry/strike/side, historical lot/tick changes and settlement terms. |
+| `options_specifications` | DSC-32 | Limited | Verify expiry/strike/side, historical lot/tick changes and settlement terms. A query over the F&O files, not a stored dataset. |
 | `options_prices` | DSC-33 | Proposed | Reconcile daily active/expired calls and puts; distinguish traded premium, settlement and missing/untraded contracts. |
 | `earnings_events` | DSC-34 | Proposed | Preserve original schedules and revisions; test after-close/weekend availability and uncertain timestamps. |
 | `fundamentals` | DSC-35 | Proposed | Preserve filings and amendments; distinguish fiscal period from availability; test restatement queries and issuer joins. |
@@ -35,8 +37,8 @@ Daily (1d) observations only across instrument classes, initially NSE equities, 
 options, including expired contracts. Prefer public NSE CM/F&O date/segment archives, audit
 coverage/rights and parse both legacy/UDiFF formats. Download on demand and reuse each file
 across instruments; no daily refresh. Reference/events retain native validity and availability
-timestamps. Intraday/tick feeds and intraday resampling are deferred. Proposed option entries
-extend DSC-32/33; they are not executable source integrations.
+timestamps. Intraday/tick feeds and intraday resampling are deferred. The DSC-33 price entries
+are proposed, not executable source integrations.
 
 ## Common acceptance gate
 
@@ -71,6 +73,7 @@ research, trading or sharing. Until it's resolved, treat every dataset as person
 | `exchange_calendar` | Unassigned | Unverified. Public NSE holiday lists and circulars; no displayed charge; redistribution rights not accepted. | A newly announced holiday, special session or hours change is never reviewed. Dates after the review horizon stay unverified, so a backtest could trade on a closed day or at wrong hours. |
 | `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log`, `nse_cm_bhavcopy` | Unassigned | Unverified, and restricted by NSE's terms (below). | Nobody reviews rights/demerger terms, so those events stay unresolved; nobody re-observes symbols, so corrections are found only when someone happens to ask. |
 | `nse_equity_daily_prices` | Unassigned | Unverified, and restricted by NSE's terms (below). Public download of the archives does not establish permission for automated collection, backtesting (simulation) or redistribution. | Nobody re-runs the reconciliation or widens the audited window; NSE file corrections are only picked up by a deliberate `cache="refresh"`. |
+| `nse_fo_contract_master`, `nse_fo_session_contracts`, `futures_specifications`, `options_specifications` | Unassigned | Unverified, and restricted by NSE's terms (below). | Nobody reviews new lot revisions, expiry changes or corporate-action adjustment circulars, so later amendments show as `unexplained` and FINNIFTY/MIDCPNIFTY/NIFTYNXT50 expiry rules stay unchecked. |
 
 **NSE's own terms restrict this use.** Read on 19-Oct-2026 (page hashes in
 [the DSC-30 sample](evidence/dsc-30-corporate-actions-sample.json)):
@@ -95,6 +98,11 @@ licence, is an owner decision that is **not made**.
 decide when symbols are re-observed to pick up corrections; re-run
 `examples/corporate_actions_reconciliation.py` and review its differences.
 
+**F&O evidence maintenance an owner must take on:** review new F&O circulars (lot revisions,
+expiry-day changes, corporate-action contract adjustments), add them to
+`sources/nse_fo_evidence.py` with their hashes, move `REVIEWED_THROUGH` and bump
+`FO_EVIDENCE_VERSION`; re-run `examples/nse_fo_contracts_reconciliation.py`.
+
 **Calendar maintenance an owner must take on:**
 
 1. When NSE publishes the next year's holiday list (each December), add it to `ANNUAL_LISTS` in
@@ -115,6 +123,7 @@ decide when symbols are re-observed to pick up corrections; re-run
 | `calendar_review_stale` | Calendar rows dated after `EXCEPTIONS_REVIEWED_THROUGH` are returned: nobody has reviewed circulars for those dates. |
 | `calendar_unverified` | Calendar rows are `unknown` (once per year per lake). |
 | `calendar_unreviewed_change` | NSE's live holiday list disagrees with the reviewed evidence (an unexplained holiday or a conflicting annual list): new information nobody has incorporated. |
+| `fo_evidence_review_stale` | F&O specs cover sessions after `REVIEWED_THROUGH` in `sources/nse_fo_evidence.py`: the value-per-point rule still applies, but new lot, expiry or contract-value circulars haven't been reviewed. |
 
 **To resolve:** name an owner, and record the permitted use after checking the provider's terms.
 Then set `metadata.owner`, `metadata.license` and an `evidence.rights` report reference in
@@ -146,8 +155,9 @@ they must not inherit daily-price clipping or settlement rules.
 ## Current implementation boundary
 
 Yahoo daily prices/actions, NSE security observations, the NSE exchange calendar, NSE
-corporate-action evidence, NSE bhavcopy files and official NSE equity bars built from them are
-callable; the other entries are specifications. Current symbols
+corporate-action evidence, NSE bhavcopy files, official NSE equity bars built from them and the
+NSE F&O contract files with the specifications built from them are callable; the other entries
+are specifications. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and
@@ -281,3 +291,29 @@ commit time. Identity checks only see the requested range, and there is no histo
 **Ownership and permitted-use gaps** are unresolved: no owner, and NSE's terms restrict
 automated collection and simulation use ([above](#ownership-and-permitted-use)); being able to
 download the archives does not grant those rights. Readiness stays Limited.
+
+## DSC-32 F&O contract specifications slice
+
+`find_fo_contracts`, `resolve_fo_contract`, `get_fo_contract_specs`, `fo_contract_coverage` and
+`snapshot_fo_contracts` give NSE index and stock futures and options terms per session, from
+two stored whole-market files per session (the previous session's contract master and the
+session's F&O bhavcopy) and hand-reviewed, hash-pinned circulars. Columns, statuses and
+policies are in [the usage guide](usage.md#nse-futures-and-options-contracts).
+
+**What the sample shows** ([evidence](evidence/dsc-32-fo-contracts-sample.json)): the NIFTY
+and BANKNIFTY futures pilot and a RELIANCE future, call and put resolve fully on 25-Oct-2024;
+the BANKNIFTY re-dating (Feb/Mar 2024), the NIFTY April 2024 lot change and the RELIANCE 1:1
+bonus are detected token by token with exact boundaries and linked to their circulars; a
+reused token stays two contracts; the Tuesday-expiry rule and a holiday-moved 2026 schedule
+match; a 2015 legacy session gives identity only. In six sessions every bhavcopy contract
+matched its prior master's lot and token, and all 16 circular hashes matched on download.
+
+**Technical and data gaps:** no contract master before 5-Feb-2024 was found, so earlier lot,
+tick and settlement are unresolved; UDiFF session lots start 1-Jan-2024. Weekly option cycles,
+FINNIFTY/MIDCPNIFTY/NIFTYNXT50 expiry rules, stock lot revisions and most stock adjustments are
+not reviewed. Final settlement dates, delivery schedules, margins and the 2026 closing-auction
+expiry cutoffs are not ingested. `PrtdToTrad` semantics are unverified. Only sampled sessions
+were audited.
+
+**Ownership and permitted-use gaps** are unresolved as for every NSE source
+([above](#ownership-and-permitted-use)). Readiness stays Limited for all four entries.

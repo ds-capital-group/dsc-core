@@ -379,3 +379,40 @@ def test_official_nse_bars_are_never_filled_fabricated_or_relabelled(make_lake, 
     assert pd.isna(bars.loc[bars["query"] == "BETA", "last"].iloc[0])  # NSE's 0 is not a price
     assert set(lake.summary("nse_cm_bhavcopy")["key"]) == {"2024-07-03", "2024-07-05"}
     assert set(bars["price_basis"]) == {"raw"} and bars.attrs["price_basis"] == "raw"
+
+
+def test_fo_terms_are_never_filled_from_another_dates_file(make_lake, clock):
+    import pandas as pd
+    from corporate_action_fixtures import FakeHttp
+    from nse_fo_fixtures import fo_lake, future, serve_fo_session, serve_master
+
+    http = FakeHttp()
+    lake = fo_lake(make_lake, clock, http)
+    contract = future("NIFTY", "2024-10-31", token=35382, lot=25)
+    serve_fo_session(http, "2024-10-25", [contract])
+    serve_master(http, "2024-10-25", [contract])  # a later master, not the one for 25-Oct
+    with pytest.raises(FetchFailedError):  # the prior session's master is missing: an error
+        lake.get_fo_contract_specs("NSE:FO:IDX:NIFTY:FUT:2024-10-31", "2024-10-25")
+    assert lake.summary("nse_fo_contract_master").empty  # nothing stored as "no contracts"
+    serve_fo_session(http, "2023-06-01", [contract.but(expiry="2023-06-29")])
+    old = lake.get_fo_contract_specs("NSE:FO:IDX:NIFTY:FUT:2023-06-29", "2023-06-01").iloc[0]
+    assert pd.isna(old.units_per_contract) and pd.isna(old.tick_size)  # not today's terms
+    assert old.settlement_method is None
+
+
+def test_fo_calculations_never_assume_a_contract_size():
+    from dsc_datalake import (
+        UnresolvedContractTermsError,
+        fo_notional,
+        fo_tick_value,
+        requires_delivery,
+    )
+
+    unresolved = {"instrument": "FUTIDX", "units_per_contract": None, "lot_status": None}
+    for call in (
+        lambda: fo_notional(unresolved, 100),
+        lambda: fo_tick_value(unresolved),
+        lambda: requires_delivery(unresolved),
+    ):
+        with pytest.raises(UnresolvedContractTermsError):
+            call()
