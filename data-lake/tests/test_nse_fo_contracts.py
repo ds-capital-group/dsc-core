@@ -242,7 +242,7 @@ def test_master_parser_rejects_bad_containers_and_headers():
         parse_contract_master(duplicate, day=day, url="u")
 
 
-def test_session_parsers_read_legacy_and_udiff_identity_only():
+def test_session_parsers_read_legacy_and_udiff_identity_and_raw_prices():
     old = date(2015, 6, 25)
     raw = legacy_session_file(
         "2015-06-25",
@@ -262,7 +262,8 @@ def test_session_parsers_read_legacy_and_udiff_identity_only():
     )
     assert list(frame.sort_values("token")["lot_size"]) == [25, 250]
     assert frame["actual_expiry_date"].notna().all()
-    assert "close" not in frame and "open_interest" not in frame  # no prices are stored
+    # Prices are stored raw next to identity (DSC-33); their tests are in test_nse_fo_prices.py.
+    assert frame["close"].notna().all() and frame["open_interest"].notna().all()
 
 
 @pytest.mark.parametrize(

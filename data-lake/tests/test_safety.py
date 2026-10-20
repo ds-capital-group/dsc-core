@@ -400,6 +400,64 @@ def test_fo_terms_are_never_filled_from_another_dates_file(make_lake, clock):
     assert old.settlement_method is None
 
 
+def test_untraded_fo_contract_never_gets_a_traded_price(make_lake, clock):
+    from corporate_action_fixtures import FakeHttp
+    from nse_fo_fixtures import fo_lake, option, serve_fo_session
+
+    http = FakeHttp()
+    lake = fo_lake(make_lake, clock, http)
+    # NSE lists untraded contracts with zero OHLC and the previous close carried forward.
+    untraded = option("NIFTY", "2024-10-31", "26000", "CE", open="0.00", high="0.00", low="0.00")
+    serve_fo_session(http, "2024-10-25", [untraded.but(close="12.40", last="12.40", volume="0")])
+    bar = lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25").iloc[0]
+    assert bar.bar_status == "no_trades_reported"
+    assert bar[["open", "high", "low", "close", "last"]].isna().all()
+    assert lake.get("nse_fo_session_contracts", keys="2024-10-25")["close"].tolist() == [12.4]
+
+
+def test_zero_futures_settlement_is_never_presented_as_a_price(make_lake, clock):
+    import pandas as pd
+    from corporate_action_fixtures import FakeHttp
+    from nse_fo_fixtures import fo_lake, future, option, serve_fo_session
+
+    http = FakeHttp()
+    lake = fo_lake(make_lake, clock, http)
+    serve_fo_session(
+        http,
+        "2024-10-25",
+        [
+            future("NIFTY", "2024-10-31", token=1, settle_price="0.00"),
+            option("NIFTY", "2024-10-25", "24000", "CE", token=2, settle_price="24180.80"),
+        ],
+    )
+    bars = lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-25").set_index("instrument")
+    assert pd.isna(bars.loc["FUTIDX", "settlement_price"])  # 0 is NSE's "no value"
+    # An expiring option's settlement field is the underlying's price, never its premium.
+    assert pd.isna(bars.loc["OPTIDX", "settlement_price"])
+    assert bars.loc["OPTIDX", "underlying_settlement_price"] == 24180.8
+
+
+def test_adjust_prices_refuses_fo_bars(make_lake, clock):
+    import pandas as pd
+    from corporate_action_fixtures import FakeHttp
+    from nse_fo_fixtures import fo_lake, future, serve_fo_session
+
+    from dsc_datalake import IncompatibleAdjustmentError, adjust_prices
+
+    http = FakeHttp()
+    lake = fo_lake(make_lake, clock, http)
+    serve_fo_session(http, "2024-10-25", [future("RELIANCE", "2024-10-31", stock=True)])
+    bars = lake.get_fo_prices("RELIANCE", "2024-10-25", "2024-10-25")
+    # Even reshaped to look like equity prices, F&O bars keep their marker and are refused.
+    shaped = bars.assign(symbol="NSE:RELIANCE", date=bars["session_date"])[
+        ["symbol", "date", "open", "high", "low", "close"]
+    ]
+    assert shaped.attrs["dsc_frame"] == "nse_fo_prices"
+    for prices in (bars, shaped):
+        with pytest.raises(IncompatibleAdjustmentError, match="futures or options"):
+            adjust_prices(prices, pd.DataFrame(), price_basis="raw", convention="split_adjusted")
+
+
 def test_fo_calculations_never_assume_a_contract_size():
     from dsc_datalake import (
         UnresolvedContractTermsError,

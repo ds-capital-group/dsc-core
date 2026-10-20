@@ -47,6 +47,26 @@ def test_fo_contract_entries_stay_limited_with_reviewable_evidence():
             assert (root / reference).is_file(), reference
 
 
+def test_fo_price_entries_stay_limited_with_reviewable_evidence():
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent
+    entries = load_registry()
+    for name in ["futures_prices", "options_prices"]:
+        entry = entries[name]
+        assert entry.issue == "DSC-33" and entry.status == "Limited"
+        assert entry.metadata["license"] is None and entry.prohibited_uses
+        assert entry.metadata["price_basis"].startswith("raw")
+        assert "get_fo_prices" in entry.metadata["consumer_api"]
+        assert set(entry.metadata["keys"]) == {"contract_id", "session_date"}
+        for reference in entry.evidence.values():
+            assert (root / reference).is_file(), reference
+    assert "roll_mapping" not in entries["futures_prices"].metadata["schema"]  # second PR
+    session = entries["nse_fo_session_contracts"].metadata
+    assert session["schema_version"] == 2 and "settlement_price" in session["schema"]
+    assert "Not a price dataset" not in session["price_basis"]
+
+
 def test_runtime_catalogue_ids_match_builtins(tmp_path):
     entries = load_registry()
     for name in DataLake(root=tmp_path).list_datasets().dataset:

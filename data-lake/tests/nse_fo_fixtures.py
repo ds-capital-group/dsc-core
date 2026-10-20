@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from nse_calendar_fixtures import master_json
 from nse_equity_fixtures import CalendarFiles, serve_session, zip_of
 
 from dsc_datalake.datasets import (
@@ -22,6 +23,7 @@ from dsc_datalake.datasets import (
 )
 from dsc_datalake.sources.nse_bhavcopy import NseBhavcopySource
 from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource
+from dsc_datalake.sources.nse_exchange_calendar import master_url as calendar_url
 from dsc_datalake.sources.nse_fo_contracts import (
     NseFoContractMasterSource,
     NseFoSessionContractsSource,
@@ -91,6 +93,21 @@ class Contract:
     trading_symbol: str | None = None
     underlying_token: int = 26000
     actual_expiry: str | None = None
+    # Session-file prices and counts as NSE writes them; "" writes an empty field.
+    open: str = "10"
+    high: str = "11"
+    low: str = "9"
+    close: str = "10"
+    last: str = "10"
+    prev: str = "10"
+    underlying_price: str = "1000"
+    settle_price: str = "10"
+    oi: str = "100"
+    chg_oi: str = "0"
+    volume: str = "5"
+    turnover: str | None = None
+    """Rupees in UDiFF files ("500" by default), lakhs in legacy files ("1.5")."""
+    trades: str = "3"
 
     def but(self, **changes) -> "Contract":
         return replace(self, **changes)
@@ -155,8 +172,9 @@ def udiff_session_file(day: str, contracts, *, segment="FO", trade_day=None) -> 
         strike = f"{float(c.strike):.2f}" if c.strike is not None else ""
         fields = [trade_day or day, day, segment, "NSE", UDIFF_CODES[c.instrument], c.token, ""]
         fields += [c.symbol, "", c.expiry, c.actual_expiry or c.expiry, strike, c.side or ""]
-        fields += [c.name]
-        fields += ["10", "11", "9", "10", "10", "10", "1000", "10", "100", "0", "5", "500", "3"]
+        fields += [c.name, c.open, c.high, c.low, c.close, c.last, c.prev, c.underlying_price]
+        fields += [c.settle_price, c.oi, c.chg_oi, c.volume]
+        fields += ["500" if c.turnover is None else c.turnover, c.trades]
         fields += ["F1", c.lot, "", "", "", "", ""]
         lines.append(",".join(str(f) for f in fields))
     return zip_of(f"BhavCopy_NSE_FO_0_0_0_{day.replace('-', '')}_F_0000.csv", lines)
@@ -168,9 +186,10 @@ def legacy_session_file(day: str, contracts, *, extra_lines=(), trade_day=None) 
     for c in contracts:
         expiry = pd.Timestamp(c.expiry).strftime("%d-%b-%Y")
         strike, side = (c.strike, c.side) if c.strike is not None else ("0", "XX")
-        lines.append(
-            f"{c.instrument},{c.symbol},{expiry},{strike},{side},10,11,9,10,10,5,1.5,100,0,{stamp},"
-        )
+        turnover = "1.5" if c.turnover is None else c.turnover
+        fields = [c.instrument, c.symbol, expiry, strike, side, c.open, c.high, c.low, c.close]
+        fields += [c.settle_price, c.volume, turnover, c.oi, c.chg_oi, stamp]
+        lines.append(",".join(str(f) for f in fields) + ",")
     lines += list(extra_lines)
     name = "fo" + pd.Timestamp(day).strftime("%d%b%Y").upper() + "bhav.csv"
     return zip_of(name, lines)
@@ -198,6 +217,18 @@ def serve_day(http, session: str, previous: str, contracts, *, master_contracts=
 def serve_cm(http, day: str, rows):
     """A CM bhavcopy for underlying resolution; rows are equity-fixture `bar(...)` dicts."""
     return serve_session(http, day, rows)
+
+
+HOLIDAYS_2023 = [("25-Dec-2023", "Christmas")]
+"""A small 2023 list (the real Christmas holiday) so late-December 2023 sessions are `open`."""
+
+
+def calendar_with_2023() -> CalendarFiles:
+    """The usual recorded calendars plus `HOLIDAYS_2023`, for the legacy-to-UDiFF switch."""
+    files = CalendarFiles()
+    for kind in ("trading", "clearing"):
+        files.payloads[calendar_url(kind, 2023)] = master_json(HOLIDAYS_2023)
+    return files
 
 
 def fo_lake(make_lake, clock, http, calendar_files: CalendarFiles | None = None, *, cm=True):

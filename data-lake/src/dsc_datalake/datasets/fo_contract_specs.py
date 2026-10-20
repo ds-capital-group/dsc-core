@@ -57,6 +57,8 @@ BEFORE_ARCHIVE = "before_archive"
 PREVIOUS_SESSION_UNKNOWN = "previous_session_unknown"
 CALENDAR_UNAVAILABLE = "calendar_unavailable"
 BEFORE_SEGMENT = "before_fo_segment"
+NOT_REQUESTED = "not_requested"
+"""Master status of a price-only run: no master was asked for, so nothing is missing."""
 FO_UNRESOLVED_STATUSES = frozenset({BEFORE_ARCHIVE, PREVIOUS_SESSION_UNKNOWN, CALENDAR_UNAVAILABLE})
 """No file can be named for the day (outside the archive or no previous session): reported."""
 
@@ -1117,7 +1119,8 @@ def _decimal(value, name: str) -> Decimal:
     if isinstance(value, bool):
         raise ValueError(f"{name} can't be a boolean")
     try:
-        number = Decimal(repr(value) if isinstance(value, float) else str(value))
+        # float() first: numpy 2 writes repr(np.float64(1.5)) as "np.float64(1.5)".
+        number = Decimal(repr(float(value)) if isinstance(value, float) else str(value))
     except InvalidOperation:
         raise ValueError(f"{name} must be a number, not {value!r}") from None
     if not number.is_finite():
