@@ -1084,8 +1084,9 @@ pin = lake.snapshot_fo_contracts("2024-10-25", "2024-10-28")
 `examples/nse_fo_contracts.py` runs every step below against real NSE files (one notebook
 cell per `# %%` block). This is contract reference data for NSE index and stock futures and
 options; daily prices are in [NSE futures and options daily
-prices](#nse-futures-and-options-daily-prices). Continuous futures, rolls, margins and Greeks
-are not here.
+prices](#nse-futures-and-options-daily-prices) and rolls in [NSE futures roll maps and
+continuous series](#nse-futures-roll-maps-and-continuous-series). Margins and Greeks are not
+here.
 
 ### Where the terms come from
 
@@ -1346,8 +1347,8 @@ same = lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-31", snapshot_id=pin)
 
 `examples/nse_fo_prices.py` runs these against real NSE files (one notebook cell per `# %%`
 block). Scope: NSE index and stock futures and options, **daily only**, including contracts
-that have since expired. Intraday bars, bid/ask, Greeks, implied volatility, continuous
-futures and rolls are not here.
+that have since expired. Intraday bars, bid/ask, Greeks and implied volatility are not here;
+rolls and continuous futures are in [the next section](#nse-futures-roll-maps-and-continuous-series).
 
 `get_fo_prices(underlying, start, end, *, contracts=None, instrument=None, expiry=None,
 option_type=None, strike=None, with_specs=False, resolve_underlying=None,
@@ -1507,6 +1508,189 @@ sample, not a completeness audit.
 settlement prices beyond the expiry-session field; open interest in contracts before 2024
 (legacy files publish no session lot); rights to use or redistribute NSE data.
 
+## NSE futures roll maps and continuous series
+
+```python
+from dsc_datalake import DataLake
+
+lake = DataLake()
+rolls = lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-29")  # roll on each expiry session
+early = lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-29", sessions_before=2)
+by_oi = lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-29", rule="open_interest")
+series = lake.get_continuous_futures(
+    "NIFTY", "2024-10-21", "2024-11-29", units=75, adjustment="difference"
+)  # 75 underlying units held throughout: 3 contracts of 25
+pin = lake.snapshot_fo_contracts("2024-09-06", "2024-11-29")  # cover the 45-day warm-up
+same = lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-29", units=75, snapshot_id=pin)
+```
+
+`examples/nse_fo_rolls.py` runs these against real NSE files. They answer which future to hold
+on each session and when to switch, decided only from earlier sessions, and what holding it
+earned at NSE's daily settlement prices. Nothing is stored: both calls read the same session
+files, prior contract masters and FO calendar as `get_fo_prices(with_specs=True)`.
+
+**Theoretical settlement rebalances, never trades.** Every switch is assumed to happen at the
+roll session's settlement price on both contracts. There is no slippage, spread, fees, taxes,
+margin, physical delivery or check that a whole number of contracts could be traded
+(`attrs["execution_model"]`, `attrs["executable"] = False`). The actual contracts stay the
+source of truth: each row carries the held contract and its own settlement price.
+
+**Scope.** Index and stock futures get roll maps from 2015-01-01. Continuous series and PnL
+are for index futures only: NSE adjusts stock futures for bonuses, splits and extraordinary
+dividends, and those adjustments are not reviewed evidence yet
+([DSC-43](https://linear.app/devesh-shah/issue/DSC-43)). Options never roll.
+
+`get_fo_roll_map(underlying, start, end, *, rule="expiry", sessions_before=0,
+probe_unknown_weekends=False, cache="normal", snapshot_id=None, as_of=None)` and
+`get_continuous_futures(underlying, start, end, *, units, rule="expiry", sessions_before=0,
+adjustment="none", ...)` (same remaining options) return one row per session in [start, end]
+that lists at least one future of `underlying` (one symbol).
+
+**What a row means.** `held_contract_id` is the position at the session's open, held from the
+previous settlement. `roll=True` means it moves into `target_contract_id` at this session's
+settlement. `held_after_contract_id` is the position after the settlement.
+
+**The rules.**
+
+- `rule="expiry"` rolls on the first session where at most `sessions_before` (0 to 15) FO
+  sessions *provably* remain before the held contract's last trading date. Sessions are counted
+  with the FO calendar as NSE had published it by 00:00 India time on the decision day; a day
+  the lake can't prove closed counts as a possible session. `sessions_before=0` rolls on the
+  expiry session at the final settlement, in every year.
+- `rule="open_interest"` rolls on a crossover of `open_interest_contracts`: the next contract
+  strictly greater on the previous session, after being less than or equal on an earlier
+  resolved session of the same holding. A lead at the start of a holding is not a crossover.
+  The expiry rule with the same `sessions_before` is always the backstop. Legacy files (before
+  2024) have no lot, so their contract counts are null and only the backstop rolls. Contract
+  counts are not exposure: in January 2025 the 25-lot January future and the 75-lot February
+  future crossed in contracts only on the expiry session, two sessions after underlying units.
+- The holding is always the nearest or second-nearest future; a rule never rolls further out.
+
+**No future information.** The decision for session D, and the contract it rolls into, come
+from the previous session's file (S): its futures, their expiries and open interest. D's own
+file only supplies the settlement prices the switch trades at; a contract first listed on D is
+never D's target. Extending `end`, or changing anything after D, never changes rows up to D.
+
+**Warm-up and canonical rows.** Every call reads from `start` - 45 days (never before
+2015-01-01). After an expiry the holding is always the nearest unexpired future, whatever path
+led there, so rows after the warm-up's first expiry are `state_basis="canonical"` and the same
+for any `start`. Rows before such an expiry are `query_start`. Only `continuous_price`,
+`adjustment_offset`, `adjustment_factor` and `stretch_start` on the first row depend on
+`start`.
+
+**Calendar evidence.** `sessions_left_min`/`sessions_left_max` bound the sessions left. The
+window decides only when the bounds agree; otherwise the row is `unresolved:sessions_unknown`
+and the position holds. `calendar_basis` is `point_in_time` (2019 onward), `no_publication_evidence`
+(2015-2018: NSE's holiday lists for those years are not reviewed, so every day counts as a
+possible session and rolls with `sessions_before > 0` can come up to a few sessions late; see
+[DSC-42](https://linear.app/devesh-shah/issue/DSC-42)) or `calendar_unavailable`.
+`provisional=True` marks rows whose window reaches days the lake's calendar doesn't have yet
+(after today, or an unavailable year); they can change once those days are stored.
+
+**Execution.** A triggered roll is latched to its target (an open-interest reversal doesn't
+cancel it) and trades when D's file has settlements for both contracts. Otherwise the row says
+`pending:held_settlement_missing`, `pending:target_settlement_missing`,
+`pending:target_not_listed`, `pending:no_successor` or `pending:duplicate_expiry` and tries
+again on the next session. If the held contract's expiry session passes first, it settles
+there and the row says `failed:<reason>`.
+
+**Links.** A contract NSE re-dates keeps the position (`link="expiry_revised"`) only when the
+amendment report says `expiry_revised`, `reviewed` and `exact`, as for BANKNIFTY on 29-Feb-2024
+and 1-Jan-2025. A lot change of the held index future is `link="lot_revision"` (`reviewed` or
+`unexplained`): exposure in units is unchanged and the contract count is recomputed.
+
+**Breaks.** The first session where the position can't be continued is a restart row with
+`break_reason`: `held_contract_absent` (missing from a valid file before expiry, with no
+accepted re-dating; every legacy re-dating, as legacy files have no tokens),
+`roll_failed`, `no_successor` or `held_expired_unobserved`. Its PnL is null; the position
+re-enters at that row's settlement in the nearest future S lists that the rule wouldn't
+immediately roll out of (never between two contracts with one expiry). Failed files raise
+`FetchFailedError`; there is no partial output.
+
+**PnL** (in `get_continuous_futures`). `units` is a constant, signed exposure in underlying
+units (75 = 3 NIFTY contracts of 25; negative is short).
+
+- `pnl_points = settlement_price - reference_price`, where the reference is the held contract's
+  last priced settlement (following re-datings) or its entry settlement. A missing price is
+  null, never a zero move; the next priced row spans the gap (`pnl_status="spans_sessions"`,
+  `pnl_from_session` names the reference).
+- `pnl_inr = round(pnl_points x units x value_per_price_unit, 2)`, null with
+  `pnl_inr_status="terms_unresolved:..."` when the session's reviewed terms don't prove the value
+  per point (always before 2024-02-05).
+- The switch itself is never PnL: `roll_basis_points` (incoming minus outgoing settlement on
+  the roll session) is reported separately. Summed over one holding, `pnl_inr` equals
+  `fo_notional` at exit minus `fo_notional` at entry; it is never compared across a roll.
+- `contracts_held = units / units_per_contract`. When it isn't whole (a roll into another lot,
+  or an NSE lot conversion), `contracts_not_whole=True` and `fo_fractional_contracts` is logged:
+  Indian futures trade only whole contracts, so that position is theoretical. It is never
+  rounded.
+
+**Continuous price** (`adjustment` none, difference or ratio), forward-anchored at the first
+returned row (or a restart's entry price):
+
+| adjustment | `continuous_price` |
+| --- | --- |
+| `none` | the held contract's settlement |
+| `difference` | previous continuous price + `pnl_points` |
+| `ratio` | previous continuous price x `settlement_price / reference_price` |
+
+`adjustment_offset = continuous_price - P` and `adjustment_factor = continuous_price / P`,
+where P is the settlement of the contract held after that row (the target on a roll row). They
+change only on roll rows. To back-adjust to session X: `continuous_price - offset(X)` or
+`continuous_price / factor(X)`, which equals the actual contract price on X. A row with a
+missing price has no continuous value (it is never carried forward); each break starts a new
+stretch (`stretch_start=True`).
+
+**Columns.** Roll map: `session_date, underlying_symbol, instrument, held_contract_id,
+held_contract_key, held_expiry_date, linked_from_contract_id, target_contract_id,
+target_contract_key, target_expiry_date, held_after_contract_id, held_after_contract_key,
+roll, decision_session, trigger, decision_status, execution_status, sessions_left_min,
+sessions_left_max, provisional, calendar_basis, held_oi_contracts, target_oi_contracts, link,
+link_status, link_evidence, break_reason, state_basis, session_evidence_url,
+session_evidence_sha256, session_revision_id, decision_evidence_sha256, master_sha256,
+available_at, availability_basis, roll_rule, roll_version, evidence_version`. The continuous
+frame adds `settlement_price, target_settlement_price, roll_basis_points, reference_price,
+pnl_from_session, units, units_per_contract, contracts_held, contracts_not_whole, pnl_points,
+value_per_price_unit, pnl_inr, pnl_status, pnl_inr_status, continuous_price,
+adjustment_offset, adjustment_factor, stretch_start`. Exact Arrow types are `ROLL_MAP_SCHEMA`
+and `CONTINUOUS_SCHEMA` in `datasets/fo_rolls.py`; `attrs["units"]` names every unit.
+
+| Column | Values |
+| --- | --- |
+| `trigger` | `sessions_window`, `oi_crossover`, `backstop`, or null |
+| `decision_status` | `hold`, `triggered`, `latched`, `entry`, `no_crossover:lead_at_holding_start`, `unresolved:<reasons>` (`sessions_unknown`, `expiry_conflict`, `oi_missing:held`, `oi_missing:target`, `duplicate_expiry`, `no_decision_session`) |
+| `execution_status` | `none`, `executed`, `entered`, `pending:<reason>`, `failed:<reason>`, `not_entered:<reason>` |
+| `pnl_status` | `ok`, `spans_sessions`, `price_missing`, `series_start`, `break`, `no_position` |
+
+**Lineage.** Every row names the session file behind its prices, the decision session's file
+(`decision_evidence_sha256`), the prior master behind its terms (`master_sha256`), the
+circular behind a link, and `available_at`, the latest lake commit among them.
+
+**Errors.** `ValueError` for an unknown `rule` or `adjustment`, `sessions_before` outside 0..15,
+`units` that is zero, a bool or not whole, a non-string `underlying`, a `start` before
+2015-01-01, a stock future in `get_continuous_futures`, or a pin made under another roll or
+evidence version or not covering the warm-up. `UnknownIdentityError` when valid files list no
+future on the underlying. A range with no session (a weekend) returns a typed empty frame
+without reading anything.
+
+**Pins.** `snapshot_fo_contracts` records `roll_version`. Pin from `start` - 45 days so the
+warm-up is inside the pin; a pin from before roll maps existed is refused by the roll calls (and
+still works for prices and specs). `as_of` and `cache="offline"` work as for prices.
+
+### What was checked (rolls)
+
+The [rolls sample](evidence/dsc-33-fo-rolls-sample.json) checks every case against raw NSE
+CSVs read with pandas: the NIFTY October to November 2024 roll with `sessions_before` 0 and 2
+(per-leg PnL equal to raw settlements and to `fo_notional`), the open-interest crossover in
+October 2024 and January 2025, the January 2025 roll from a 25-lot into a 75-lot future with 75
+and 25 units, the April 2024 lot conversion, the BANKNIFTY re-datings of 29-Feb-2024 and
+1-Jan-2025, a 2015 legacy roll, a 2018 window against a 2019 window, start and end invariance,
+an offline restart and a pinned read. `examples/nse_fo_rolls_reconciliation.py` re-creates it;
+`uv run pytest -m live tests/test_fo_rolls_live.py` is a short live check.
+
+**Not covered:** stock-futures continuous series and PnL (DSC-43); exact session counts for
+2015-2018 (DSC-42); fills, costs, margin and delivery; sessions other than those sampled.
+
 ## Onboarding registry
 
 ```python
@@ -1577,7 +1761,7 @@ logging.basicConfig(level=logging.INFO)
 | --- | --- |
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale` |
+| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts` |
 | ERROR | `data_rejected` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
@@ -1610,7 +1794,12 @@ or prior contract master can't be named or read without failing: before the arch
 previous session the calendar can't decide, or an unknown weekend. Fields from them stay
 unresolved. Price-only calls request no masters, so only session files count there. The
 message names the report to read: `fo_contract_coverage` for contract calls,
-`fo_price_coverage` for price calls.
+`fo_price_coverage` for price and roll calls.
+
+`fo_roll_provisional` (from the roll calls) lists rows whose roll window reaches days the
+lake's calendar doesn't have yet; they can change once those days are stored.
+`fo_fractional_contracts` (from `get_continuous_futures`) lists sessions where the constant
+`units` exposure isn't a whole number of contracts, so the position is theoretical there.
 
 ## Where the data lives
 
@@ -1683,8 +1872,12 @@ lake won't ask for those days again.
   weekly option cycles and unreviewed stock lot changes are not covered. See
   [What was checked](#what-was-checked-1).
 - F&O daily prices are raw, daily and unadjusted; open interest in contracts needs a session
-  lot (from 2024); option turnover is notional; continuous futures and rolls are not built yet.
-  Only a sample is reconciled (see [What was checked](#what-was-checked-2)).
+  lot (from 2024); option turnover is notional. Only a sample is reconciled (see
+  [What was checked](#what-was-checked-2)).
+- Futures rolls and continuous series are theoretical settlement rebalances (no fills, costs,
+  margin or delivery). Continuous series and PnL cover index futures only (stock adjustments:
+  DSC-43); session counts in 2015-2018 are conservative (DSC-42); open-interest rolls before
+  2024 fall back to the expiry rule. See [the rolls section](#nse-futures-roll-maps-and-continuous-series).
 - The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2019-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
 - v1 stores data only on this computer.

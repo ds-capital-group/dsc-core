@@ -19,7 +19,8 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | `nse_fo_contract_master` | DSC-32 | Limited | Parse NSE's end-of-day contract master; reconcile lot and token with the next session's bhavcopy and dated circulars; never cache a missing file on an open or unknown FO session. |
 | `nse_fo_session_contracts` | DSC-32 | Limited | Contract identity and raw daily prices (schema v2, DSC-33) from legacy and UDiFF F&O bhavcopies; UDiFF lot and token; values stored as published. |
 | `futures_specifications` | DSC-32 | Limited | Validate contract value and tick PnL, specification changes, delivery cutoffs and expiry calendars. A query over the F&O files, not a stored dataset. |
-| `futures_prices` | DSC-33 | Limited | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. Daily bars delivered; roll mappings pending. A query over `nse_fo_session_contracts`, not a stored dataset. |
+| `futures_prices` | DSC-33 | Limited | Retain daily actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions. Daily bars of the actual contracts; rolls are `futures_roll_mappings`. A query over `nse_fo_session_contracts`, not a stored dataset. |
+| `futures_roll_mappings` | DSC-33 | Limited | Causal roll maps (N sessions before expiry; open-interest crossover in contracts), continuous series and per-leg settlement PnL at constant underlying units; reviewed re-datings linked; theoretical rebalances, never executable. Index futures only for series and PnL (stock: DSC-43). A query, not a stored dataset. |
 | `options_specifications` | DSC-32 | Limited | Verify expiry/strike/side, historical lot/tick changes and settlement terms. A query over the F&O files, not a stored dataset. |
 | `options_prices` | DSC-33 | Limited | Reconcile daily active/expired calls and puts; distinguish traded premium, settlement and missing/untraded contracts. A query over `nse_fo_session_contracts`, not a stored dataset. |
 | `earnings_events` | DSC-34 | Proposed | Preserve original schedules and revisions; test after-close/weekend availability and uncertain timestamps. |
@@ -38,8 +39,7 @@ options, including expired contracts. Prefer public NSE CM/F&O date/segment arch
 coverage/rights and parse both legacy/UDiFF formats. Download on demand and reuse each file
 across instruments; no daily refresh. Reference/events retain native validity and availability
 timestamps. Intraday/tick feeds and intraday resampling are deferred. The DSC-33 daily F&O
-bars are delivered as queries over the stored session files; futures roll mappings are still
-proposed.
+bars and the futures roll mappings are delivered as queries over the stored session files.
 
 ## Common acceptance gate
 
@@ -338,8 +338,26 @@ restarted lake and a pin read the same bars.
 
 **Technical and data gaps:** a sample only; legacy units before 2015 unaudited; open interest
 in contracts needs a session lot (UDiFF, from 2024); option turnover is notional; final
-settlement prices beyond the expiry-session field are not ingested; futures roll mappings and
-continuous series are the second DSC-33 delivery.
+settlement prices beyond the expiry-session field are not ingested.
 
 **Ownership and permitted-use gaps** are unresolved as for every NSE source. Readiness stays
 Limited for `futures_prices` and `options_prices`.
+
+### `futures_roll_mappings` (DSC-33)
+
+Built on read from the futures rows of the session files, each session's prior contract
+master, the FO calendar as published by each decision day and the reviewed amendment report.
+A decision for session D uses only the previous session's file; D's file prices the switch.
+The [rolls sample](evidence/dsc-33-fo-rolls-sample.json) recomputes every case from the raw NSE
+CSVs: the NIFTY October to November 2024 rolls with per-leg PnL equal to raw settlements and to
+`fo_notional`, the October 2024 and January 2025 open-interest crossovers, a 25-lot into 75-lot
+roll, the April 2024 lot conversion, the BANKNIFTY re-datings of 29-Feb-2024 and 1-Jan-2025, a
+2015 legacy roll, 2018 against 2019 windows, start and end invariance, an offline restart and a
+pinned read.
+
+**Gaps:** theoretical settlement rebalances only (no fills, costs, margin or delivery);
+continuous series and PnL for index futures only until stock-futures adjustments are reviewed
+([DSC-43](https://linear.app/devesh-shah/issue/DSC-43)); 2015-2018 session counts are
+conservative until calendar publication evidence exists
+([DSC-42](https://linear.app/devesh-shah/issue/DSC-42)); open-interest rolls before 2024 fall
+back to the expiry rule. Readiness stays Limited.

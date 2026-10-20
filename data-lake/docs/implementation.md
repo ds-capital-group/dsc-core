@@ -33,6 +33,9 @@ flowchart TD
     FoSpecs --> FoEvidence["sources/nse_fo_evidence.py: reviewed circulars"]
     DataLake --> FoPrices["datasets/nse_fo_prices.py: F&O daily bars on read"]
     FoPrices --> FoFiles
+    DataLake --> FoRolls["datasets/fo_rolls.py: roll maps, continuous series, PnL on read"]
+    FoRolls --> FoPrices
+    FoRolls --> FoSpecs
 ```
 
 | File | Its job |
@@ -65,6 +68,7 @@ flowchart TD
 | `datasets/nse_fo_prices.py` | Pure logic for daily F&O bars: `FO_UNITS`, `FO_BAR_SCHEMA`, `build_fo_bars` (untraded rows, zero markers, settlement rules, unit normalisation), `SPEC_JOIN_COLUMNS` and `FoPriceCoverage`/`build_fo_price_coverage`. Stores nothing. |
 | `sources/nse_fo_evidence.py` | Hand-reviewed, hash-pinned F&O circulars: index symbols, value per point, lot revisions, the RELIANCE bonus adjustment, expiry re-datings (one deferred) and monthly-futures weekday rules. |
 | `datasets/fo_contract_specs.py` | Pure logic: merge a session's files, build specs with statuses, aliases, amendments, and the `fo_notional`/`fo_tick_value`/`fo_premium_value`/`requires_delivery` calculations. Stores nothing. |
+| `datasets/fo_rolls.py` | Pure logic for futures rolls: `RollInputs`, the roll state machine (`build_roll_map`), PnL and the forward-anchored series (`build_continuous_futures`), `ROLL_MAP_SCHEMA`, `CONTINUOUS_SCHEMA`, `ROLL_VERSION`. Stores nothing. |
 
 Rule of thumb: `Cache` knows nothing about stocks or Yahoo, and `DataLake` knows nothing about
 how caching works. Anything specific to one kind of data goes into its `Dataset` definition
@@ -700,6 +704,42 @@ is stored, for the reason in decision 38.
 - **Adjustment.** `_check_basis` refuses `attrs["dsc_frame"] == "nse_fo_prices"` as well as F&O
   columns, so bars reshaped to look like equity prices can't be equity-adjusted.
 
+## Futures rolls are built when reading
+
+`get_fo_roll_map` and `get_continuous_futures` call `_fo_roll_inputs`, then the pure builders
+in `datasets/fo_rolls.py`.
+
+- **Inputs.** `_fo_roll_inputs` refuses a bad underlying or a start before `ROLLS_FROM`,
+  returns nothing when the FO calendar proves the whole range closed (a weekend reads no
+  warm-up), checks a pin's `roll_version` and that it covers the warm-up, then runs one
+  `_fo_run` from `start - ROLL_WARMUP_DAYS` with masters and the evidence version on. Bars are
+  the futures rows of that run, joined with per-session terms (`_fo_join_specs`, no CM
+  lookups); the calendar is `_fo_expiry_calendar`; amendments are `_fo_amendments` over the
+  run's futures observations, exactly as `fo_contract_coverage` builds them.
+- **State machine** (`_simulate`). Per session D with previous session S: candidates are S's
+  futures with expiry on or after D, carried through reviewed exact re-datings on D; the
+  start-of-session holding is the previous row's `held_after`, its re-dated successor, or a
+  break. A held nearest future is decided by `_decide` (the window from `_Calendar.window`,
+  then the OI crossover); a trigger latches the target from S's candidates; `_pending` names
+  why it can't trade at D's settlement. Entries and restarts use `_entry_pick`. `canonical`
+  turns on after the first expiry session processed.
+- **PnL and series** (`_pnl`, `_continuous`) run over the same rows; the reference price is
+  carried across re-datings and reset by rolls, entries and closed positions. Warm-up rows are
+  computed (they supply the first returned row's reference) and then dropped.
+- **Calendar windows.** `_Calendar.window(D, expiry)` counts days after D: open and published
+  by M counts in both bounds, closed in neither, anything else only in the max. A missing row
+  marks the row `provisional`; a row with no publication time marks
+  `no_publication_evidence`.
+- **Lot.** `_lot` uses the verified `units_per_contract`, never a lot whose evidence conflicts,
+  else the session file's lot; legacy rows have none, so `contracts_held` is null there.
+- **Warnings** are logged by the lake calls, not the pure builders: `fo_roll_provisional` and
+  `fo_fractional_contracts`, once per call.
+- **Traps.** The warm-up must contain an expiry, or rows stay `query_start` (45 days covers
+  the longest gap between monthly expiries, re-datings included). A pin made with the query's
+  own `start` misses the warm-up and is refused with the start it needs. Re-dated contracts
+  get a new `contract_id`; without the amendment link they look like a held contract that
+  vanished.
+
 ## Corporate-action factors are computed when reading
 
 Factors are derived from stored evidence on each call, never stored, for the same reason as
@@ -809,6 +849,12 @@ and the folder README.
   price-only runs, selection, specs, coverage, pins and old versions; its rows mirror what the
   live probe found. `test_nse_fo_prices_live.py` is the opt-in live check and
   `examples/nse_fo_prices_reconciliation.py` wrote `docs/evidence/dsc-33-fo-prices-sample.json`.
+- `test_fo_rolls.py` pins every roll rule on synthetic bars (`roll_bars`, `roll_calendar`,
+  `Leg`, `redating` in `nse_fo_fixtures.py`), which keeps hundreds of sessions fast, then runs
+  the lake calls on synthetic NSE files over one shared module lake (`SharedLake`; serving the
+  45-day warm-up for every test was ~10 s each). Tests that count downloads or delete a file
+  get their own lake. `test_fo_rolls_live.py` is the opt-in live check and
+  `examples/nse_fo_rolls_reconciliation.py` wrote `docs/evidence/dsc-33-fo-rolls-sample.json`.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -1032,13 +1078,58 @@ you make a choice a future reader might otherwise undo.
     only in the master on the `find_fo_contracts` date may be in a later session file of the
     range; dropping it would hide those bars, and requiring it made the call raise. Its bars
     are returned where a file lists them and its absence is never an error.
+63. **Roll maps and continuous series are computed on read, versioned by `ROLL_VERSION`.**
+    They depend on the rule, the calendar evidence and the amendment report, all of which can
+    be re-reviewed; storing them would freeze one interpretation. Every row and pin carries
+    the version, and a pin made under another version (or before rolls existed) refuses.
+64. **"N sessions before expiry" counts sessions as NSE had published them.** The window uses
+    the FO calendar through `as_known_at` at 00:00 India time on the decision day; a day not
+    proven closed counts as a possible session, so a roll waits until at most N sessions
+    *provably* remain. Counting weekdays would ignore holidays; using today's revised holiday
+    list would let a later-declared holiday move an earlier roll. Rows whose window passes
+    the lake's calendar are `provisional`. 2015-2018 have no publication times (DSC-42).
+65. **The open-interest crossover compares `open_interest_contracts` and needs a prior
+    less-than-or-equal.** Decision 57 stands: no fallback to raw units. A lead at the start of
+    a holding is not a crossover, so the rule fires on an actual crossing. Contract counts
+    mislead across lot revisions (January 2025); that limit is documented, not patched.
+66. **Decisions and targets come only from the previous session's file.** The roll session's
+    bhavcopy is published after its close; letting it name the target (a contract listed only
+    that day) or decide the trigger would use post-close information. It only prices the
+    switch.
+67. **A canonical warm-up makes rows independent of `start`.** After an expiry the holding is
+    the nearest future whatever path led there, so 45 days of warm-up always reach one; without
+    it, overlapping calls disagreed about contracts, rolls and PnL on the same date.
+68. **Exposure is constant in underlying units; non-whole contracts are warned, never
+    rounded.** Rounding would change the exposure the PnL reports; NSE itself keeps units
+    across index lot conversions. Whole contracts per leg would make exposure jump at every
+    roll into another lot.
+69. **Continuous prices are forward-anchored per stretch.** Back-adjusting from the end lets
+    later rolls change earlier levels (future information). Offsets and factors, defined on
+    the holding after each settlement, let a caller back-adjust knowingly. Missing prices stay
+    null; a break starts a new stretch.
+70. **Continuous series and PnL are index futures only.** Stock futures change price and lot
+    (or only price, for extraordinary dividends) on NSE's corporate-action adjustments; only
+    the RELIANCE bonus is reviewed, so a series would show moves that never happened (DSC-43).
+71. **Roll calls always read masters and check the evidence version.** Re-datings are linked
+    only through the same `_fo_amendments` path as `fo_contract_coverage` (session plus master
+    observations, the spec conflicts), so no second, weaker amendment rule exists.
+72. **Failed files raise; identity breaks restart on explicit rows.** A partial series over a
+    failed file would look complete. An absent contract, failed roll or missing successor is a
+    restart row with null PnL, never a silent jump.
+73. **Rolls start at 2015-01-01.** Legacy unit conventions before 2015 are unaudited (DSC-33
+    evidence), so neither the range nor the warm-up reads earlier.
+74. **Counts written as whole decimals are accepted; the 2005 header and futures-side spellings
+    are exact aliases.** Every 2005 file wrote untraded counts as `0.0` and most spelled
+    `OPTION_TYP` as `OPTIONTYPE`; rejecting either lost whole days. Fractions, exponents and a
+    file with both header spellings still reject.
 
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
 broker transactions, historical universes so official NSE bars can be selected without
-survivorship bias); reviewed rights/demerger terms; futures roll mappings and continuous
-series over the daily F&O bars (second DSC-33 delivery), with older contract masters, stock
-lot revisions and settlement schedules if they can be sourced;
+survivorship bias); reviewed rights/demerger terms; reviewed stock-futures corporate-action
+adjustments so continuous series cover stock futures (DSC-43) and point-in-time 2015-2018
+calendar evidence (DSC-42), with older contract masters, stock lot revisions and settlement
+schedules if they can be sourced;
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

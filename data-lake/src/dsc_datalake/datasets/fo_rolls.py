@@ -52,6 +52,8 @@ ADJUSTMENTS = ("none", "difference", "ratio")
 MAX_SESSIONS_BEFORE = 15
 """Keeps the holding within the two nearest serial months, so a successor is always listed."""
 FUTURES = ("FUTIDX", "FUTSTK")
+POINT_DECIMALS = 8
+"""Settlements have at most two decimals; rounding differences removes float noise only."""
 NSE_FO_ROLL_MAP = "nse_fo_roll_map"
 NSE_CONTINUOUS_FUTURES = "nse_continuous_futures"
 EXECUTION_MODEL = (
@@ -693,7 +695,7 @@ def _pnl(rows: list[dict], inputs: RollInputs, units: int) -> None:
         elif ref_price is None:
             row["pnl_status"] = "no_reference"
         else:
-            row["pnl_points"] = price - ref_price
+            row["pnl_points"] = round(price - ref_price, POINT_DECIMALS)
             row["reference_price"] = ref_price
             row["pnl_from_session"] = ref_session
             row["pnl_status"] = "ok" if ref_session == previous_day else "spans_sessions"
@@ -716,7 +718,7 @@ def _pnl(rows: list[dict], inputs: RollInputs, units: int) -> None:
             ref_price = _value(after_row, "settlement_price")
             ref_session = row["session_date"]
             if row["roll"]:
-                row["roll_basis_points"] = ref_price - price
+                row["roll_basis_points"] = round(ref_price - price, POINT_DECIMALS)
         elif price is not None:
             ref_price, ref_session = price, row["session_date"]
         elif after is None:

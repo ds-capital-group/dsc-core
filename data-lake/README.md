@@ -143,6 +143,26 @@ and open interest in contracts needs the session's own lot (from 2024). See the
 [F&O price guide](docs/usage.md#nse-futures-and-options-daily-prices) and
 `examples/nse_fo_prices.py`.
 
+## NSE futures rolls and continuous series
+
+```python
+rolls = lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-29", sessions_before=2)
+by_oi = lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-29", rule="open_interest")
+series = lake.get_continuous_futures(
+    "NIFTY", "2024-10-21", "2024-11-29", units=75, adjustment="difference"
+)  # 75 underlying units throughout; PnL per leg at NSE's settlement prices
+```
+
+Which future to hold on each session and when to switch, decided only from the previous
+session's file and the FO calendar as published by then: N trading sessions before the last
+trading date, or an open-interest crossover in contracts with that backstop. A 45-day warm-up
+makes rows independent of `start`; reviewed re-datings continue the position; a contract that
+can't be continued restarts on an explicit row. Continuous prices are forward-anchored, PnL
+never includes the roll basis, and everything is a theoretical settlement rebalance, never a
+fill. Continuous series and PnL are for index futures only (stock adjustments: DSC-43). See the
+[rolls guide](docs/usage.md#nse-futures-roll-maps-and-continuous-series) and
+`examples/nse_fo_rolls.py`.
+
 ## Equity security identities
 
 ```python
@@ -527,11 +547,12 @@ src/dsc_datalake/
                       F&O contract-file sources; reviewed calendar and F&O circular evidence
   datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors,
                       official NSE equity bars and coverage (nse_equity_prices.py), F&O contract
-                      identity (nse_fo_contracts.py), specifications (fo_contract_specs.py) and
-                      daily F&O bars and coverage (nse_fo_prices.py)
+                      identity (nse_fo_contracts.py), specifications (fo_contract_specs.py),
+                      daily F&O bars and coverage (nse_fo_prices.py) and futures rolls,
+                      continuous series and PnL (fo_rolls.py)
 tests/                unit tests, plus live tests marked "live"
 examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, F&O prices,
-                      and the live reconciliations
+                      futures rolls, and the live reconciliations
 docs/                 usage guide and implementation notes
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
@@ -563,8 +584,10 @@ AGENTS.md             where agents should start
   option cycles, stock lot revisions and most stock corporate-action adjustments are not
   reviewed or ingested.
 - **F&O prices.** Daily, raw and unadjusted; only a sample is reconciled. Open interest in
-  contracts needs a session lot (from 2024), option turnover is NSE's notional value, and
-  continuous futures and rolls are not built yet.
+  contracts needs a session lot (from 2024) and option turnover is NSE's notional value.
+- **Futures rolls.** Theoretical settlement rebalances: no fills, costs, margin or delivery.
+  Continuous series and PnL cover index futures only (DSC-43); 2015-2018 session counts are
+  conservative (DSC-42); open-interest rolls before 2024 fall back to the expiry rule.
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 - **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed
@@ -579,4 +602,6 @@ These are planned as separate pieces of work:
 - An API layer on top of the library.
 - More datasets: mutual fund NAV history, the mutual fund scheme list, broker transactions, and
   historical universes, so official NSE bars can be selected without survivorship bias.
+- Reviewed stock-futures corporate-action adjustments, so continuous series cover stock futures
+  (DSC-43), and point-in-time 2015-2018 calendar evidence for exact session counts (DSC-42).
 - An MCP server so AI agents can query the lake. Ingestion stays on demand.

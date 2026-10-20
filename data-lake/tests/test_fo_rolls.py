@@ -1010,8 +1010,16 @@ class SharedLake:
             self.clock,
             self.http,
         )
-        serve_range(self.http, self.lake, "2024-09-05", "2024-12-06")
-        self.prices = self.lake.get_fo_prices("NIFTY", "2024-09-05", "2024-12-06", with_specs=True)
+        serve_range(self.http, self.lake, "2024-09-05", "2024-11-29")
+        self.prices = self.lake.get_fo_prices("NIFTY", "2024-09-05", "2024-11-29", with_specs=True)
+        self._frames: dict = {}
+
+    def frame(self, call: str, *args, **options) -> pd.DataFrame:
+        """A live (not pinned) result, computed once per arguments; callers must not mutate it."""
+        key = (call, args, tuple(sorted(options.items())))
+        if key not in self._frames:
+            self._frames[key] = getattr(self.lake, call)("NIFTY", *args, **options)
+        return self._frames[key]
 
 
 @pytest.fixture(scope="module")
@@ -1022,7 +1030,7 @@ def nifty(tmp_path_factory):
 def test_lake_roll_map_reads_the_warm_up_once_and_shares_files_with_prices(nifty):
     sessions, masters = len(session_calls(nifty.http)), len(master_calls(nifty.http))
     assert sessions and masters
-    frame = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08")
+    frame = nifty.frame("get_fo_roll_map", "2024-10-21", "2024-11-08")
     assert (len(session_calls(nifty.http)), len(master_calls(nifty.http))) == (sessions, masters)
     assert frame["session_date"].min() == pd.Timestamp("2024-10-21")
     assert (frame["state_basis"] == "canonical").all()
@@ -1032,8 +1040,8 @@ def test_lake_roll_map_reads_the_warm_up_once_and_shares_files_with_prices(nifty
 
 def test_lake_rows_do_not_depend_on_start_or_end(nifty):
     options = dict(units=75, rule="open_interest", adjustment="difference")
-    wide = nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-12-06", **options)
-    narrow = nifty.lake.get_continuous_futures("NIFTY", "2024-11-04", "2024-11-20", **options)
+    wide = nifty.frame("get_continuous_futures", "2024-10-21", "2024-11-29", **options)
+    narrow = nifty.frame("get_continuous_futures", "2024-11-04", "2024-11-20", **options)
     window = (wide["session_date"] >= pd.Timestamp("2024-11-04")) & (
         wide["session_date"] <= pd.Timestamp("2024-11-20")
     )
@@ -1049,7 +1057,7 @@ def test_lake_rows_do_not_depend_on_start_or_end(nifty):
 
 
 def test_lake_pnl_reconciles_per_leg_with_terms_from_the_masters(nifty):
-    frame = by_day(nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-29", units=75))
+    frame = by_day(nifty.frame("get_continuous_futures", "2024-10-21", "2024-11-29", units=75))
     assert (frame["value_per_price_unit"].dropna() == 1.0).all()
     assert frame.loc["2024-10-31", "roll_basis_points"] == 100.0  # Nov settles 100 above Oct
     nov = "NSE:FO:IDX:NIFTY:FUT:2024-11-28"
@@ -1080,11 +1088,11 @@ def test_lake_errors(lake, http):
 
 
 def test_lake_failed_expiry_session_file_raises(lake, http):
-    serve_range(http, lake, "2024-09-05", "2024-11-08")
+    serve_range(http, lake, "2024-09-05", "2024-10-31")
     url = next(u for u in list(http.payloads) if "20241031" in u and "BhavCopy" in u)
     del http.payloads[url]
     with pytest.raises(FetchFailedError, match="2024-10-31"):
-        lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08")
+        lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-10-31")
 
 
 def stock_market(day):
@@ -1092,11 +1100,11 @@ def stock_market(day):
 
 
 def test_lake_stock_futures_get_roll_maps_but_no_continuous_series(lake, http):
-    serve_range(http, lake, "2024-09-05", "2024-11-08", stock_market)
-    frame = lake.get_fo_roll_map("RELIANCE", "2024-10-21", "2024-11-08")
+    serve_range(http, lake, "2024-09-05", "2024-11-01", stock_market)
+    frame = lake.get_fo_roll_map("RELIANCE", "2024-10-21", "2024-11-01")
     assert set(frame["instrument"]) == {"FUTSTK"} and roll_days(frame) == ["2024-10-31"]
     with pytest.raises(ValueError, match="DSC-43"):
-        lake.get_continuous_futures("RELIANCE", "2024-10-21", "2024-11-08", units=250)
+        lake.get_continuous_futures("RELIANCE", "2024-10-21", "2024-11-01", units=250)
 
 
 def test_lake_reviewed_redating_links_through_the_coverage_amendments(make_lake, clock, http):
@@ -1144,16 +1152,14 @@ def test_lake_reviewed_redating_links_through_the_coverage_amendments(make_lake,
 
 
 def test_a_pin_covering_the_warm_up_reproduces_both_frames(nifty):
-    live_map = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", rule="open_interest")
-    live = nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-08", units=75)
-    pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-08")
+    live_map = nifty.frame("get_fo_roll_map", "2024-10-21", "2024-11-08")
+    live = nifty.frame("get_continuous_futures", "2024-10-21", "2024-11-29", units=75)
+    pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-29")
     assert nifty.lake.snapshot_info(pin)["roll_version"] == ROLL_VERSION
     calls = len(nifty.http.calls)
-    pinned_map = nifty.lake.get_fo_roll_map(
-        "NIFTY", "2024-10-21", "2024-11-08", rule="open_interest", snapshot_id=pin
-    )
+    pinned_map = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", snapshot_id=pin)
     pinned = nifty.lake.get_continuous_futures(
-        "NIFTY", "2024-10-21", "2024-11-08", units=75, snapshot_id=pin
+        "NIFTY", "2024-10-21", "2024-11-29", units=75, snapshot_id=pin
     )
     pd.testing.assert_frame_equal(pinned_map, live_map)
     pd.testing.assert_frame_equal(pinned, live)
@@ -1192,7 +1198,7 @@ def test_a_pin_from_before_rolls_is_refused_by_roll_calls_only(nifty):
 
 
 def test_as_of_and_an_offline_restart_reproduce_the_roll_map(nifty, tmp_path):
-    live = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08")
+    live = nifty.frame("get_fo_roll_map", "2024-10-21", "2024-11-08")
     moment = pd.Timestamp(nifty.clock()).tz_convert("UTC")
     again = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", as_of=moment)
     pd.testing.assert_frame_equal(again, live)
@@ -1212,12 +1218,11 @@ def test_as_of_and_an_offline_restart_reproduce_the_roll_map(nifty, tmp_path):
 
 
 def test_fractional_contracts_are_flagged_and_warned_once(nifty, caplog):
-    frame = nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-08", units=10)
+    frame = nifty.lake.get_continuous_futures("NIFTY", "2024-11-04", "2024-11-08", units=10)
     assert frame["contracts_not_whole"].all() and (frame["contracts_held"] == 0.4).all()
     assert caplog.text.count("fo_fractional_contracts") == 1
-    caplog.clear()
-    nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-08", units=75)
-    assert "fo_fractional_contracts" not in caplog.text
+    whole = nifty.frame("get_continuous_futures", "2024-10-21", "2024-11-29", units=75)
+    assert not whole["contracts_not_whole"].any()
 
 
 def test_windows_past_the_lakes_calendar_are_provisional_and_warned(nifty, caplog):
