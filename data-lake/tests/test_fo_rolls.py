@@ -14,9 +14,20 @@ from decimal import Decimal
 import pandas as pd
 import pyarrow as pa
 import pytest
-from nse_fo_fixtures import Leg, redating, roll_bars, roll_calendar, session_days
+from corporate_action_fixtures import FakeHttp
+from nse_fo_fixtures import (
+    Leg,
+    calendar_with_2023,
+    future,
+    redating,
+    roll_bars,
+    roll_calendar,
+    serve_days,
+    session_days,
+)
+from nse_fo_fixtures import fo_lake as build_fo_lake
 
-from dsc_datalake import fo_notional
+from dsc_datalake import FetchFailedError, UnknownIdentityError, fo_notional
 from dsc_datalake.datasets.fo_contract_specs import AMENDMENT_COLUMNS
 from dsc_datalake.datasets.fo_rolls import (
     CONTINUOUS_COLUMNS,
@@ -905,3 +916,296 @@ def test_continuous_frame_has_the_exact_schema_and_attrs():
 def test_bad_continuous_options_raise(options, message):
     with pytest.raises(ValueError, match=message):
         build_continuous_futures(make_inputs(), **options)
+
+
+# ----- Lake calls on synthetic NSE files -----
+
+NIFTY_EXPIRIES = [
+    "2024-08-29",
+    "2024-09-26",
+    "2024-10-31",
+    "2024-11-28",
+    "2024-12-26",
+    "2025-01-30",
+]
+
+
+@pytest.fixture
+def http():
+    return FakeHttp()
+
+
+@pytest.fixture
+def lake(make_lake, clock, http):
+    return build_fo_lake(make_lake, clock, http)
+
+
+def session_calls(http) -> list[str]:
+    return [u for u in http.calls if "BhavCopy_NSE_FO_" in u or "/DERIVATIVES/" in u]
+
+
+def master_calls(http) -> list[str]:
+    return [u for u in http.calls if "NSE_FO_contract_" in u]
+
+
+def nifty_market(day: str, symbol="NIFTY", expiries=NIFTY_EXPIRIES, lot=25, **changes):
+    """Three serial futures listed on `day`; settlements rise a point a day; next month's
+    contract count overtakes the near month three sessions before expiry."""
+    ordinal = (date.fromisoformat(day) - date(2024, 1, 1)).days
+    live = [e for e in expiries if e >= day][:3]
+    contracts = []
+    for rank, expiry in enumerate(live):
+        near_days = (date.fromisoformat(live[0]) - date.fromisoformat(day)).days
+        if rank == 0:
+            count = 400000 if near_days > 4 else 100000
+        elif rank == 1:
+            count = 50000 if near_days > 4 else 300000
+        else:
+            count = 1000
+        contracts.append(
+            future(
+                symbol,
+                expiry,
+                token=30000 + NIFTY_EXPIRIES.index(expiry) if expiry in NIFTY_EXPIRIES else 39999,
+                lot=lot,
+                start="2024-01-01",
+                settle_price=f"{24000 + 100 * rank + ordinal:.2f}",
+                close=f"{24000 + 100 * rank + ordinal:.2f}",
+                oi=str(count * lot),
+                **changes,
+            )
+        )
+    return contracts
+
+
+def open_days(lake, first: str, last: str) -> list[str]:
+    calendar = lake.get_exchange_calendar(first, last, segments="FO")
+    opened = calendar[calendar["trading_status"] == "open"]["session_date"]
+    return [d.strftime("%Y-%m-%d") for d in opened]
+
+
+def serve_range(http, lake, first: str, last: str, market=nifty_market) -> list[str]:
+    """Every open FO session in [first, last] with its prior master, like NSE's archive."""
+    before = (date.fromisoformat(first) - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+    days = open_days(lake, before, last)
+    pairs = [(d, p) for p, d in zip(days, days[1:], strict=False) if d >= first]
+    serve_days(http, pairs, market)
+    return [d for d, _ in pairs]
+
+
+class SharedLake:
+    """One lake filled once for the read-only lake tests (serving ~65 sessions is slow)."""
+
+    def __init__(self, root):
+        from datetime import datetime
+
+        from conftest import INDIA, FakeClock
+
+        from dsc_datalake import DataLake
+
+        self.http = FakeHttp()
+        self.clock = FakeClock(datetime(2025, 1, 10, 20, 0, tzinfo=INDIA))
+        self.lake = build_fo_lake(
+            lambda: DataLake(root=root, clock=self.clock, add_built_in_datasets=False),
+            self.clock,
+            self.http,
+        )
+        serve_range(self.http, self.lake, "2024-09-05", "2024-12-06")
+        self.prices = self.lake.get_fo_prices("NIFTY", "2024-09-05", "2024-12-06", with_specs=True)
+
+
+@pytest.fixture(scope="module")
+def nifty(tmp_path_factory):
+    return SharedLake(tmp_path_factory.mktemp("nifty") / "lake")
+
+
+def test_lake_roll_map_reads_the_warm_up_once_and_shares_files_with_prices(nifty):
+    sessions, masters = len(session_calls(nifty.http)), len(master_calls(nifty.http))
+    assert sessions and masters
+    frame = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08")
+    assert (len(session_calls(nifty.http)), len(master_calls(nifty.http))) == (sessions, masters)
+    assert frame["session_date"].min() == pd.Timestamp("2024-10-21")
+    assert (frame["state_basis"] == "canonical").all()
+    assert roll_days(frame) == ["2024-10-31"]
+    assert frame.attrs["evidence_version"] and frame["master_sha256"].notna().all()
+
+
+def test_lake_rows_do_not_depend_on_start_or_end(nifty):
+    options = dict(units=75, rule="open_interest", adjustment="difference")
+    wide = nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-12-06", **options)
+    narrow = nifty.lake.get_continuous_futures("NIFTY", "2024-11-04", "2024-11-20", **options)
+    window = (wide["session_date"] >= pd.Timestamp("2024-11-04")) & (
+        wide["session_date"] <= pd.Timestamp("2024-11-20")
+    )
+    relative = ["continuous_price", "adjustment_offset", "adjustment_factor", "stretch_start"]
+    pd.testing.assert_frame_equal(
+        narrow.drop(columns=relative).reset_index(drop=True),
+        wide[window].drop(columns=relative).reset_index(drop=True),
+    )
+    # The contract count overtakes three sessions before October's expiry: rolled from S.
+    row = by_day(wide).loc[roll_days(wide)[0]]
+    assert row.trigger == "oi_crossover" and row.roll
+    assert row.target_oi_contracts > row.held_oi_contracts
+
+
+def test_lake_pnl_reconciles_per_leg_with_terms_from_the_masters(nifty):
+    frame = by_day(nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-29", units=75))
+    assert (frame["value_per_price_unit"].dropna() == 1.0).all()
+    assert frame.loc["2024-10-31", "roll_basis_points"] == 100.0  # Nov settles 100 above Oct
+    nov = "NSE:FO:IDX:NIFTY:FUT:2024-11-28"
+    leg_reconciles(frame, nifty.prices, nov, "2024-10-31", "2024-11-28", 75)
+    assert (frame["pnl_inr_status"] == "ok").all()
+
+
+def test_lake_unknown_underlying_raises_after_a_valid_file(nifty):
+    with pytest.raises(UnknownIdentityError, match="NIFTTY"):
+        nifty.lake.get_fo_roll_map("NIFTTY", "2024-10-21", "2024-10-25")
+
+
+def test_lake_errors(lake, http):
+    for bad in (None, ["NIFTY"], ""):
+        with pytest.raises(ValueError, match="underlying"):
+            lake.get_fo_roll_map(bad, "2024-10-21", "2024-10-25")
+    with pytest.raises(ValueError, match="2015"):
+        lake.get_fo_roll_map("NIFTY", "2014-12-31", "2015-01-05")
+    with pytest.raises(ValueError, match="rule"):
+        lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-10-25", rule="calendar")
+    with pytest.raises(ValueError, match="units"):
+        lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-10-25", units=0)
+    with pytest.raises(ValueError, match="start must not be after end"):
+        lake.get_fo_roll_map("NIFTY", "2024-10-25", "2024-10-21")
+    assert http.calls == []  # all refused before any download
+    weekend = lake.get_continuous_futures("NIFTY", "2024-10-26", "2024-10-27", units=25)
+    assert weekend.empty and list(weekend.columns) == CONTINUOUS_COLUMNS
+
+
+def test_lake_failed_expiry_session_file_raises(lake, http):
+    serve_range(http, lake, "2024-09-05", "2024-11-08")
+    url = next(u for u in list(http.payloads) if "20241031" in u and "BhavCopy" in u)
+    del http.payloads[url]
+    with pytest.raises(FetchFailedError, match="2024-10-31"):
+        lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08")
+
+
+def stock_market(day):
+    return nifty_market(day, symbol="RELIANCE", lot=250, stock=True, settle="P")
+
+
+def test_lake_stock_futures_get_roll_maps_but_no_continuous_series(lake, http):
+    serve_range(http, lake, "2024-09-05", "2024-11-08", stock_market)
+    frame = lake.get_fo_roll_map("RELIANCE", "2024-10-21", "2024-11-08")
+    assert set(frame["instrument"]) == {"FUTSTK"} and roll_days(frame) == ["2024-10-31"]
+    with pytest.raises(ValueError, match="DSC-43"):
+        lake.get_continuous_futures("RELIANCE", "2024-10-21", "2024-11-08", units=250)
+
+
+def test_lake_reviewed_redating_links_through_the_coverage_amendments(make_lake, clock, http):
+    lake = build_fo_lake(make_lake, clock, http, calendar_with_2023())
+    bank = dict(underlying_token=26009, lot=15, start="2024-01-01")
+    expiries_before = ["2024-01-25", "2024-02-29", "2024-03-28", "2024-04-25"]
+    expiries_after = ["2024-03-27", "2024-04-24", "2024-05-29"]
+    tokens = {
+        "2024-01-25": 71000,
+        "2024-02-29": 71440,
+        "2024-03-28": 36611,
+        "2024-03-27": 36611,
+        "2024-04-25": 52220,
+        "2024-04-24": 52220,
+        "2024-05-29": 46923,
+    }
+
+    def market(day):
+        expiries = expiries_before if day <= "2024-02-29" else expiries_after
+        live = [e for e in expiries if e >= day][:3]
+        ordinal = (date.fromisoformat(day) - date(2024, 1, 1)).days
+        return [
+            future(
+                "BANKNIFTY",
+                e,
+                token=tokens[e],
+                settle_price=f"{46000 + 100 * i + ordinal:.2f}",
+                oi=str(15 * (1000 - i)),
+                **bank,
+            )
+            for i, e in enumerate(live)
+        ]
+
+    serve_range(http, lake, "2024-01-01", "2024-03-08", market)
+    frame = by_day(lake.get_continuous_futures("BANKNIFTY", "2024-02-26", "2024-03-08", units=15))
+    linked = frame.loc["2024-03-01"]
+    assert (linked.link, linked.link_status, linked.link_evidence) == (
+        "expiry_revised", "reviewed", "NSE/FAOP/60011",
+    )  # fmt: skip
+    assert linked.held_contract_key == "NSE:FO:IDX:BANKNIFTY:FUT:2024-03-27"
+    assert pd.isna(linked.break_reason) and linked.pnl_status == "ok"
+
+
+# ----- Pins, versions, offline and as_of -----
+
+
+def test_a_pin_covering_the_warm_up_reproduces_both_frames(nifty):
+    live_map = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", rule="open_interest")
+    live = nifty.lake.get_continuous_futures("NIFTY", "2024-10-21", "2024-11-08", units=75)
+    pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-08")
+    assert nifty.lake.snapshot_info(pin)["roll_version"] == ROLL_VERSION
+    calls = len(nifty.http.calls)
+    pinned_map = nifty.lake.get_fo_roll_map(
+        "NIFTY", "2024-10-21", "2024-11-08", rule="open_interest", snapshot_id=pin
+    )
+    pinned = nifty.lake.get_continuous_futures(
+        "NIFTY", "2024-10-21", "2024-11-08", units=75, snapshot_id=pin
+    )
+    pd.testing.assert_frame_equal(pinned_map, live_map)
+    pd.testing.assert_frame_equal(pinned, live)
+    assert len(nifty.http.calls) == calls
+
+
+def test_a_pin_must_cover_the_warm_up(nifty):
+    pin = nifty.lake.snapshot_fo_contracts("2024-10-21", "2024-11-08")
+    with pytest.raises(ValueError, match="Pin from 2024-09-06"):
+        nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", snapshot_id=pin)
+
+
+def test_pins_refuse_another_roll_or_evidence_version(nifty, monkeypatch):
+    pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-08")
+    monkeypatch.setattr("dsc_datalake.data_lake.ROLL_VERSION", "2")
+    with pytest.raises(ValueError, match="roll version"):
+        nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", snapshot_id=pin)
+    monkeypatch.undo()
+    monkeypatch.setattr("dsc_datalake.data_lake.FO_EVIDENCE_VERSION", "a-later-review")
+    with pytest.raises(ValueError, match="evidence version"):
+        nifty.lake.get_continuous_futures(
+            "NIFTY", "2024-10-21", "2024-11-08", units=25, snapshot_id=pin
+        )
+
+
+def test_a_pin_from_before_rolls_is_refused_by_roll_calls_only(nifty):
+    pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-08")
+    path = f"_snapshots/{pin}.json"
+    document = nifty.lake.storage.read_json(path)
+    document.pop("roll_version")
+    nifty.lake.storage.write_json(path, document)
+    with pytest.raises(ValueError, match="roll version None"):
+        nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", snapshot_id=pin)
+    prices = nifty.lake.get_fo_prices("NIFTY", "2024-10-21", "2024-10-25", snapshot_id=pin)
+    assert not prices.empty
+
+
+def test_as_of_and_an_offline_restart_reproduce_the_roll_map(nifty, tmp_path):
+    live = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08")
+    moment = pd.Timestamp(nifty.clock()).tz_convert("UTC")
+    again = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", as_of=moment)
+    pd.testing.assert_frame_equal(again, live)
+    from dsc_datalake import DataLake
+
+    silent = FakeHttp()
+    restarted = build_fo_lake(
+        lambda: DataLake(
+            root=nifty.lake.settings.root, clock=nifty.clock, add_built_in_datasets=False
+        ),
+        nifty.clock,
+        silent,
+    )
+    offline = restarted.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", cache="offline")
+    pd.testing.assert_frame_equal(offline, live)
+    assert silent.calls == []
