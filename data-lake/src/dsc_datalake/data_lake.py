@@ -1256,6 +1256,7 @@ class DataLake:
                 observations,
                 lambda day: previous_open_session(calendar, day)[0],
                 lambda day: _closed_fo_day(calendar, day),
+                _expiry_conflicts(specs),
             ),
             unresolved=_fo_unresolved(specs),
             limitations=run["notes"] + list(FO_LIMITATIONS),
@@ -2126,6 +2127,17 @@ FO_LIMITATIONS = (
     "Reviewed circulars are a sample (see nse_fo_evidence); an `unexplained` amendment means "
     "not reviewed, not wrong.",
 )
+
+
+def _expiry_conflicts(specs: pd.DataFrame) -> dict:
+    """(contract ID, session) -> the spec layer's expiry conflict, for amendment checks."""
+    rows = specs[specs["expiry_conflict"].notna()]
+    return {
+        (cid, pd.Timestamp(day)): reason
+        for cid, day, reason in zip(
+            rows["contract_id"], rows["session_date"], rows["expiry_conflict"], strict=True
+        )
+    }
 
 
 def _closed_fo_day(calendar: dict, day: date) -> bool | None:

@@ -231,6 +231,7 @@ AMENDMENT_COLUMNS = [
     "effective_session",
     "boundary",
     "status",
+    "detail",
     "evidence",
     "evidence_url",
     "evidence_sha256",
@@ -903,14 +904,19 @@ def _lot_of(row):
     return None
 
 
-def find_amendments(observations: pd.DataFrame, previous_session, closed_day=None) -> pd.DataFrame:
+def find_amendments(
+    observations: pd.DataFrame, previous_session, closed_day=None, expiry_conflicts=None
+) -> pd.DataFrame:
     """Term changes of one token between consecutive observed sessions, with reviewed evidence.
 
     `previous_session(day)` returns the previous FO session per the calendar, or None if unknown;
     a change is `exact` only when the two observations are consecutive sessions.
     `closed_day(day)` returns True/False for a closed/open FO day, or None if unknown; an expiry
     change is `reviewed` only if the new date is the circular's weekday, or that weekday moved
-    back over days proven closed. Otherwise it is `contradicts_reviewed_circular`. A token that
+    back over days proven closed, and the new date is not itself closed, a future's expiry stays
+    in its month, and `expiry_conflicts` (from `build_specs`, keyed by contract ID and session)
+    has no conflict for the new contract. Otherwise it is `contradicts_reviewed_circular`, with
+    the reason in `detail`, so the report never accepts a date the specifications reject. A token that
     reappears on a different contract is an identity amendment only if the old contract had not
     expired, the underlying and instrument are unchanged and only the expiry or strike moved;
     otherwise it is a reuse and nothing is linked.
@@ -954,7 +960,9 @@ def find_amendments(observations: pd.DataFrame, previous_session, closed_day=Non
         )
         if expiry <= first or not same_family:
             continue  # The old contract expired (or it's another product): a token reuse.
-        change = _identity_change(base, before, after, closed_day or (lambda day: None))
+        change = _identity_change(
+            base, before, after, closed_day or (lambda day: None), expiry_conflicts or {}
+        )
         rows.append(change)
         terms = _term_changes(dict(base, relation=change["relation"]), before, after)
         rows += [dict(row, relation=change["relation"]) for row in terms]
@@ -1031,14 +1039,14 @@ def _on_revised_weekday(revision, new_expiry: date, closed_day) -> bool:
     return all(closed_day(new_expiry + timedelta(days=n)) is True for n in range(1, gap + 1))
 
 
-def _identity_change(base, before, after, closed_day) -> dict:
+def _identity_change(base, before, after, closed_day, expiry_conflicts) -> dict:
     kind = INSTRUMENTS[after["instrument"]][0]
     symbol = after["underlying_symbol"]
     first, second = base["last_session_before"], base["first_session_after"]
     old_expiry = pd.Timestamp(before["expiry_date"]).date()
     new_expiry = pd.Timestamp(after["expiry_date"]).date()
     old_strike, new_strike = _value(before["strike_paise"]), _value(after["strike_paise"])
-    circular, relation, status = None, "token_reassigned", "unexplained"
+    circular, relation, status, detail = None, "token_reassigned", "unexplained", None
     if old_expiry != new_expiry and old_strike == new_strike:
         relation = "expiry_revised"
         contradicted = None
@@ -1060,6 +1068,23 @@ def _identity_change(base, before, after, closed_day) -> dict:
         if circular is None and status == "unexplained" and contradicted is not None:
             # Name the circular the change disagrees with; it is evidence, not an explanation.
             circular, status = contradicted, "contradicts_reviewed_circular"
+            detail = "new expiry is not the circular's weekday"
+        if status in ("reviewed", "matches_deferred_circular_only"):
+            future = INSTRUMENTS[after["instrument"]][1] == "future"
+            spec_conflict = expiry_conflicts.get(
+                (after["contract_id"], pd.Timestamp(after["session_date"]))
+            )
+            if closed_day(new_expiry) is True:
+                detail = "new expiry is a closed FO day"
+            elif future and (new_expiry.year, new_expiry.month) != (
+                old_expiry.year,
+                old_expiry.month,
+            ):
+                detail = "moves a monthly future into another month"
+            elif spec_conflict:
+                detail = f"new contract's expiry evidence conflicts: {spec_conflict}"
+            if detail is not None:
+                status = "contradicts_reviewed_circular"
     elif old_expiry == new_expiry and old_strike is not None and old_strike != new_strike:
         relation = "strike_adjusted"
         for adjustment in CONTRACT_ADJUSTMENTS:
@@ -1078,6 +1103,7 @@ def _identity_change(base, before, after, closed_day) -> dict:
         before=before["contract_key"],
         after=after["contract_key"],
         status=status,
+        detail=detail,
         evidence=circular.ref if circular else None,
         evidence_url=circular.url if circular else None,
         evidence_sha256=circular.sha256 if circular else None,

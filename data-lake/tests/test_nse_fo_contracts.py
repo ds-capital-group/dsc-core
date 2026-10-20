@@ -1051,23 +1051,35 @@ def test_contradictory_expiry_evidence_has_no_last_trading_date(fo_lake, http):
         fo_lake.resolve_fo_contract(55, "2024-02-02")
 
 
-def test_an_expiry_change_off_the_circulars_weekday_is_not_reviewed(fo_lake, http):
+def test_an_expiry_change_the_specs_reject_is_never_reviewed(fo_lake, http):
     bank = dict(underlying_token=26009, lot=15)
-    old = [
-        future("BANKNIFTY", "2024-03-28", token=36611, **bank),
-        future("BANKNIFTY", "2024-04-18", token=52220, **bank),
-    ]
-    new = [
-        future("BANKNIFTY", "2024-03-26", token=36611, **bank),  # a Tuesday: not Wednesday
-        future("BANKNIFTY", "2024-04-16", token=52220, **bank),  # Wednesday 17-Apr is a holiday
-    ]
+    cases = {  # token: (Thursday expiry before 29-Feb-2024 EOD, re-dated expiry)
+        36611: ("2024-03-28", "2024-03-26"),  # a Tuesday: not the circular's Wednesday
+        36612: ("2024-05-30", "2024-06-05"),  # a Wednesday, but in June
+        36613: ("2024-04-18", "2024-04-17"),  # a Wednesday, but the Ram Navami holiday
+        36614: ("2024-12-26", "2024-12-24"),  # Wednesday 25-Dec is Christmas: moved back
+        36615: ("2024-04-25", "2024-04-24"),  # the plain Wednesday rule
+    }
+    old = [future("BANKNIFTY", a, token=t, **bank) for t, (a, _) in cases.items()]
+    new = [future("BANKNIFTY", b, token=t, **bank) for t, (_, b) in cases.items()]
     serve_day(http, "2024-02-29", "2024-02-28", old)
     serve_day(http, "2024-03-01", "2024-02-29", new)
-    changes = fo_lake.fo_contract_coverage("BANKNIFTY", "2024-02-29", "2024-03-01").amendments
-    rows = changes[changes["relation"] == "expiry_revised"].set_index("token")
-    assert rows.loc[36611, "status"] == "contradicts_reviewed_circular"
-    assert rows.loc[36611, "evidence"] == "NSE/FAOP/60011"
-    assert rows.loc[52220, "status"] == "reviewed"  # Wednesday moved back over a closed day
+    coverage = fo_lake.fo_contract_coverage("BANKNIFTY", "2024-02-29", "2024-03-01")
+    rows = coverage.amendments[coverage.amendments["field"] == "identity"].set_index("token")
+    assert rows.loc[36611, "detail"] == "new expiry is not the circular's weekday"
+    assert rows.loc[36612, "detail"] == "moves a monthly future into another month"
+    assert rows.loc[36613, "detail"] == "new expiry is a closed FO day"
+    for token in (36611, 36612, 36613):
+        assert rows.loc[token, "status"] == "contradicts_reviewed_circular"
+        assert rows.loc[token, "evidence"] == "NSE/FAOP/60011"
+    for token in (36614, 36615):
+        assert rows.loc[token, "status"] == "reviewed" and pd.isna(rows.loc[token, "detail"])
+    # The two outputs agree: reviewed exactly where the new contract's expiry has no conflict.
+    specs = fo_lake.get_fo_contract_specs(list(cases), "2024-03-01").set_index("token")
+    for token in cases:
+        assert (rows.loc[token, "status"] == "reviewed") == pd.isna(
+            specs.loc[token, "expiry_conflict"]
+        ), token
 
 
 def test_malformed_keys_naive_times_and_bad_filters_are_refused_clearly(fo_lake, http):

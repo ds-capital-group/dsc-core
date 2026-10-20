@@ -589,7 +589,11 @@ re-downloaded.
 - **Amendment validation.** An expiry change is `reviewed` only when the new date is the
   circular's weekday, or that weekday moved back over days the FO calendar proves closed;
   otherwise `contradicts_reviewed_circular`. Matching on the date window alone labelled any
-  nearby re-dating as reviewed. Deferred circulars (NSE/FAOP/66938) never explain anything.
+  nearby re-dating as reviewed. The new date must also not be a closed day, a future must stay
+  in its month, and `fo_contract_coverage` passes the specs' `expiry_conflict` per contract and
+  session (`_expiry_conflicts`), so an amendment is never `reviewed` for a date the
+  specifications reject. A weekday-only check accepted a Wednesday in the next month or on a
+  holiday. Deferred circulars (NSE/FAOP/66938) never explain anything.
 - **Knowledge time.** Under `known_at` the prior master counts from the session open (NSE:
   load before trading), the session bhavcopy and the same-session CM bhavcopy only from their
   lake commit, circulars from the next India day. Identity is resolved after that filter, so
@@ -891,6 +895,9 @@ you make a choice a future reader might otherwise undo.
 52. **A token the two files disagree on resolves from neither.** Resolving only the master's
     token picked a side of a conflict; both values now raise `AmbiguousIdentityError` and the
     spec nulls the token.
+53. **Amendments reuse the specification verdict.** The amendment report and the specs judged
+    expiry dates separately and disagreed (a holiday or wrong-month re-dating was `reviewed` in
+    one and a conflict in the other). The report now defers to the specs' `expiry_conflict`.
 
 ## Planned next
 

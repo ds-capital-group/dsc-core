@@ -1247,9 +1247,12 @@ cache="normal", snapshot_id=None, as_of=None)` reads the same files for every da
   are consecutive FO sessions, else `bracketed`) and `status`: `reviewed` with the circular,
   `unexplained` (no reviewed circular: not reviewed, not wrong),
   `contradicts_reviewed_circular` (a circular covers the date, but the new expiry is not its
-  weekday, nor that weekday moved back over days the FO calendar shows closed; `evidence`
-  names it) or `matches_deferred_circular_only` (a circular NSE deferred, such as the 2025
-  Monday-expiry plan NSE/FAOP/66938, is never applied).
+  weekday or that weekday moved back over days the FO calendar shows closed, lands on a closed
+  day, moves a monthly future into another month, or has an `expiry_conflict` in the new
+  contract's specs; `evidence` names the circular and `detail` the reason). An expiry change is
+  `reviewed` only where the specifications accept the new date, so the two never disagree), or
+  `matches_deferred_circular_only` (a circular NSE deferred, such as the 2025 Monday-expiry
+  plan NSE/FAOP/66938, is never applied).
 - `unresolved`: every unresolved field per contract with its reason and the sessions it
   applies to.
 - `limitations`: what the report can't tell you.
