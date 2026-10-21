@@ -1,6 +1,6 @@
 {
  "issue": "DSC-33",
- "generated_at": "2026-10-20T20:34:00.720943+00:00",
+ "generated_at": "2026-10-21T09:12:33.348686+00:00",
  "evidence_kind": "real NSE F&O bhavcopies and contract masters downloaded at generated_at",
  "roll_version": "1",
  "evidence_version": "2026-10-19.1",
@@ -32,6 +32,8 @@
      "sessions_left_min": 0,
      "sessions_left_max": 0,
      "calendar_basis": "point_in_time",
+     "calendar_evidence": null,
+     "unverified_days_before": 0,
      "session_evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241031_F_0000.csv.zip",
      "session_evidence_sha256": "caa13803d932dac3a254459c5f4f173f0eaa260efcd9e8d49dae158e5ab22f44"
     },
@@ -77,6 +79,8 @@
      "sessions_left_min": 2,
      "sessions_left_max": 2,
      "calendar_basis": "point_in_time",
+     "calendar_evidence": "NSE holiday master (trading, 2024)",
+     "unverified_days_before": 0,
      "session_evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241029_F_0000.csv.zip",
      "session_evidence_sha256": "49e1929303530db5690bf3dd8bfd35ea06310b35a3035f2c7e69b07a927bb533"
     },
@@ -401,7 +405,7 @@
    "start_end_invariant": true,
    "offline_restart_equal": true,
    "pinned_equal": true,
-   "pin": "17129a232caf40d2b4391088b51c3d1c"
+   "pin": "e342d76c5ecb4a9f9b1e747ca3540e15"
   },
   "session_2005_06_10": {
    "url": "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/2005/JUN/fo10JUN2005bhav.csv.zip",
