@@ -711,17 +711,26 @@ in `datasets/fo_rolls.py`.
 
 - **Inputs.** `_fo_roll_inputs` refuses a bad underlying or a start before `ROLLS_FROM`,
   returns nothing when the FO calendar proves the whole range closed (a weekend reads no
-  warm-up), checks a pin's `roll_version` and that it covers the warm-up, then runs one
-  `_fo_run` from `start - ROLL_WARMUP_DAYS` with masters and the evidence version on. Bars are
-  the futures rows of that run, joined with per-session terms (`_fo_join_specs`, no CM
-  lookups); the calendar is `_fo_expiry_calendar`; amendments are `_fo_amendments` over the
-  run's futures observations, exactly as `fo_contract_coverage` builds them.
-- **State machine** (`_simulate`). Per session D with previous session S: candidates are S's
+  warm-up), refuses `as_of`, checks a pin's `roll_version` and that it covers the warm-up,
+  then runs one `_fo_run` from `start - ROLL_WARMUP_DAYS` with masters, the evidence version
+  and `instruments=FUTURES` on. Bars are the futures rows of that run, joined with per-session
+  terms (`_fo_join_specs`, no CM lookups); the calendar is `_fo_expiry_calendar`; amendments
+  are `_fo_amendments` over the run's futures observations, exactly as `fo_contract_coverage`
+  builds them. `RollInputs.sessions` carries every valid session file's lineage and
+  `unresolved_days` the days with no file and no proof of closure.
+- **Memory.** `_fo_run` narrows each file to the asked-for symbols (and instruments) inside the
+  read worker. Holding every whole-market file until the run ended made a 40-session NIFTY roll
+  call peak at 4.4 GiB; it now peaks near 1 GiB (the parallel reads) and grows ~2 MB a
+  session.
+- **State machine** (`_simulate`). Rows are every valid session (from `RollInputs.sessions`),
+  so a session that doesn't list the underlying is a break, not a skipped day. Per session D
+  with previous session S: candidates are S's
   futures with expiry on or after D, carried through reviewed exact re-datings on D; the
   start-of-session holding is the previous row's `held_after`, its re-dated successor, or a
   break. A held nearest future is decided by `_decide` (the window from `_Calendar.window`,
-  then the OI crossover); a trigger latches the target from S's candidates; `_pending` names
-  why it can't trade at D's settlement. Entries and restarts use `_entry_pick`. `canonical`
+  then the OI crossover, whose prior relation is keyed to the target contract); a trigger
+  latches the target from S's candidates, and a latch without a target takes one as soon as S
+  lists exactly one; `_pending` names why it can't trade at D's settlement. Entries and restarts use `_entry_pick`. `canonical`
   turns on after the first expiry session processed.
 - **PnL and series** (`_pnl`, `_continuous`) run over the same rows; the reference price is
   carried across re-datings and reset by rolls, entries and closed positions. Warm-up rows are
@@ -729,7 +738,9 @@ in `datasets/fo_rolls.py`.
 - **Calendar windows.** `_Calendar.window(D, expiry)` counts days after D: open and published
   by M counts in both bounds, closed in neither, anything else only in the max. A missing row
   marks the row `provisional`; a row with no publication time marks
-  `no_publication_evidence`.
+  `no_publication_evidence`. The `_Window` also carries the evidence and SHA-256 of the days
+  it counted as proven and the latest calendar receipt, which go into the row's lineage and
+  `available_at`.
 - **Lot.** `_lot` uses the verified `units_per_contract`, never a lot whose evidence conflicts,
   else the session file's lot; legacy rows have none, so `contracts_held` is null there.
 - **Warnings** are logged by the lake calls, not the pure builders: `fo_roll_provisional` and
@@ -1122,6 +1133,27 @@ you make a choice a future reader might otherwise undo.
     are exact aliases.** Every 2005 file wrote untraded counts as `0.0` and most spelled
     `OPTION_TYP` as `OPTIONTYPE`; rejecting either lost whole days. Fractions, exponents and a
     file with both header spellings still reject.
+75. **Every valid session is a roll row, listed or not.** Skipping a session whose file lacks
+    the underlying made the next decision use the session before it and bridged PnL across
+    it (QA). It is now an `underlying_not_listed` break, and days with no file and no proof of
+    closure are counted (`unverified_days_before`) and name the PnL gap.
+76. **The OI crossover is keyed to the target contract.** A "less than or equal" seen for one
+    target and a "greater" for the next is not a crossover; the comparison restarts when the
+    target changes (re-datings carry it over).
+77. **A roll waiting for a successor takes one when S lists it.** A latch with no target used
+    to wait until the held contract expired and failed, even after a successor appeared.
+78. **Roll calls refuse `as_of`.** `as_of` reproduces stored files, not the roll rules or the
+    reviewed evidence of the time, so a later library could silently answer differently.
+    Pins record both versions and refuse a mismatch; they are the reproduction path.
+79. **`units` is at most 100,000,000 and INR is computed in `Decimal`.** Floats multiplied by a
+    huge unit count lost paise and Python ints overflowed int64; the bound keeps every INR
+    value exact as a float (below 2**53 paise) and far above any real NSE position.
+80. **`_fo_run` narrows files in the read workers.** Whole-market frames held until the end of
+    a run made memory linear in the range (QA measured 4.4 GiB); narrowing on read is exact,
+    since every later step filtered the same way.
+81. **Roll rows carry their calendar evidence.** A session window rests on calendar rows as much
+    as on session files, so their evidence, hash and lake receipt are in the row's lineage and
+    `available_at`.
 
 ## Planned next
 

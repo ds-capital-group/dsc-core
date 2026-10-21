@@ -54,6 +54,8 @@ MAX_SESSIONS_BEFORE = 15
 FUTURES = ("FUTIDX", "FUTSTK")
 POINT_DECIMALS = 8
 """Settlements have at most two decimals; rounding differences removes float noise only."""
+MAX_UNITS = 10**8
+"""Keeps |pnl_inr| below 2**53 paise, so the INR column is exact to the paisa as a float."""
 NSE_FO_ROLL_MAP = "nse_fo_roll_map"
 NSE_CONTINUOUS_FUTURES = "nse_continuous_futures"
 EXECUTION_MODEL = (
@@ -83,6 +85,7 @@ ROLL_MAP_SCHEMA = pa.schema(
         ("held_after_contract_key", pa.string()),
         pa.field("roll", pa.bool_(), nullable=False),
         ("decision_session", pa.date32()),
+        pa.field("unverified_days_before", pa.int32(), nullable=False),
         ("trigger", pa.string()),
         pa.field("decision_status", pa.string(), nullable=False),
         pa.field("execution_status", pa.string(), nullable=False),
@@ -102,6 +105,8 @@ ROLL_MAP_SCHEMA = pa.schema(
         ("session_revision_id", pa.string()),
         ("decision_evidence_sha256", pa.string()),
         ("master_sha256", pa.string()),
+        ("calendar_evidence", pa.string()),
+        ("calendar_evidence_sha256", pa.string()),
         pa.field("available_at", _TS, nullable=False),
         pa.field("availability_basis", pa.string(), nullable=False),
         pa.field("roll_rule", pa.string(), nullable=False),
@@ -183,6 +188,12 @@ class RollInputs:
     maps India dates to FO calendar rows (with `trading_status` and `status_available_at`),
     `amendments` is `find_amendments` output, `masters` maps a session to its prior master's
     (sha256, available_at). Days after `today` are not in the calendar yet.
+
+    `sessions` maps every session with a valid whole-market file to its lineage
+    (`evidence_url`, `evidence_sha256`, `revision_id`, `available_at`, `availability_basis`),
+    so a session that doesn't list the underlying still gets a row; without it, the sessions
+    are the days `bars` covers. `unresolved_days` are days with no file and no proof the
+    market was closed.
     """
 
     bars: pd.DataFrame
@@ -192,6 +203,8 @@ class RollInputs:
     today: date
     evidence_version: str
     masters: Mapping[date, tuple] | None = None
+    sessions: Mapping[date, Mapping] | None = None
+    unresolved_days: frozenset = frozenset()
 
 
 def check_roll_options(rule: str, sessions_before) -> None:
@@ -212,6 +225,11 @@ def check_continuous_options(units, adjustment: str) -> None:
     if isinstance(units, bool) or not isinstance(units, int | np.integer) or units == 0:
         raise ValueError(
             f"units must be a non-zero whole number of underlying units, not {units!r}"
+        )
+    if abs(int(units)) > MAX_UNITS:
+        raise ValueError(
+            f"units must be at most {MAX_UNITS:,} underlying units in size, not {units!r}: "
+            "larger positions can't be carried exactly to the paisa"
         )
     if adjustment not in ADJUSTMENTS:
         raise ValueError(f"adjustment must be one of {list(ADJUSTMENTS)}, not {adjustment!r}")
@@ -267,6 +285,22 @@ def frame_attrs(kind: str, inputs: RollInputs, rule: str, sessions_before: int, 
 # ----- The state machine -----
 
 
+@dataclass(frozen=True)
+class _Window:
+    """Session bounds for one decision window, and the calendar evidence they rest on."""
+
+    low: int
+    high: int
+    provisional: bool
+    basis: str
+    evidence: tuple = ()
+    sha256: tuple = ()
+    fetched_at: pd.Timestamp | None = None
+
+
+_EXPIRY_SESSION = _Window(0, 0, False, POINT_IN_TIME)
+
+
 class _Calendar:
     """Session counts for decision windows, using only what NSE had published by a moment."""
 
@@ -275,14 +309,15 @@ class _Calendar:
         self.today = today
         self._cache: dict = {}
 
-    def window(self, day: date, expiry: date) -> tuple[int, int, bool, str]:
-        """(min, max, provisional, basis) FO sessions strictly after `day` through `expiry`."""
+    def window(self, day: date, expiry: date) -> _Window:
+        """FO sessions strictly after `day` through `expiry`, as known at 00:00 India on `day`."""
         key = (day, expiry)
         if key in self._cache:
             return self._cache[key]
         moment = pd.Timestamp(day, tz=INDIA_TIMEZONE).tz_convert("UTC")
         low = high = 0
         provisional, basis = False, POINT_IN_TIME
+        evidence, sha256, fetched = set(), set(), []
         current = day + timedelta(days=1)
         while current <= expiry:
             row = self.rows.get(current)
@@ -299,12 +334,25 @@ class _Calendar:
                     if status == "open":
                         low += 1
                         high += 1
+                    evidence.add(_value(row, "status_evidence"))
+                    sha256.add(_value(row, "status_evidence_sha256"))
                 else:
                     high += 1
                     if not published and basis == POINT_IN_TIME:
                         basis = NO_PUBLICATION_EVIDENCE
+                received = _value(row, "fetched_at")
+                if received is not None:
+                    fetched.append(pd.Timestamp(received))
             current += timedelta(days=1)
-        self._cache[key] = (low, high, provisional, basis)
+        self._cache[key] = _Window(
+            low,
+            high,
+            provisional,
+            basis,
+            tuple(sorted(e for e in evidence if e)),
+            tuple(sorted(h for h in sha256 if h)),
+            max(fetched) if fetched else None,
+        )
         return self._cache[key]
 
 
@@ -342,25 +390,32 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
     links, lot_changes = _links(inputs.amendments)
     calendar = _Calendar(inputs.calendar or {}, inputs.today)
     masters = inputs.masters or {}
+    sessions = inputs.sessions or {}
+    unresolved = sorted(inputs.unresolved_days)
     symbol = records[0]["underlying_symbol"]
     instrument = records[0]["instrument"]
     rule_name = roll_rule_name(rule, sessions_before)
-    days = sorted(by_day)
+    # Every session with a valid file is a row, listed or not: skipping one would make the
+    # next decision use the session before it, and its PnL bridge it silently.
+    days = sorted(set(by_day) | set(sessions))
 
     after: str | None = None  # the position after the previous row's settlement
     pending_break: str | None = None
     latch: dict | None = None
-    prior: str | None = None  # last resolved OI relation of the holding: "le" or "gt"
+    prior: dict | None = None  # last resolved OI relation: {"target": id, "relation": le|gt}
     canonical = False
     rows: list[dict] = []
     for index, day in enumerate(days):
-        today_rows = by_day[day]
+        today_rows = by_day.get(day, {})
         previous = days[index - 1] if index else None
-        before_rows = by_day[previous] if previous else {}
+        before_rows = by_day.get(previous, {}) if previous else {}
         row = _blank_row(day, symbol, instrument, rule_name, inputs.evidence_version)
         row["state_basis"] = "canonical" if canonical else "query_start"
         row["decision_session"] = previous
-        _lineage(row, today_rows, before_rows, masters.get(day))
+        row["unverified_days_before"] = (
+            sum(1 for d in unresolved if previous < d < day) if previous else 0
+        )
+        _lineage(row, day, previous, today_rows, before_rows, sessions, masters.get(day))
 
         # Candidates come from S's file; a reviewed re-dating on D carries their identity over.
         candidates = []
@@ -385,9 +440,13 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
                     link_evidence=evidence,
                 )
             else:
-                row["break_reason"] = (
-                    "held_expired_unobserved" if expiry[after] < day else "held_contract_absent"
-                )
+                if not today_rows:
+                    reason = "underlying_not_listed"
+                elif expiry[after] < day:
+                    reason = "held_expired_unobserved"
+                else:
+                    reason = "held_contract_absent"
+                row["break_reason"] = reason
                 row["held_contract_id"] = after
                 row["held_contract_key"] = key_of.get(after)
                 row["held_expiry_date"] = expiry.get(after)
@@ -395,10 +454,13 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
         elif pending_break is not None:
             row["break_reason"] = pending_break
 
-        if latch is not None and latch["target"] not in today_rows:
-            moved = links.get((latch["target"], day))
-            if moved:
-                latch["target"] = moved[0]
+        if latch is not None and latch["target"] is not None:
+            if latch["target"] not in today_rows:
+                moved = links.get((latch["target"], day))
+                if moved:
+                    latch["target"] = moved[0]
+        if prior is not None and (prior["target"], day) in links:
+            prior = dict(prior, target=links[(prior["target"], day)][0])
 
         if held is not None:
             row.update(
@@ -408,17 +470,8 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
             )
             _lot_link(row, held, today_rows, before_rows, lot_changes, day)
             held_expiry = expiry[held]
-            low, high, provisional, basis = (
-                (0, 0, False, POINT_IN_TIME)
-                if held_expiry <= day
-                else calendar.window(day, held_expiry)
-            )
-            row.update(
-                sessions_left_min=low,
-                sessions_left_max=high,
-                provisional=provisional,
-                calendar_basis=basis,
-            )
+            window = _EXPIRY_SESSION if held_expiry <= day else calendar.window(day, held_expiry)
+            _window_columns(row, window)
             later = [c for c in candidates if c[0] > held_expiry and c[1] != held]
             target = later[0][1] if later else None
             ambiguous = len(later) > 1 and later[1][0] == later[0][0]
@@ -431,14 +484,17 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
             if latch is not None:
                 row["decision_status"] = "latched"
                 row["trigger"] = latch["trigger"]
+                if latch["target"] is None and target is not None and not ambiguous:
+                    # The roll had no successor (or two); S now lists exactly one: take it.
+                    latch.update(target=target, ambiguous=False)
             else:
                 nearest = candidates[0][0] if candidates else held_expiry
                 if nearest < held_expiry:
                     status, trigger = "hold", None  # in the second-nearest: never roll further
                 else:
                     status, trigger, prior = _decide(
-                        rule, sessions_before, row, day, held_expiry, low, high,
-                        _value(source_row, "expiry_conflict"), prior,
+                        rule, sessions_before, row, day, held_expiry, window,
+                        _value(source_row, "expiry_conflict"), prior, target,
                     )  # fmt: skip
                 if trigger is not None and ambiguous and held_expiry > day:
                     status, trigger = "unresolved:duplicate_expiry", None
@@ -479,17 +535,15 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
             if pick is None:
                 row["execution_status"] = "not_entered:no_candidate"
                 after = None
-                if row["break_reason"] in ("held_contract_absent", "held_expired_unobserved"):
+                if row["break_reason"] in (
+                    "held_contract_absent",
+                    "held_expired_unobserved",
+                    "underlying_not_listed",
+                ):
                     pending_break = row["break_reason"]
             else:
-                low, high, provisional, basis = calendar.window(day, expiry[pick])
-                row.update(
-                    execution_status="entered",
-                    sessions_left_min=low,
-                    sessions_left_max=high,
-                    provisional=provisional,
-                    calendar_basis=basis,
-                )
+                _window_columns(row, calendar.window(day, expiry[pick]))
+                row["execution_status"] = "entered"
                 after, pending_break, latch, prior = pick, None, None, None
         if after is not None:
             row["held_after_contract_id"] = after
@@ -499,6 +553,19 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
         if any(expiry[cid] == day for cid in today_rows):
             canonical = True  # after an expiry the holding is the nearest unexpired future
     return rows
+
+
+def _window_columns(row: dict, window: _Window) -> None:
+    row.update(
+        sessions_left_min=window.low,
+        sessions_left_max=window.high,
+        provisional=window.provisional,
+        calendar_basis=window.basis,
+        calendar_evidence=";".join(window.evidence) or None,
+        calendar_evidence_sha256=";".join(window.sha256) or None,
+    )
+    if window.fetched_at is not None:
+        row["available_at"] = max(row["available_at"], window.fetched_at)
 
 
 def _blank_row(day, symbol, instrument, rule_name, evidence_version) -> dict:
@@ -520,15 +587,18 @@ def _blank_row(day, symbol, instrument, rule_name, evidence_version) -> dict:
     return row
 
 
-def _lineage(row, today_rows, before_rows, master) -> None:
-    first = next(iter(today_rows.values()))
-    row["session_evidence_url"] = first["evidence_url"]
-    row["session_evidence_sha256"] = first["evidence_sha256"]
-    row["session_revision_id"] = _value(first, "revision_id")
-    row["availability_basis"] = first["availability_basis"]
-    times = [pd.Timestamp(first["available_at"])]
-    if before_rows:
+def _lineage(row, day, previous, today_rows, before_rows, sessions, master) -> None:
+    """The session file behind the row, the decision session's file and the prior master."""
+    own = sessions.get(day) or next(iter(today_rows.values()))
+    row["session_evidence_url"] = own["evidence_url"]
+    row["session_evidence_sha256"] = own["evidence_sha256"]
+    row["session_revision_id"] = _value(own, "revision_id")
+    row["availability_basis"] = own["availability_basis"]
+    times = [pd.Timestamp(own["available_at"])]
+    before = sessions.get(previous) if previous else None
+    if before is None and before_rows:
         before = next(iter(before_rows.values()))
+    if before is not None:
         row["decision_evidence_sha256"] = before["evidence_sha256"]
         times.append(pd.Timestamp(before["available_at"]))
     if master:
@@ -588,29 +658,28 @@ def _lot_link(row, held, today_rows, before_rows, lot_changes, day) -> None:
     row["link_evidence"] = ";".join(e for e in (row["link_evidence"], evidence) if e) or None
 
 
-def _decide(rule, sessions_before, row, day, held_expiry, low, high, conflict, prior):
+def _decide(rule, sessions_before, row, day, held_expiry, window, conflict, prior, target):
     """(decision status, trigger or None, updated OI relation) for a held nearest future."""
-    window = held_expiry <= day or high <= sessions_before
+    on_expiry = held_expiry <= day
+    in_window = on_expiry or window.high <= sessions_before
     reasons: list[str] = []
-    if conflict and held_expiry > day:
-        window = False
+    if conflict and not on_expiry:
+        in_window = False
         reasons.append("expiry_conflict")
-    elif not window and low <= sessions_before:
+    elif not in_window and window.low <= sessions_before:
         reasons.append("sessions_unknown")
     status, trigger = "hold", None
     if rule == "open_interest":
-        crossed, relation, unresolved = _crossover(row, prior)
-        if relation is not None:
-            if crossed:
-                trigger = "oi_crossover"
-            elif relation == "gt" and prior is None:
-                status = "no_crossover:lead_at_holding_start"
-            prior = relation
+        crossed, prior, unresolved, lead = _crossover(row, prior, target)
+        if crossed:
+            trigger = "oi_crossover"
+        elif lead:
+            status = "no_crossover:lead_at_holding_start"
         if unresolved:
             reasons.insert(0, unresolved)
-        if trigger is None and window:
+        if trigger is None and in_window:
             trigger = "backstop"
-    elif window:
+    elif in_window:
         trigger = "sessions_window"
     if trigger is not None:
         return "triggered", trigger, prior
@@ -619,15 +688,24 @@ def _decide(rule, sessions_before, row, day, held_expiry, low, high, conflict, p
     return status, None, prior
 
 
-def _crossover(row, prior):
-    """(crossed, relation or None, unresolved reason) from S's open interest in contracts."""
-    held, target = row["held_oi_contracts"], row["target_oi_contracts"]
-    if held is None:
-        return False, None, "oi_missing:held"
+def _crossover(row, prior, target):
+    """(crossed, updated prior, unresolved reason, lead at start) from S's contract counts.
+
+    A crossover is target > held after target <= held on an earlier resolved session *for the
+    same target*; a new target starts afresh, so another contract's history never fires it."""
+    held, target_oi = row["held_oi_contracts"], row["target_oi_contracts"]
     if target is None:
-        return False, None, "oi_missing:target"
-    relation = "gt" if target > held else "le"
-    return relation == "gt" and prior == "le", relation, None
+        return False, prior, "oi_missing:target", False
+    if prior is not None and prior["target"] != target:
+        prior = None
+    if held is None:
+        return False, prior, "oi_missing:held", False
+    if target_oi is None:
+        return False, prior, "oi_missing:target", False
+    relation = "gt" if target_oi > held else "le"
+    crossed = relation == "gt" and prior is not None and prior["relation"] == "le"
+    lead = relation == "gt" and prior is None
+    return crossed, {"target": target, "relation": relation}, None, lead
 
 
 def _pending(latch, held, today_rows) -> str | None:
@@ -653,8 +731,7 @@ def _entry_pick(day, candidates, today_rows, calendar, sessions_before):
             continue
         if _value(today_rows[cid], "settlement_price") is None:
             continue
-        _, high, _, _ = calendar.window(day, expiry)
-        if high > sessions_before:
+        if calendar.window(day, expiry).high > sessions_before:
             return cid
     return None
 
@@ -698,7 +775,13 @@ def _pnl(rows: list[dict], inputs: RollInputs, units: int) -> None:
             row["pnl_points"] = round(price - ref_price, POINT_DECIMALS)
             row["reference_price"] = ref_price
             row["pnl_from_session"] = ref_session
-            row["pnl_status"] = "ok" if ref_session == previous_day else "spans_sessions"
+            if ref_session != previous_day:
+                row["pnl_status"] = "spans_sessions"
+            elif row["unverified_days_before"]:
+                # A day between the two sessions had no file and no proof the market was shut.
+                row["pnl_status"] = "spans_unverified_days"
+            else:
+                row["pnl_status"] = "ok"
         vpu_row = held_row if held_row is not None else after_row
         status = _value(vpu_row, "multiplier_status")
         value = _value(vpu_row, "value_per_price_unit")
@@ -711,7 +794,8 @@ def _pnl(rows: list[dict], inputs: RollInputs, units: int) -> None:
                 f"terms_unresolved:value_per_price_unit:{status or 'not_joined'}"
             )
         else:
-            row["pnl_inr"] = round(row["pnl_points"] * units * row["value_per_price_unit"], 2)
+            exact = Decimal(repr(row["pnl_points"])) * units * Decimal(str(value))
+            row["pnl_inr"] = float(exact.quantize(Decimal("0.01")))
             row["pnl_inr_status"] = "ok"
         # The next reference: this priced row, or the incoming contract's entry price.
         if row["roll"] or row["execution_status"] == "entered":

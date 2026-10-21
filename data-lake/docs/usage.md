@@ -1541,10 +1541,14 @@ dividends, and those adjustments are not reviewed evidence yet
 ([DSC-43](https://linear.app/devesh-shah/issue/DSC-43)). Options never roll.
 
 `get_fo_roll_map(underlying, start, end, *, rule="expiry", sessions_before=0,
-probe_unknown_weekends=False, cache="normal", snapshot_id=None, as_of=None)` and
+probe_unknown_weekends=False, cache="normal", snapshot_id=None)` and
 `get_continuous_futures(underlying, start, end, *, units, rule="expiry", sessions_before=0,
-adjustment="none", ...)` (same remaining options) return one row per session in [start, end]
-that lists at least one future of `underlying` (one symbol).
+adjustment="none", ...)` (same remaining options) return one row per FO session in
+[start, end] with a valid file, whether or not it lists a future of `underlying` (one symbol).
+A session that doesn't list it is a break (`underlying_not_listed`), never skipped: skipping it
+would make the next decision use the session before it and bridge its PnL silently.
+`unverified_days_before` counts days since the previous session that had no file and no proof
+the market was closed (e.g. unknown weekends before 2019).
 
 **What a row means.** `held_contract_id` is the position at the session's open, held from the
 previous settlement. `roll=True` means it moves into `target_contract_id` at this session's
@@ -1559,7 +1563,9 @@ settlement. `held_after_contract_id` is the position after the settlement.
   expiry session at the final settlement, in every year.
 - `rule="open_interest"` rolls on a crossover of `open_interest_contracts`: the next contract
   strictly greater on the previous session, after being less than or equal on an earlier
-  resolved session of the same holding. A lead at the start of a holding is not a crossover.
+  resolved session of the same holding *and the same target*. When the target changes (say
+  the next contract stops being listed) the comparison starts afresh, so another contract's
+  history never fires a roll; a lead at the start is not a crossover.
   The expiry rule with the same `sessions_before` is always the backstop. Legacy files (before
   2024) have no lot, so their contract counts are null and only the backstop rolls. Contract
   counts are not exposure: in January 2025 the 25-lot January future and the 75-lot February
@@ -1591,8 +1597,9 @@ possible session and rolls with `sessions_before > 0` can come up to a few sessi
 cancel it) and trades when D's file has settlements for both contracts. Otherwise the row says
 `pending:held_settlement_missing`, `pending:target_settlement_missing`,
 `pending:target_not_listed`, `pending:no_successor` or `pending:duplicate_expiry` and tries
-again on the next session. If the held contract's expiry session passes first, it settles
-there and the row says `failed:<reason>`.
+again on the next session; a roll waiting for a successor takes one as soon as the previous
+session's file lists exactly one. If the held contract's expiry session passes first, it
+settles there and the row says `failed:<reason>`.
 
 **Links.** A contract NSE re-dates keeps the position (`link="expiry_revised"`) only when the
 amendment report says `expiry_revised`, `reviewed` and `exact`, as for BANKNIFTY on 29-Feb-2024
@@ -1602,18 +1609,21 @@ and 1-Jan-2025. A lot change of the held index future is `link="lot_revision"` (
 **Breaks.** The first session where the position can't be continued is a restart row with
 `break_reason`: `held_contract_absent` (missing from a valid file before expiry, with no
 accepted re-dating; every legacy re-dating, as legacy files have no tokens),
+`underlying_not_listed` (the session's file lists no future of the underlying),
 `roll_failed`, `no_successor` or `held_expired_unobserved`. Its PnL is null; the position
 re-enters at that row's settlement in the nearest future S lists that the rule wouldn't
 immediately roll out of (never between two contracts with one expiry). Failed files raise
 `FetchFailedError`; there is no partial output.
 
 **PnL** (in `get_continuous_futures`). `units` is a constant, signed exposure in underlying
-units (75 = 3 NIFTY contracts of 25; negative is short).
+units (75 = 3 NIFTY contracts of 25; negative is short), at most 100,000,000 in size, which
+keeps `pnl_inr` exact to the paisa (it is computed in `Decimal`).
 
 - `pnl_points = settlement_price - reference_price`, where the reference is the held contract's
   last priced settlement (following re-datings) or its entry settlement. A missing price is
   null, never a zero move; the next priced row spans the gap (`pnl_status="spans_sessions"`,
-  `pnl_from_session` names the reference).
+  `pnl_from_session` names the reference). Across days without proof of closure it says
+  `spans_unverified_days`.
 - `pnl_inr = round(pnl_points x units x value_per_price_unit, 2)`, null with
   `pnl_inr_status="terms_unresolved:..."` when the session's reviewed terms don't prove the value
   per point (always before 2024-02-05).
@@ -1644,11 +1654,13 @@ stretch (`stretch_start=True`).
 **Columns.** Roll map: `session_date, underlying_symbol, instrument, held_contract_id,
 held_contract_key, held_expiry_date, linked_from_contract_id, target_contract_id,
 target_contract_key, target_expiry_date, held_after_contract_id, held_after_contract_key,
-roll, decision_session, trigger, decision_status, execution_status, sessions_left_min,
+roll, decision_session, unverified_days_before, trigger, decision_status, execution_status,
+sessions_left_min,
 sessions_left_max, provisional, calendar_basis, held_oi_contracts, target_oi_contracts, link,
 link_status, link_evidence, break_reason, state_basis, session_evidence_url,
 session_evidence_sha256, session_revision_id, decision_evidence_sha256, master_sha256,
-available_at, availability_basis, roll_rule, roll_version, evidence_version`. The continuous
+calendar_evidence, calendar_evidence_sha256, available_at, availability_basis, roll_rule,
+roll_version, evidence_version`. The continuous
 frame adds `settlement_price, target_settlement_price, roll_basis_points, reference_price,
 pnl_from_session, units, units_per_contract, contracts_held, contracts_not_whole, pnl_points,
 value_per_price_unit, pnl_inr, pnl_status, pnl_inr_status, continuous_price,
@@ -1660,22 +1672,32 @@ and `CONTINUOUS_SCHEMA` in `datasets/fo_rolls.py`; `attrs["units"]` names every 
 | `trigger` | `sessions_window`, `oi_crossover`, `backstop`, or null |
 | `decision_status` | `hold`, `triggered`, `latched`, `entry`, `no_crossover:lead_at_holding_start`, `unresolved:<reasons>` (`sessions_unknown`, `expiry_conflict`, `oi_missing:held`, `oi_missing:target`, `duplicate_expiry`, `no_decision_session`) |
 | `execution_status` | `none`, `executed`, `entered`, `pending:<reason>`, `failed:<reason>`, `not_entered:<reason>` |
-| `pnl_status` | `ok`, `spans_sessions`, `price_missing`, `series_start`, `break`, `no_position` |
+| `pnl_status` | `ok`, `spans_sessions`, `spans_unverified_days`, `price_missing`, `series_start`, `break`, `no_position` |
+| `break_reason` | `held_contract_absent`, `underlying_not_listed`, `held_expired_unobserved`, `roll_failed`, `no_successor`, or null |
 
 **Lineage.** Every row names the session file behind its prices, the decision session's file
 (`decision_evidence_sha256`), the prior master behind its terms (`master_sha256`), the
-circular behind a link, and `available_at`, the latest lake commit among them.
+calendar evidence its session window rests on (`calendar_evidence`,
+`calendar_evidence_sha256`), the circular behind a link, and `available_at`, the latest lake
+commit or receipt among them (the calendar rows included).
 
 **Errors.** `ValueError` for an unknown `rule` or `adjustment`, `sessions_before` outside 0..15,
-`units` that is zero, a bool or not whole, a non-string `underlying`, a `start` before
-2015-01-01, a stock future in `get_continuous_futures`, or a pin made under another roll or
-evidence version or not covering the warm-up. `UnknownIdentityError` when valid files list no
+`units` that is zero, a bool, not whole or larger than 100,000,000, a non-string
+`underlying`, a `start` before 2015-01-01, a stock future in `get_continuous_futures`, `as_of`,
+or a pin made under another roll or evidence version or not covering the warm-up. `UnknownIdentityError` when valid files list no
 future on the underlying. A range with no session (a weekend) returns a typed empty frame
 without reading anything.
 
 **Pins.** `snapshot_fo_contracts` records `roll_version`. Pin from `start` - 45 days so the
 warm-up is inside the pin; a pin from before roll maps existed is refused by the roll calls (and
-still works for prices and specs). `as_of` and `cache="offline"` work as for prices.
+still works for prices and specs). `as_of` is refused: it reproduces the stored files but not
+the roll rules or reviewed evidence of that time, so a later library could give a different
+answer without saying so. Pins record both versions and refuse a mismatch.
+`cache="offline"` works as for prices.
+
+**Memory.** Each whole-market file is narrowed to the underlying's futures as soon as it is
+read, so memory stays about flat over long ranges (about 1 GiB peak for a two-month NIFTY call,
+mostly the parallel file reads).
 
 ### What was checked (rolls)
 

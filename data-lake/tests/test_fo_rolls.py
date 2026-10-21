@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pytest
@@ -22,6 +23,7 @@ from nse_fo_fixtures import (
     redating,
     roll_bars,
     roll_calendar,
+    serve_day,
     serve_days,
     session_days,
 )
@@ -1197,11 +1199,22 @@ def test_a_pin_from_before_rolls_is_refused_by_roll_calls_only(nifty):
     assert not prices.empty
 
 
-def test_as_of_and_an_offline_restart_reproduce_the_roll_map(nifty, tmp_path):
-    live = nifty.frame("get_fo_roll_map", "2024-10-21", "2024-11-08")
+def test_roll_calls_refuse_as_of_because_it_cant_reproduce_the_versions(nifty):
     moment = pd.Timestamp(nifty.clock()).tz_convert("UTC")
-    again = nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", as_of=moment)
-    pd.testing.assert_frame_equal(again, live)
+    calls = len(nifty.http.calls)
+    for call in (
+        lambda: nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", as_of=moment),
+        lambda: nifty.lake.get_continuous_futures(
+            "NIFTY", "2024-10-21", "2024-11-08", units=25, as_of=moment
+        ),
+    ):
+        with pytest.raises(ValueError, match="snapshot_fo_contracts"):
+            call()
+    assert len(nifty.http.calls) == calls
+
+
+def test_an_offline_restart_reproduces_the_roll_map(nifty):
+    live = nifty.frame("get_fo_roll_map", "2024-10-21", "2024-11-08")
     from dsc_datalake import DataLake
 
     silent = FakeHttp()
@@ -1237,3 +1250,127 @@ def test_windows_past_the_lakes_calendar_are_provisional_and_warned(nifty, caplo
     # Every row holds November (expiry 28-Nov), whose window reaches past the moved "today".
     assert frame["provisional"].all() and caplog.text.count("fo_roll_provisional") == 1
     assert (frame["held_expiry_date"] == pd.Timestamp("2024-11-28")).all()
+
+
+# ----- QA regressions -----
+
+
+def test_a_session_that_doesnt_list_the_underlying_is_a_row_and_a_break():
+    # 23-Oct's file is valid but lists no NIFTY future: it must not be skipped, which made
+    # 24-Oct decide from 22-Oct and its PnL bridge 23-Oct silently.
+    days = [d for d in DAYS]
+    bars = roll_bars(days, LEGS)
+    bars = bars[bars["session_date"] != pd.Timestamp("2024-10-23")].reset_index(drop=True)
+    lineage = {
+        date.fromisoformat(d): {
+            "evidence_url": f"https://example.test/{d}.zip",
+            "evidence_sha256": f"{int(d.replace('-', '')):064x}",
+            "revision_id": f"rev-{d}",
+            "available_at": pd.Timestamp(d, tz="UTC") + pd.Timedelta(hours=14),
+            "availability_basis": "lake_commit",
+        }
+        for d in days
+    }
+    inputs = replace(make_inputs(bars=bars), sessions=lineage)
+    frame = by_day(build_continuous_futures(inputs, units=25))
+    gap = frame.loc["2024-10-23"]
+    assert gap.break_reason == "underlying_not_listed" and gap.held_contract_id == cid(OCT)
+    assert gap.pnl_status == "break" and pd.isna(gap.pnl_points)
+    assert gap.session_evidence_url.endswith("2024-10-23.zip")
+    after = frame.loc["2024-10-24"]
+    assert after.decision_session == pd.Timestamp("2024-10-23")
+    assert after.execution_status == "not_entered:no_candidate"  # 23-Oct lists nothing
+    assert frame.loc["2024-10-25", "execution_status"] == "entered"
+    assert frame.loc["2024-10-25", "break_reason"] == "underlying_not_listed"
+    assert frame.loc["2024-10-28", "pnl_status"] == "ok"
+
+
+def test_days_without_proof_of_closure_are_counted_and_name_the_pnl_gap():
+    inputs = replace(make_inputs(), unresolved_days=frozenset({date(2024, 10, 26)}))
+    frame = by_day(build_continuous_futures(inputs, units=25))
+    monday = frame.loc["2024-10-28"]
+    assert monday.unverified_days_before == 1 and monday.pnl_status == "spans_unverified_days"
+    assert monday.pnl_points == pytest.approx(
+        monday.settlement_price - frame.loc["2024-10-25", "settlement_price"]
+    )
+    assert frame.loc["2024-10-25", "unverified_days_before"] == 0
+
+
+def test_the_oi_crossover_is_keyed_to_the_target_contract():
+    # November stays below October, then stops being listed; December, already above
+    # October, becomes the target. That is a lead, not a crossover of December.
+    october = replace(OCT_LEG, oi={d: 500000 for d in DAYS})
+    november = replace(NOV_LEG, oi={d: 1000 for d in DAYS}, listed_until="2024-10-22")
+    december = replace(DEC_LEG, oi={d: 600000 for d in DAYS})
+    september = replace(SEP_LEG, oi={d: 900000 for d in DAYS})
+    frame = oi_map(make_inputs(legs=[september, october, november, december]))
+    switched = frame.loc["2024-10-24"]  # S = 23-Oct: November gone, December the target
+    assert switched.target_oi_contracts == 600000 and not switched.roll
+    assert switched.decision_status == "no_crossover:lead_at_holding_start"
+    assert roll_days(frame)[0] == "2024-10-31"
+    assert frame.loc["2024-10-31", "trigger"] == "backstop"
+
+
+def test_a_missing_successor_is_taken_once_s_lists_one():
+    # N=2 triggers on 29-Oct with no successor listed; November appears in 30-Oct's file and
+    # the roll trades on 31-Oct instead of failing at expiry.
+    legs = [SEP_LEG, OCT_LEG, replace(NOV_LEG, listed_from="2024-10-30")]
+    frame = by_day(build_roll_map(make_inputs(legs=legs), sessions_before=2))
+    assert frame.loc["2024-10-29", "execution_status"] == "pending:no_successor"
+    assert frame.loc["2024-10-30", "execution_status"] == "pending:no_successor"
+    expiry = frame.loc["2024-10-31"]
+    assert (expiry.roll, expiry.target_contract_id) == (True, cid(NOV))
+    assert pd.isna(frame.loc["2024-11-01", "break_reason"])
+
+
+def test_large_units_are_exact_to_the_paisa_or_refused():
+    october = replace(OCT_LEG, settle={"2024-10-22": 24000.0, "2024-10-23": 24000.05})
+    frame = by_day(
+        build_continuous_futures(
+            make_inputs(legs=[SEP_LEG, october, NOV_LEG, DEC_LEG]), units=10**8
+        )
+    )
+    assert frame.loc["2024-10-23", "pnl_inr"] == 5_000_000.0
+    for bad in (10**8 + 1, -(10**8) - 1, 2**70, np.int64(2**62)):
+        with pytest.raises(ValueError, match="at most"):
+            build_continuous_futures(make_inputs(), units=bad)
+
+
+def test_calendar_evidence_is_in_the_lineage_and_availability():
+    calendar = roll_calendar(DAYS[0], "2025-03-31", CLOSED_2024, fetched_at="2025-01-09")
+    frame = by_day(build_roll_map(make_inputs(calendar=calendar), sessions_before=2))
+    row = frame.loc["2024-10-25"]
+    assert row.calendar_evidence == "test holiday list 2024"
+    assert row.calendar_evidence_sha256 == f"{2024:064x}"
+    assert row.available_at == pd.Timestamp("2025-01-09", tz="UTC")  # the calendar's receipt
+    at_expiry = by_day(build_roll_map(make_inputs(calendar=calendar))).loc["2024-10-31"]
+    # On its own expiry session the window is empty: no calendar day was consulted.
+    assert at_expiry.held_contract_id == cid(OCT) and pd.isna(at_expiry.calendar_evidence)
+
+
+def test_lake_rows_name_the_calendar_evidence(nifty):
+    frame = nifty.frame("get_fo_roll_map", "2024-10-21", "2024-11-08")
+    used = frame[frame["sessions_left_max"] > 0]
+    assert used["calendar_evidence"].str.contains("2024").all()
+    assert used["calendar_evidence_sha256"].notna().all()
+
+
+def test_fo_run_keeps_only_the_asked_for_futures_in_memory(lake, http):
+    from nse_fo_fixtures import option
+
+    market = [
+        future("NIFTY", "2024-10-31", token=1, lot=25),
+        option("NIFTY", "2024-10-31", "24500", "CE", token=2, lot=25),
+        future("RELIANCE", "2024-10-31", token=3, lot=250, stock=True),
+    ]
+    serve_day(http, "2024-10-25", "2024-10-24", market)
+    run = lake._fo_run(
+        {"NIFTY"}, date(2024, 10, 25), date(2024, 10, 25), cache="normal", snapshot_id=None,
+        as_of=None, instruments=("FUTIDX", "FUTSTK"),
+    )  # fmt: skip
+    session, _, master, _ = run["parts"][date(2024, 10, 25)]
+    assert set(session["instrument"]) == {"FUTIDX"} and set(session["underlying_symbol"]) == {
+        "NIFTY"
+    }
+    assert set(master["instrument"]) == {"FUTIDX"}
+    assert run["sessions"]["session_rows_in_file"].iloc[0] == 3  # the file itself was whole

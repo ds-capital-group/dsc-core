@@ -190,6 +190,8 @@ def roll_case(lake, raw, *, units=75, sessions_before=0) -> dict:
                 "sessions_left_min",
                 "sessions_left_max",
                 "calendar_basis",
+                "calendar_evidence",
+                "unverified_days_before",
                 "session_evidence_url",
                 "session_evidence_sha256",
             ]

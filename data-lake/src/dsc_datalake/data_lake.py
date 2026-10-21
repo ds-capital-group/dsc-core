@@ -1448,6 +1448,7 @@ class DataLake:
         the held contract's last trading date; `rule="open_interest"` rolls on a crossover of
         `open_interest_contracts`, backed by the expiry rule. A warm-up of `ROLL_WARMUP_DAYS`
         before `start` is read so rows don't depend on `start`. Index and stock futures.
+        `as_of` is refused (it can't reproduce the roll and evidence versions); pin instead.
         """
         check_roll_options(rule, sessions_before)
         inputs = self._fo_roll_inputs(
@@ -1481,6 +1482,7 @@ class DataLake:
 
         Index futures only: stock futures need NSE's corporate-action adjustments as reviewed
         evidence first (DSC-43). Outputs are theoretical settlement rebalances, never fills.
+        `units` is at most 100,000,000; `as_of` is refused, pin instead.
         """
         check_roll_options(rule, sessions_before)
         check_continuous_options(units, adjustment)
@@ -1565,6 +1567,13 @@ class DataLake:
         start; None when the range has no session at all (e.g. a weekend)."""
         if not isinstance(underlying, str) or not underlying.strip():
             raise ValueError("underlying must be one symbol, e.g. 'NIFTY'")
+        if as_of is not None:
+            raise ValueError(
+                "Roll calls don't take as_of: it reproduces the stored files but not the roll "
+                "rules or reviewed evidence of that time, so the result could silently differ. "
+                "Pin with snapshot_fo_contracts (it records ROLL_VERSION and the evidence "
+                "version) and pass snapshot_id"
+            )
         symbol = clean_fo_symbol(underlying.strip().upper().removeprefix("NSE:"))
         first, last = to_date(start), to_date(end)
         if first > last:
@@ -1601,6 +1610,7 @@ class DataLake:
             strict=True,
             probe_unknown_weekends=probe_unknown_weekends,
             coverage_call="fo_price_coverage",
+            instruments=FUTURES,
         )
         self._raise_fo_failures(run)
         sessions = self._fo_price_sessions(run)
@@ -1634,6 +1644,19 @@ class DataLake:
             for row in run["sessions"].itertuples()
             if isinstance(row.master_sha256, str)
         }
+        lineage = {}
+        for row in sessions[valid].itertuples():
+            committed = row.available_at is not None and not pd.isna(row.available_at)
+            lineage[row.date.date()] = {
+                "evidence_url": row.evidence_url,
+                "evidence_sha256": row.evidence_sha256,
+                "revision_id": row.revision_id,
+                "available_at": row.available_at if committed else row.fetched_at,
+                "availability_basis": "lake_commit" if committed else "lake_receipt",
+            }
+        unproven = sessions["file_status"].isin(UNRESOLVED_STATUSES) & (
+            sessions["calendar_status"] != "closed"
+        )
         return RollInputs(
             bars=bars,
             calendar=calendar,
@@ -1642,6 +1665,8 @@ class DataLake:
             today=run["reference_day"],
             evidence_version=FO_EVIDENCE_VERSION,
             masters=masters,
+            sessions=lineage,
+            unresolved_days=frozenset(d.date() for d in sessions.loc[unproven, "date"]),
         )
 
     def _fo_price_run(
@@ -1841,6 +1866,7 @@ class DataLake:
         masters=True,
         require_evidence_version=True,
         coverage_call="fo_contract_coverage",
+        instruments=None,
     ) -> dict:
         """Plan each day, read its bhavcopy and previous-session master, and merge them.
 
@@ -1852,7 +1878,9 @@ class DataLake:
         never unresolved or failed, and `parts[day]` is `(session, meta, None, None)`.
         `require_evidence_version=False` reads a pin made under another reviewed-evidence
         version, because raw session-file prices don't depend on it. `coverage_call` is the
-        report the `fo_coverage_unresolved` warning points to.
+        report the `fo_coverage_unresolved` warning points to. Each file is narrowed to
+        `symbols` (and `instruments`, if given) as soon as it is read, so memory stays flat
+        over long ranges.
         """
         if first > last:
             raise ValueError("start must not be after end")
@@ -1969,7 +1997,7 @@ class DataLake:
 
         def read(job):
             name, key, required, expected = job
-            return job, self._fo_read(
+            result = self._fo_read(
                 name,
                 key,
                 mode=mode,
@@ -1979,6 +2007,15 @@ class DataLake:
                 expected=expected,
                 probe=probe_unknown_weekends,
             )
+            frame = result["frame"]
+            if frame is not None and symbols is not None:
+                # Keep only what was asked for: holding every whole-market file until the run
+                # ends made memory grow with the range (4.4 GiB for a 40-session roll call).
+                frame = _only(frame, symbols)
+            if frame is not None and instruments is not None:
+                frame = frame[frame["instrument"].isin(instruments)]
+            result["frame"] = frame
+            return job, result
 
         workers = max(1, min(self.settings.max_parallel_fetches, len(jobs) or 1))
         with ThreadPoolExecutor(max_workers=workers) as pool:

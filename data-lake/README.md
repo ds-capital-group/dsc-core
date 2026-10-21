@@ -156,8 +156,9 @@ series = lake.get_continuous_futures(
 Which future to hold on each session and when to switch, decided only from the previous
 session's file and the FO calendar as published by then: N trading sessions before the last
 trading date, or an open-interest crossover in contracts with that backstop. A 45-day warm-up
-makes rows independent of `start`; reviewed re-datings continue the position; a contract that
-can't be continued restarts on an explicit row. Continuous prices are forward-anchored, PnL
+makes rows independent of `start`; every session with a file is a row; reviewed re-datings
+continue the position; a contract that can't be continued restarts on an explicit row. Pins
+(not `as_of`) reproduce results, because they record the roll and evidence versions. Continuous prices are forward-anchored, PnL
 never includes the roll basis, and everything is a theoretical settlement rebalance, never a
 fill. Continuous series and PnL are for index futures only (stock adjustments: DSC-43). See the
 [rolls guide](docs/usage.md#nse-futures-roll-maps-and-continuous-series) and

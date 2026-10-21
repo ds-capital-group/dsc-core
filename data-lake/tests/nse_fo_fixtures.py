@@ -380,9 +380,16 @@ def roll_bars(days, legs) -> pd.DataFrame:
     return frame
 
 
-def roll_calendar(first: str, last: str, closed=(), published: str | None = "2000-01-01"):
+def roll_calendar(
+    first: str,
+    last: str,
+    closed=(),
+    published: str | None = "2000-01-01",
+    fetched_at: str = "2024-12-01",
+):
     """FO calendar rows: weekdays open, weekends and `closed` days closed, all published at
-    `published` (None: no publication evidence, as for 2015-2018)."""
+    `published` (None: no publication evidence, as for 2015-2018) and received by the lake at
+    `fetched_at`."""
     shut = set(closed)
     at = None if published is None else pd.Timestamp(published, tz="UTC")
     rows, day = {}, date.fromisoformat(first)
@@ -391,7 +398,13 @@ def roll_calendar(first: str, last: str, closed=(), published: str | None = "200
         status = "open" if is_open else "closed"
         if published is None and day.weekday() >= 5:
             status = "unknown"
-        rows[day] = {"trading_status": status, "status_available_at": at}
+        rows[day] = {
+            "trading_status": status,
+            "status_available_at": at,
+            "status_evidence": f"test holiday list {day.year}",
+            "status_evidence_sha256": f"{day.year:064x}",
+            "fetched_at": pd.Timestamp(fetched_at, tz="UTC"),
+        }
         day += timedelta(days=1)
     return rows
 
