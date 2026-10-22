@@ -1089,3 +1089,14 @@ def test_price_unit_and_expiry_session():
     assert bars.loc["RELIANCE", "price_unit"] == "inr_per_share"
     assert bars.loc["NIFTY", "price_unit"] == "index_points"
     assert bars.loc["NIFTY", "expiry_session"] and not bars.loc["RELIANCE", "expiry_session"]
+
+
+def test_counts_up_to_int64_stay_exact_through_parsing_and_bars():
+    big = str(2**63 - 1)
+    row = udiff([NIFTY_OCT.but(oi=big, chg_oi=str(2**53 + 1), lot=1)]).iloc[0]
+    assert row.open_interest == 2**63 - 1 and row.change_in_oi == 2**53 + 1
+    bar = bars_of([NIFTY_OCT.but(oi=big, chg_oi=str(2**53 + 1), lot=1)]).iloc[0]
+    assert bar.open_interest_raw == 2**63 - 1 and bar.open_interest_contracts == 2**63 - 1
+    assert bar.change_in_oi_contracts == 2**53 + 1
+    with pytest.raises(InvalidArchiveError):  # beyond int64: rejected, never wrapped
+        udiff([NIFTY_OCT.but(oi=str(2**63))])

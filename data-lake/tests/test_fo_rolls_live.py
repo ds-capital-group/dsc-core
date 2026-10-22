@@ -7,6 +7,8 @@ files and prior contract masters from mid-September to early November 2024, and 
 mid-November 2024 to early January 2025, plus the FO calendar.
 """
 
+from decimal import Decimal
+
 import pandas as pd
 import pytest
 
@@ -27,7 +29,8 @@ def test_nifty_rolls_into_november_on_the_october_expiry_with_inr_pnl(lake):
     assert roll.roll and roll.held_contract_key == "NSE:FO:IDX:NIFTY:FUT:2024-10-31"
     assert roll.target_contract_key == "NSE:FO:IDX:NIFTY:FUT:2024-11-28"
     assert roll.contracts_held == 3.0 and roll.value_per_price_unit == 1.0
-    assert roll.pnl_inr == pytest.approx(roll.pnl_points * 75)
+    move = Decimal(repr(float(roll.settlement_price))) - Decimal(repr(float(roll.reference_price)))
+    assert roll.pnl_inr == (move * 75).quantize(Decimal("0.01"))  # exact, not a float
     assert (frame["state_basis"] == "canonical").all() and frame["pnl_inr"].notna().all()
     after = rows.loc["2024-11-04"]
     assert after.held_contract_key == "NSE:FO:IDX:NIFTY:FUT:2024-11-28"

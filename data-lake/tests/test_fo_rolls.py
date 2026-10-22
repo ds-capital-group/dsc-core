@@ -422,7 +422,7 @@ def test_ties_and_leads_at_the_start_of_a_holding_are_not_crossovers():
         ]
     )
     frame = oi_map(inputs)
-    assert frame.loc["2024-11-01", "decision_status"] == "no_crossover:lead_at_holding_start"
+    assert frame.loc["2024-11-01", "decision_status"] == "no_crossover:lead_without_prior"
     assert frame.loc["2024-11-04", "decision_status"] == "hold"  # still leading: no crossing
     assert roll_days(frame)[-1] == "2024-11-28"
 
@@ -620,7 +620,7 @@ def test_an_index_lot_revision_is_a_link_that_keeps_exposure():
         row.break_reason
     )
     assert unexplained.loc["2024-10-18", "contracts_held"] == 1.0 and row.contracts_held == 2.0
-    assert row.pnl_inr == pytest.approx(row.pnl_points * 50)  # exposure in units unchanged
+    assert row.pnl_inr == exact_inr(row, 50)  # exposure in units unchanged
     change = {
         "relation": "same_contract",
         "field": "units_per_contract",
@@ -704,6 +704,11 @@ def test_the_roll_basis_never_appears_in_pnl():
     assert (after.reference_price, after.pnl_points) == (110.0, 1.0)  # November 110 -> 111
     assert frame.loc["2024-10-31", "pnl_inr"] + after.pnl_inr == 2 * 75.0
     assert after.continuous_price - roll.continuous_price == 1.0  # not 11
+
+
+def exact_inr(row, units) -> Decimal:
+    move = Decimal(repr(float(row.settlement_price))) - Decimal(repr(float(row.reference_price)))
+    return (move * units).quantize(Decimal("0.01"))
 
 
 def specs_row(bars, key, day) -> pd.Series:
@@ -800,7 +805,7 @@ def test_25_lot_into_75_lot_with_25_units_is_flagged_as_a_fractional_contract():
     ]
     feb = frame.loc["2025-01-31"]
     assert feb.contracts_held == pytest.approx(1 / 3) and feb.contracts_not_whole
-    assert feb.pnl_inr == pytest.approx(feb.pnl_points * 25)  # exposure, not a rounded contract
+    assert feb.pnl_inr == exact_inr(feb, 25)  # exposure, not a rounded contract
 
 
 @pytest.mark.parametrize("adjustment", ["difference", "ratio"])
@@ -847,7 +852,7 @@ def test_a_missing_price_stays_null_and_the_next_session_spans_it():
     spanned = gap.loc["2024-10-23"]
     assert spanned.pnl_status == "spans_sessions"
     assert spanned.pnl_from_session == pd.Timestamp("2024-10-21")
-    assert gap["pnl_inr"].sum() == pytest.approx(full["pnl_inr"].sum())
+    assert gap["pnl_inr"].sum() == full["pnl_inr"].sum()  # exact Decimals
     assert spanned.continuous_price == full.loc["2024-10-23", "continuous_price"]
 
 
@@ -894,7 +899,7 @@ def test_inr_needs_reviewed_terms_and_is_rounded_to_paise():
         ),
         units=3,
     )
-    assert frame.loc["2024-10-23", "pnl_inr"] == round((24001.111 - 24000.333) * 3, 2)
+    assert frame.loc["2024-10-23", "pnl_inr"] == Decimal("2.33")  # 0.778 x 3, to the paisa
 
 
 def test_continuous_frame_has_the_exact_schema_and_attrs():
@@ -903,7 +908,8 @@ def test_continuous_frame_has_the_exact_schema_and_attrs():
     pa.Table.from_pandas(frame, schema=CONTINUOUS_SCHEMA, preserve_index=False, safe=True)
     assert frame.attrs["dsc_frame"] == "nse_continuous_futures"
     assert frame.attrs["adjustment"] == "ratio" and frame.attrs["executable"] is False
-    assert frame.attrs["units"]["pnl_inr"] == "INR" and (frame["units"] == 75).all()
+    assert frame.attrs["units"]["pnl_inr"].startswith("INR") and (frame["units"] == 75).all()
+    assert all(isinstance(v, Decimal) for v in frame["pnl_inr"].dropna())
 
 
 @pytest.mark.parametrize(
@@ -1176,7 +1182,7 @@ def test_a_pin_must_cover_the_warm_up(nifty):
 
 def test_pins_refuse_another_roll_or_evidence_version(nifty, monkeypatch):
     pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-08")
-    monkeypatch.setattr("dsc_datalake.data_lake.ROLL_VERSION", "2")
+    monkeypatch.setattr("dsc_datalake.data_lake.ROLL_VERSION", "a-later-version")
     with pytest.raises(ValueError, match="roll version"):
         nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", snapshot_id=pin)
     monkeypatch.undo()
@@ -1306,7 +1312,7 @@ def test_the_oi_crossover_is_keyed_to_the_target_contract():
     frame = oi_map(make_inputs(legs=[september, october, november, december]))
     switched = frame.loc["2024-10-24"]  # S = 23-Oct: November gone, December the target
     assert switched.target_oi_contracts == 600000 and not switched.roll
-    assert switched.decision_status == "no_crossover:lead_at_holding_start"
+    assert switched.decision_status == "no_crossover:lead_without_prior"
     assert roll_days(frame)[0] == "2024-10-31"
     assert frame.loc["2024-10-31", "trigger"] == "backstop"
 
@@ -1374,3 +1380,110 @@ def test_fo_run_keeps_only_the_asked_for_futures_in_memory(lake, http):
     }
     assert set(master["instrument"]) == {"FUTIDX"}
     assert run["sessions"]["session_rows_in_file"].iloc[0] == 3  # the file itself was whole
+
+
+# ----- QA regressions, second round -----
+
+
+def test_the_roll_version_moved_with_the_qa_rule_changes_and_old_pins_refuse(nifty):
+    assert ROLL_VERSION == "2"
+    pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-08")
+    path = f"_snapshots/{pin}.json"
+    document = nifty.lake.storage.read_json(path)
+    document["roll_version"] = "1"  # a pin made before the QA fixes
+    nifty.lake.storage.write_json(path, document)
+    with pytest.raises(ValueError, match="roll version 1"):
+        nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", snapshot_id=pin)
+
+
+def oi_gap(change):
+    """October 500k contracts against November 1k, until `change` edits the bars."""
+    legs = [
+        replace(SEP_LEG, oi={d: 900000 for d in DAYS}),
+        replace(OCT_LEG, oi={d: 500000 for d in DAYS}),
+        replace(
+            NOV_LEG, oi={d: 1000 for d in DAYS} | {d: 600000 for d in DAYS if d >= "2024-10-23"}
+        ),
+        replace(DEC_LEG, oi={d: 10 for d in DAYS}),
+    ]
+    bars = change(roll_bars(DAYS, legs))
+    return by_day(build_roll_map(make_inputs(bars=bars), rule="open_interest"))
+
+
+def test_a_target_that_vanishes_and_returns_above_the_held_contract_is_not_a_crossover():
+    nov = contract_id(NOV_LEG.contract_key)
+    gone = oi_gap(
+        lambda b: b[
+            ~((b["contract_id"] == nov) & (b["session_date"] == pd.Timestamp("2024-10-22")))
+        ]
+    )
+    # S = 22-Oct lacks November, so December (below October) is the target that session.
+    gap = gone.loc["2024-10-23"]
+    assert (gap.target_oi_contracts, gap.decision_status) == (10, "hold")
+    back = gone.loc["2024-10-24"]  # S = 23-Oct: November back, already above October
+    assert back.decision_status == "no_crossover:lead_without_prior" and not back.roll
+    assert roll_days(gone)[0] == "2024-10-31"
+    # Control: with November listed throughout, the same counts are a real crossover.
+    plain = oi_gap(lambda b: b)
+    assert (plain.loc["2024-10-24", "trigger"], plain.loc["2024-10-24", "roll"]) == (
+        "oi_crossover",
+        True,
+    )
+
+
+def test_an_ambiguous_target_resets_the_crossover_memory():
+    def twin(bars):
+        extra = bars[
+            (bars["contract_key"] == NOV_LEG.contract_key)
+            & (bars["session_date"] == pd.Timestamp("2024-10-22"))
+        ].copy()
+        extra["contract_key"] = NOV_LEG.contract_key + "X"
+        extra["contract_id"] = contract_id(NOV_LEG.contract_key + "X")
+        return pd.concat([bars, extra], ignore_index=True)
+
+    frame = oi_gap(twin)
+    assert frame.loc["2024-10-23", "decision_status"].startswith("unresolved:")
+    assert frame.loc["2024-10-24", "decision_status"] == "no_crossover:lead_without_prior"
+    assert roll_days(frame)[0] == "2024-10-31"
+
+
+def test_a_missing_count_resets_the_crossover_memory():
+    nov = contract_id(NOV_LEG.contract_key)
+
+    def blank(bars):
+        bars = bars.copy()
+        hit = (bars["contract_id"] == nov) & (bars["session_date"] == pd.Timestamp("2024-10-22"))
+        bars.loc[hit, "open_interest_contracts"] = pd.NA
+        return bars
+
+    frame = oi_gap(blank)
+    assert frame.loc["2024-10-23", "decision_status"].startswith("unresolved:oi_missing:target")
+    assert frame.loc["2024-10-24", "decision_status"] == "no_crossover:lead_without_prior"
+
+
+def test_open_interest_beyond_2_53_stays_exact_up_to_int64():
+    big = 2**63 - 1
+    legs = [
+        SEP_LEG,
+        replace(OCT_LEG, oi={d: big for d in DAYS}),
+        replace(NOV_LEG, oi={d: 2**53 + 1 for d in DAYS}),
+        DEC_LEG,
+    ]
+    frame = by_day(build_roll_map(make_inputs(legs=legs), rule="open_interest"))
+    row = frame.loc["2024-10-22"]
+    assert (row.held_oi_contracts, row.target_oi_contracts) == (big, 2**53 + 1)
+    assert int(row.held_oi_contracts) > 0
+
+
+def test_pnl_inr_is_an_exact_decimal_at_the_units_limit():
+    october = replace(OCT_LEG, settle={"2024-10-22": 24000.01, "2024-10-23": 99999.99})
+    frame = by_day(
+        build_continuous_futures(
+            make_inputs(legs=[SEP_LEG, october, NOV_LEG, DEC_LEG]), units=10**8
+        )
+    )
+    value = frame.loc["2024-10-23", "pnl_inr"]
+    assert isinstance(value, Decimal) and value == Decimal("7599998000000.00")
+    pa.Table.from_pandas(
+        frame.reset_index(drop=True), schema=CONTINUOUS_SCHEMA, preserve_index=False
+    )

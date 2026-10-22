@@ -333,6 +333,8 @@ def _ordinal(day: str) -> int:
 
 
 def roll_bars(days, legs) -> pd.DataFrame:
+    from dsc_datalake.datasets.nse_fo_prices import exact_int64
+
     """Bars with the columns the roll builders read, one row per listed leg and session."""
     from dsc_datalake.datasets.nse_fo_contracts import contract_id
 
@@ -372,9 +374,9 @@ def roll_bars(days, legs) -> pd.DataFrame:
                 }
             )
     frame = pd.DataFrame(rows)
-    frame["open_interest_contracts"] = (
-        frame["open_interest_contracts"].astype("Float64").astype("Int64")
-    )
+    # From the Python values: a frame built from ints and None would already be float64.
+    oi = [row["open_interest_contracts"] for row in rows]
+    frame["open_interest_contracts"] = exact_int64(pd.Series(oi, dtype=object))
     for column in ("session_lot", "units_per_contract"):
         frame[column] = frame[column].astype("Int64")
     return frame

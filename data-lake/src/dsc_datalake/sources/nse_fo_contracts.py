@@ -153,7 +153,10 @@ def _count(text: str) -> int | None:
         return None
     if not _WHOLE_COUNT.fullmatch(value):
         raise ValueError(f"not a whole-number count: {text!r}")
-    return int(value.split(".")[0])
+    count = int(value.split(".")[0])
+    if not -(2**63) <= count < 2**63:
+        raise ValueError(f"count outside int64: {text!r}")  # rejected, never wrapped
+    return count
 
 
 def _reader(text: str, required, aliases=None) -> csv.DictReader:

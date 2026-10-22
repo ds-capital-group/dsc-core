@@ -1100,8 +1100,9 @@ you make a choice a future reader might otherwise undo.
     list would let a later-declared holiday move an earlier roll. Rows whose window passes
     the lake's calendar are `provisional`. 2015-2018 have no publication times (DSC-42).
 65. **The open-interest crossover compares `open_interest_contracts` and needs a prior
-    less-than-or-equal.** Decision 57 stands: no fallback to raw units. A lead at the start of
-    a holding is not a crossover, so the rule fires on an actual crossing. Contract counts
+    less-than-or-equal.** Decision 57 stands: no fallback to raw units. A lead with no
+    resolved comparison before it is not a crossover, so the rule fires on an actual crossing
+    (see 76 for what resets the comparison). Contract counts
     mislead across lot revisions (January 2025); that limit is documented, not patched.
 66. **Decisions and targets come only from the previous session's file.** The roll session's
     bhavcopy is published after its close; letting it name the target (a contract listed only
@@ -1137,23 +1138,33 @@ you make a choice a future reader might otherwise undo.
     the underlying made the next decision use the session before it and bridged PnL across
     it (QA). It is now an `underlying_not_listed` break, and days with no file and no proof of
     closure are counted (`unverified_days_before`) and name the PnL gap.
-76. **The OI crossover is keyed to the target contract.** A "less than or equal" seen for one
-    target and a "greater" for the next is not a crossover; the comparison restarts when the
-    target changes (re-datings carry it over).
+76. **The OI crossover needs two consecutive resolved comparisons of the same target.** A
+    "less than or equal" seen for one target and a "greater" for the next is not a crossover,
+    nor is one across a session with no target, two targets with one expiry or a missing
+    count: QA showed a target that vanished and came back above the held contract firing a
+    roll. Any such session resets the comparison (re-datings carry it over).
 77. **A roll waiting for a successor takes one when S lists it.** A latch with no target used
     to wait until the held contract expired and failed, even after a successor appeared.
 78. **Roll calls refuse `as_of`.** `as_of` reproduces stored files, not the roll rules or the
     reviewed evidence of the time, so a later library could silently answer differently.
     Pins record both versions and refuse a mismatch; they are the reproduction path.
-79. **`units` is at most 100,000,000 and INR is computed in `Decimal`.** Floats multiplied by a
-    huge unit count lost paise and Python ints overflowed int64; the bound keeps every INR
-    value exact as a float (below 2**53 paise) and far above any real NSE position.
+79. **`pnl_inr` is an exact `Decimal` column; `units` is bounded for sanity.** A float column
+    can't promise paise at every size (QA), so `pnl_inr` is `decimal128(38, 2)` computed from
+    the published prices and rounded to the paisa once. `units` is capped at 100,000,000 so it
+    and `contracts_held` stay safe numbers; the cap is not what makes INR exact.
 80. **`_fo_run` narrows files in the read workers.** Whole-market frames held until the end of
     a run made memory linear in the range (QA measured 4.4 GiB); narrowing on read is exact,
     since every later step filtered the same way.
 81. **Roll rows carry their calendar evidence.** A session window rests on calendar rows as much
     as on session files, so their evidence, hash and lake receipt are in the row's lineage and
     `available_at`.
+82. **`ROLL_VERSION` is `"2"`.** The QA fixes changed rows, columns, rules and the INR type; a
+    pin made under `"1"` would otherwise be read with today's rules without saying so.
+83. **Integer columns never pass through floats.** `exact_int64` builds Int64 from the values
+    themselves, and the roll frames are built from object columns: a frame built from dicts,
+    or an Int64 to Float64 round trip, rounded counts above 2**53 and wrapped 2**63 - 1
+    negative. Bars convert open interest to contracts with integer `//` and `%`. The parser
+    rejects counts beyond int64 instead of letting them wrap.
 
 ## Planned next
 

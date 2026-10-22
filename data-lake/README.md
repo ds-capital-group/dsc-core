@@ -225,7 +225,8 @@ and `examples/corporate_actions.py`.
 
 Initial price onboarding is **daily (1d) only** across supported instruments, starting with
 NSE equities, futures and options. Prefer NSE CM/F&O archives, including legacy/UDiFF formats;
-intraday, ticks and live feeds are deferred. F&O price datasets remain proposed.
+intraday, ticks and live feeds are deferred. The F&O contract, price and roll datasets are
+callable and `Limited` (rights and full historical coverage are unresolved).
 
 `load_registry()` loads the packaged machine-readable onboarding entries without fetching data.
 See [`docs/catalogue.md`](docs/catalogue.md) for dataset-specific requirements and the Ready gate.

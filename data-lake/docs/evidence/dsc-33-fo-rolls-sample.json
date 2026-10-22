@@ -1,23 +1,33 @@
 {
  "issue": "DSC-33",
- "generated_at": "2026-10-21T09:12:33.348686+00:00",
+ "generated_at": "2026-10-21T19:07:11.989366+00:00",
  "evidence_kind": "real NSE F&O bhavcopies and contract masters downloaded at generated_at",
- "roll_version": "1",
+ "roll_version": "2",
  "evidence_version": "2026-10-19.1",
  "execution_model": "theoretical settlement rebalance; no slippage, spread, fees, taxes, margin, delivery or integer-contract feasibility",
- "independence": "lake results against raw NSE CSVs read with pandas, and fo_notional on the lake's own terms",
+ "independence": "expected values from raw NSE files only (published sessions, expiries, settlements, open interest, lots, tokens), read with pandas; reproduction checks compare the lake with itself",
  "cases": {
   "nifty_oct_nov_2024": [
    {
     "sessions_before": 0,
-    "roll_sessions": [
+    "lake_roll_sessions": [
      "2024-10-31",
      "2024-11-28"
     ],
-    "expected_from_published_sessions": [
+    "nse_expected_roll_sessions": [
      "2024-10-31",
      "2024-11-28"
     ],
+    "november_leg": {
+     "entry_session": "2024-10-31",
+     "exit_session": "2024-11-28",
+     "raw_entry_settlement": 24388.3,
+     "raw_exit_settlement": 23914.15,
+     "raw_lot": 25,
+     "units": 75,
+     "nse_pnl_inr": "-35561.25",
+     "lake_pnl_inr": "-35561.25"
+    },
     "roll_row": {
      "held_contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
      "target_contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-11-28",
@@ -26,45 +36,34 @@
      "settlement_price": 24205.35,
      "target_settlement_price": 24388.3,
      "roll_basis_points": 182.95,
-     "pnl_points": -165.7,
-     "pnl_inr": -12427.5,
-     "contracts_held": 3.0,
      "sessions_left_min": 0,
      "sessions_left_max": 0,
      "calendar_basis": "point_in_time",
      "calendar_evidence": null,
-     "unverified_days_before": 0,
      "session_evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241031_F_0000.csv.zip",
      "session_evidence_sha256": "caa13803d932dac3a254459c5f4f173f0eaa260efcd9e8d49dae158e5ab22f44"
-    },
-    "legs": [
-     {
-      "contract": "NSE:FO:IDX:NIFTY:FUT:2024-11-28",
-      "entry_session": "2024-10-31",
-      "exit_session": "2024-11-28",
-      "raw_entry_settlement": 24388.3,
-      "raw_exit_settlement": 23914.15,
-      "units": 75,
-      "lake_pnl_inr": -35561.25,
-      "fo_notional_difference": -35561.25
-     }
-    ],
-    "holdings": [
-     "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
-     "NSE:FO:IDX:NIFTY:FUT:2024-11-28",
-     "NSE:FO:IDX:NIFTY:FUT:2024-12-26"
-    ]
+    }
    },
    {
     "sessions_before": 2,
-    "roll_sessions": [
+    "lake_roll_sessions": [
      "2024-10-29",
      "2024-11-26"
     ],
-    "expected_from_published_sessions": [
+    "nse_expected_roll_sessions": [
      "2024-10-29",
      "2024-11-26"
     ],
+    "november_leg": {
+     "entry_session": "2024-10-29",
+     "exit_session": "2024-11-26",
+     "raw_entry_settlement": 24612.3,
+     "raw_exit_settlement": 24217.1,
+     "raw_lot": 25,
+     "units": 75,
+     "nse_pnl_inr": "-29640.00",
+     "lake_pnl_inr": "-29640.00"
+    },
     "roll_row": {
      "held_contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
      "target_contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-11-28",
@@ -73,41 +72,21 @@
      "settlement_price": 24477.7,
      "target_settlement_price": 24612.3,
      "roll_basis_points": 134.6,
-     "pnl_points": 129.25,
-     "pnl_inr": 9693.75,
-     "contracts_held": 3.0,
      "sessions_left_min": 2,
      "sessions_left_max": 2,
      "calendar_basis": "point_in_time",
      "calendar_evidence": "NSE holiday master (trading, 2024)",
-     "unverified_days_before": 0,
      "session_evidence_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20241029_F_0000.csv.zip",
      "session_evidence_sha256": "49e1929303530db5690bf3dd8bfd35ea06310b35a3035f2c7e69b07a927bb533"
-    },
-    "legs": [
-     {
-      "contract": "NSE:FO:IDX:NIFTY:FUT:2024-11-28",
-      "entry_session": "2024-10-29",
-      "exit_session": "2024-11-26",
-      "raw_entry_settlement": 24612.3,
-      "raw_exit_settlement": 24217.1,
-      "units": 75,
-      "lake_pnl_inr": -29640.0,
-      "fo_notional_difference": -29640.0
-     }
-    ],
-    "holdings": [
-     "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
-     "NSE:FO:IDX:NIFTY:FUT:2024-11-28",
-     "NSE:FO:IDX:NIFTY:FUT:2024-12-26"
-    ]
+    }
    }
   ],
   "oi_crossover_oct_2024": {
    "held": "2024-10-31",
    "next": "2024-11-28",
-   "first_crossover_session_contracts": "2024-10-30",
-   "first_crossover_session_underlying_units": "2024-10-30",
+   "nse_first_crossover_session_contracts": "2024-10-30",
+   "nse_first_crossover_session_underlying_units": "2024-10-30",
+   "nse_expected_roll_session": "2024-10-31",
    "lake_roll_session": "2024-10-31",
    "lake_trigger": "oi_crossover",
    "contracts": [
@@ -211,8 +190,9 @@
   "oi_crossover_jan_2025": {
    "held": "2025-01-30",
    "next": "2025-02-27",
-   "first_crossover_session_contracts": "2025-01-30",
-   "first_crossover_session_underlying_units": "2025-01-28",
+   "nse_first_crossover_session_contracts": "2025-01-30",
+   "nse_first_crossover_session_underlying_units": "2025-01-28",
+   "nse_expected_roll_session": "2025-01-30",
    "lake_roll_session": "2025-01-30",
    "lake_trigger": "backstop",
    "contracts": [
@@ -315,78 +295,102 @@
   },
   "jan_2025_25_lot_into_75_lot": {
    "units_75": {
-    "roll_session": "2025-01-30",
+    "raw_lots": [
+     25,
+     75
+    ],
     "contracts_before": 3.0,
     "contracts_after": 1.0,
-    "contracts_not_whole_after": false,
-    "lots": [
-     25,
-     75
-    ]
+    "contracts_not_whole_after": false
    },
    "units_25": {
-    "roll_session": "2025-01-30",
-    "contracts_before": 1.0,
-    "contracts_after": 0.3333333333333333,
-    "contracts_not_whole_after": true,
-    "lots": [
+    "raw_lots": [
      25,
      75
-    ]
+    ],
+    "contracts_before": 1.0,
+    "contracts_after": 0.3333333333333333,
+    "contracts_not_whole_after": true
    }
   },
   "lot_conversion_april_2024": {
-   "row_2024_04_26": {
+   "raw": {
+    "lots": [
+     50,
+     25
+    ],
+    "settlements": [
+     22653.95,
+     22556.0
+    ]
+   },
+   "nse_pnl_inr": "-4897.50",
+   "lake_row": {
     "held_contract_key": "NSE:FO:IDX:NIFTY:FUT:2024-05-30",
     "units_per_contract": 25,
     "contracts_held": 2.0,
     "link": "lot_revision",
     "link_status": "reviewed",
     "link_evidence": "NSE/FAOP/61415",
-    "settlement_price": 22556.0,
-    "reference_price": 22653.95,
-    "pnl_inr": -4897.5
-   },
-   "raw_settlements": {
-    "2024-04-25": 22653.95,
-    "2024-04-26": 22556.0
+    "pnl_inr": "-4897.50"
    }
   },
   "redating_banknifty_2024_02_29": {
-   "held_contract_key": "NSE:FO:IDX:BANKNIFTY:FUT:2024-03-27",
-   "linked_from_contract_id": "fo_b0c972d81703510d99325b8d59c77324",
-   "link": "expiry_revised",
-   "link_status": "reviewed",
-   "link_evidence": "NSE/FAOP/60011",
-   "reference_price": 46546.7,
-   "settlement_price": 47578.0,
-   "pnl_points": 1031.3,
-   "pnl_status": "ok"
+   "raw": {
+    "token": 36611,
+    "old_expiry": "2024-03-28",
+    "new_expiry": "2024-03-27",
+    "settlements": [
+     46546.7,
+     47578.0
+    ]
+   },
+   "lake_row": {
+    "held_contract_key": "NSE:FO:IDX:BANKNIFTY:FUT:2024-03-27",
+    "link": "expiry_revised",
+    "link_status": "reviewed",
+    "link_evidence": "NSE/FAOP/60011",
+    "reference_price": 46546.7,
+    "settlement_price": 47578.0,
+    "pnl_points": 1031.3,
+    "pnl_status": "ok"
+   }
   },
   "redating_banknifty_2025_01_01": {
-   "held_contract_key": "NSE:FO:IDX:BANKNIFTY:FUT:2025-01-30",
-   "linked_from_contract_id": "fo_719844c482bd5e0b91faada4439975a4",
-   "link": "expiry_revised",
-   "link_status": "reviewed",
-   "link_evidence": "NSE/FAOP/65336",
-   "reference_price": 51439.25,
-   "settlement_price": 51860.2,
-   "pnl_points": 420.95,
-   "pnl_status": "ok"
+   "raw": {
+    "token": 35012,
+    "old_expiry": "2025-01-29",
+    "new_expiry": "2025-01-30",
+    "settlements": [
+     51439.25,
+     51860.2
+    ]
+   },
+   "lake_row": {
+    "held_contract_key": "NSE:FO:IDX:BANKNIFTY:FUT:2025-01-30",
+    "link": "expiry_revised",
+    "link_status": "reviewed",
+    "link_evidence": "NSE/FAOP/65336",
+    "reference_price": 51439.25,
+    "settlement_price": 51860.2,
+    "pnl_points": 420.95,
+    "pnl_status": "ok"
+   }
   },
   "legacy_2015": {
-   "roll_sessions": [
+   "lake_roll_sessions": [
+    "2015-06-25"
+   ],
+   "nse_expected": [
     "2015-06-25"
    ],
    "pnl_inr_status": "terms_unresolved:value_per_price_unit:outside_reviewed_window",
-   "pnl_points_2015_06_24": -27.1,
-   "contracts_held": null,
    "raw_expiry_settlement": 8398.0
   },
   "windows_2018_vs_2019": {
    "2018": {
     "expiry": "2018-03-28",
-    "true_two_sessions_before": "2018-03-26",
+    "nse_two_sessions_before": "2018-03-26",
     "lake_roll_session": "2018-03-26",
     "calendar_basis": [
      "no_publication_evidence"
@@ -394,7 +398,7 @@
    },
    "2019": {
     "expiry": "2019-03-28",
-    "true_two_sessions_before": "2019-03-26",
+    "nse_two_sessions_before": "2019-03-26",
     "lake_roll_session": "2019-03-26",
     "calendar_basis": [
      "point_in_time"
@@ -402,16 +406,18 @@
    }
   },
   "reproduction": {
+   "kind": "lake against itself",
    "start_end_invariant": true,
    "offline_restart_equal": true,
    "pinned_equal": true,
-   "pin": "e342d76c5ecb4a9f9b1e747ca3540e15"
+   "pin": "f1a5b32456394ec6b4c9bcb98b330f49"
   },
   "session_2005_06_10": {
    "url": "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/2005/JUN/fo10JUN2005bhav.csv.zip",
    "sha256": "729520ca86978e376d760dc9c324139b0e3c4133bc3964a0d16aafd4f45d9959",
    "header": "INSTRUMENT,SYMBOL,EXPIRY_DT,STRIKE_PR,OPTION_TYP,OPEN,HIGH,LOW,CLOSE,SETTLE_PR,CONTRACTS,VAL_INLAKH,OPEN_INT,CHG_IN_OI,TIMESTAMP,",
    "raw_row": "FUTIDX,BANKNIFTY,30-Jun-2005,0,XX,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,10-JUN-2005,",
+   "raw_contract_rows": 8753,
    "parsed": {
     "contract_key": "NSE:FO:IDX:BANKNIFTY:FUT:2005-06-30",
     "contracts_traded": 0,
@@ -422,7 +428,8 @@
    "contracts_stored_that_day": 8753
   }
  },
- "probe_findings": {
+ "probe_findings_gate_0": {
+  "kind": "lake reads during gate 0",
   "1_redating": {
    "BANKNIFTY": [
     {

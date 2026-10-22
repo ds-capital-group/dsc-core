@@ -1021,7 +1021,7 @@
       "metadata": {
         "owner": null,
         "source": "futures rows of nse_fo_session_contracts with per-session terms from nse_fo_contract_master, the exchange_calendar FO rows as published (known_at) and the fo_contract_coverage amendment report; computed on read",
-        "source_capabilities": "Roll maps for index and stock futures (expiry rule: N trading sessions before the last trading date; open-interest crossover on open_interest_contracts with the expiry backstop); reviewed re-datings linked; continuous series (none, difference, ratio; forward-anchored) and settlement PnL at constant underlying units for index futures; offline, snapshot_id and as_of",
+        "source_capabilities": "Roll maps for index and stock futures (expiry rule: N trading sessions before the last trading date; open-interest crossover on open_interest_contracts with the expiry backstop); reviewed re-datings linked; continuous series (none, difference, ratio; forward-anchored) and settlement PnL at constant underlying units for index futures; offline and snapshot_id reads (as_of is refused: it can't reproduce the roll and evidence versions)",
         "calendar": "exchange_calendar FO, as published by 00:00 India time on each decision day; unproven days count as possible sessions",
         "schema_version": 1,
         "coverage": "Only requested sessions, from 2015-01-01, plus a 45-day warm-up; sampled in docs/evidence/dsc-33-fo-rolls-sample.json",
@@ -1045,7 +1045,7 @@
           "session_date",
           "roll_rule"
         ],
-        "units": "settlement and points in index points; pnl_inr in INR; units in underlying units; contracts_held in contracts (theoretical when not whole); open interest in contracts",
+        "units": "settlement and points in index points; pnl_inr in INR as an exact Decimal; units in underlying units; contracts_held in contracts (theoretical when not whole); open interest in contracts",
         "fetched_at": "UTC receipt time; never a substitute for available_at",
         "fetch_policy": "on_demand",
         "missing_data_policy": "Failed files on open sessions raise; every session with a valid file is a row, and one that doesn't list the underlying is a break; a held contract that can't be continued restarts on an explicit row with null PnL; missing prices stay null and the next session spans them; days without proof of closure are counted (unverified_days_before) and name the PnL gap; unknown calendar days count as possible sessions. No scheduled refresh.",

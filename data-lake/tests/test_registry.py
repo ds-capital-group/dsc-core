@@ -81,6 +81,8 @@ def test_futures_roll_mappings_stay_limited_and_not_executable():
     assert "get_continuous_futures" in entry.metadata["consumer_api"]
     assert any("Not executable" in use for use in entry.prohibited_uses)
     assert any("DSC-43" in use for use in entry.prohibited_uses)
+    capabilities = entry.metadata["source_capabilities"]
+    assert "as_of is refused" in capabilities and "snapshot_id and as_of" not in capabilities
     for reference in entry.evidence.values():
         assert (root / reference).is_file(), reference
 

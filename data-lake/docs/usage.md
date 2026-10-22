@@ -1562,10 +1562,11 @@ settlement. `held_after_contract_id` is the position after the settlement.
   the lake can't prove closed counts as a possible session. `sessions_before=0` rolls on the
   expiry session at the final settlement, in every year.
 - `rule="open_interest"` rolls on a crossover of `open_interest_contracts`: the next contract
-  strictly greater on the previous session, after being less than or equal on an earlier
-  resolved session of the same holding *and the same target*. When the target changes (say
-  the next contract stops being listed) the comparison starts afresh, so another contract's
-  history never fires a roll; a lead at the start is not a crossover.
+  strictly greater on the previous session, after being less than or equal on the decision
+  session before it, for the *same* target with both counts resolved both times. Any session
+  that breaks that (no target, two targets with one expiry, a missing count, a new target)
+  resets the comparison, so a contract that disappears and comes back above the held one, or
+  a data gap, never fires a roll; it shows `no_crossover:lead_without_prior`.
   The expiry rule with the same `sessions_before` is always the backstop. Legacy files (before
   2024) have no lot, so their contract counts are null and only the backstop rolls. Contract
   counts are not exposure: in January 2025 the 25-lot January future and the 75-lot February
@@ -1616,17 +1617,19 @@ immediately roll out of (never between two contracts with one expiry). Failed fi
 `FetchFailedError`; there is no partial output.
 
 **PnL** (in `get_continuous_futures`). `units` is a constant, signed exposure in underlying
-units (75 = 3 NIFTY contracts of 25; negative is short), at most 100,000,000 in size, which
-keeps `pnl_inr` exact to the paisa (it is computed in `Decimal`).
+units (75 = 3 NIFTY contracts of 25; negative is short), at most 100,000,000 in size (a
+sanity bound far above any NSE position).
 
 - `pnl_points = settlement_price - reference_price`, where the reference is the held contract's
   last priced settlement (following re-datings) or its entry settlement. A missing price is
   null, never a zero move; the next priced row spans the gap (`pnl_status="spans_sessions"`,
   `pnl_from_session` names the reference). Across days without proof of closure it says
   `spans_unverified_days`.
-- `pnl_inr = round(pnl_points x units x value_per_price_unit, 2)`, null with
-  `pnl_inr_status="terms_unresolved:..."` when the session's reviewed terms don't prove the value
-  per point (always before 2024-02-05).
+- `pnl_inr` is an exact `Decimal` (Arrow `decimal128(38, 2)`): (settlement - reference) x
+  `units` x `value_per_price_unit`, from the published two-decimal prices, rounded half-even to
+  the paisa only at the end. It is null with `pnl_inr_status="terms_unresolved:..."` when the
+  session's reviewed terms don't prove the value per point (always before 2024-02-05).
+  `pnl_points` is a float, for charts.
 - The switch itself is never PnL: `roll_basis_points` (incoming minus outgoing settlement on
   the roll session) is reported separately. Summed over one holding, `pnl_inr` equals
   `fo_notional` at exit minus `fo_notional` at entry; it is never compared across a roll.
@@ -1670,7 +1673,7 @@ and `CONTINUOUS_SCHEMA` in `datasets/fo_rolls.py`; `attrs["units"]` names every 
 | Column | Values |
 | --- | --- |
 | `trigger` | `sessions_window`, `oi_crossover`, `backstop`, or null |
-| `decision_status` | `hold`, `triggered`, `latched`, `entry`, `no_crossover:lead_at_holding_start`, `unresolved:<reasons>` (`sessions_unknown`, `expiry_conflict`, `oi_missing:held`, `oi_missing:target`, `duplicate_expiry`, `no_decision_session`) |
+| `decision_status` | `hold`, `triggered`, `latched`, `entry`, `no_crossover:lead_without_prior`, `unresolved:<reasons>` (`sessions_unknown`, `expiry_conflict`, `oi_missing:held`, `oi_missing:target`, `duplicate_expiry`, `no_decision_session`) |
 | `execution_status` | `none`, `executed`, `entered`, `pending:<reason>`, `failed:<reason>`, `not_entered:<reason>` |
 | `pnl_status` | `ok`, `spans_sessions`, `spans_unverified_days`, `price_missing`, `series_start`, `break`, `no_position` |
 | `break_reason` | `held_contract_absent`, `underlying_not_listed`, `held_expired_unobserved`, `roll_failed`, `no_successor`, or null |
@@ -1688,7 +1691,8 @@ or a pin made under another roll or evidence version or not covering the warm-up
 future on the underlying. A range with no session (a weekend) returns a typed empty frame
 without reading anything.
 
-**Pins.** `snapshot_fo_contracts` records `roll_version`. Pin from `start` - 45 days so the
+**Pins.** `snapshot_fo_contracts` records `roll_version` (now `"2"`; pins made under `"1"`,
+before the QA fixes, refuse). Pin from `start` - 45 days so the
 warm-up is inside the pin; a pin from before roll maps existed is refused by the roll calls (and
 still works for prices and specs). `as_of` is refused: it reproduces the stored files but not
 the roll rules or reviewed evidence of that time, so a later library could give a different
@@ -1701,8 +1705,10 @@ mostly the parallel file reads).
 
 ### What was checked (rolls)
 
-The [rolls sample](evidence/dsc-33-fo-rolls-sample.json) checks every case against raw NSE
-CSVs read with pandas: the NIFTY October to November 2024 roll with `sessions_before` 0 and 2
+The [rolls sample](evidence/dsc-33-fo-rolls-sample.json) takes every expected value from NSE's
+raw files alone, read with pandas: which days were sessions (NSE published a file), expiries,
+settlements, open interest, lots and tokens. Only the reproduction checks compare the lake with
+itself. The cases: the NIFTY October to November 2024 roll with `sessions_before` 0 and 2
 (per-leg PnL equal to raw settlements and to `fo_notional`), the open-interest crossover in
 October 2024 and January 2025, the January 2025 roll from a 25-lot into a 75-lot future with 75
 and 25 units, the April 2024 lot conversion, the BANKNIFTY re-datings of 29-Feb-2024 and

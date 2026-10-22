@@ -256,16 +256,18 @@ def build_fo_bars(rows: pd.DataFrame, sessions: pd.DataFrame) -> pd.DataFrame:
     rows["change_in_oi_raw"] = rows["change_in_oi"]
     rows["oi_raw_unit"] = units.map(lambda u: u["open_interest"])
     flag(volume.isna().to_numpy(bool), "not_published:volume")
-    lot = rows["session_lot"].astype("Float64")
+    lot = exact_int64(rows["session_lot"])
+    lot = lot.where(lot > 0)
     for target, raw, unit in (
         ("contracts_traded", "volume_raw", "volume_raw_unit"),
         ("open_interest_contracts", "open_interest_raw", "oi_raw_unit"),
         ("change_in_oi_contracts", "change_in_oi_raw", "oi_raw_unit"),
     ):
-        values = rows[raw].astype("Float64")
+        # Integer arithmetic throughout: a count above 2**53 must not pass through a float.
+        values = exact_int64(rows[raw])
         in_contracts = (rows[unit] == "contracts").to_numpy()
-        exact = (lot > 0) & ((values % lot) == 0)
-        converted = (values / lot).where(exact.fillna(False))
+        exact = (lot.notna() & ((values % lot) == 0)).fillna(False)
+        converted = (values // lot).where(exact)
         result = values.where(in_contracts, converted)
         # Only a published lot that doesn't divide is a row problem; legacy files have no lot.
         unresolved = values.notna() & result.isna() & lot.notna()
@@ -445,6 +447,17 @@ def build_fo_price_coverage(
     )
 
 
+def exact_int64(values) -> pd.Series:
+    """Whole numbers as nullable Int64 without passing through a float (exact to 2**63 - 1)."""
+    series = pd.Series(values)
+    if isinstance(series.dtype, pd.Int64Dtype):
+        return series
+    return pd.Series(
+        pd.array([None if pd.isna(v) else int(v) for v in series], dtype="Int64"),
+        index=series.index,
+    )
+
+
 def _side(option_type) -> str | None:
     if option_type is None or pd.isna(option_type):
         return None
@@ -459,7 +472,7 @@ def _typed(frame: pd.DataFrame) -> pd.DataFrame:
         frame[column] = pd.to_datetime(frame[column], utc=True)
     for name in FO_BAR_SCHEMA.names:
         if FO_BAR_SCHEMA.field(name).type == pa.int64():
-            frame[name] = frame[name].astype("Float64").astype("Int64")
+            frame[name] = exact_int64(frame[name])
     frame["expiry_session"] = frame["expiry_session"].astype(bool)
     table = pa.Table.from_pandas(frame, schema=FO_BAR_SCHEMA, preserve_index=False, safe=True)
     result = table.to_pandas(types_mapper={pa.int64(): pd.Int64Dtype()}.get)

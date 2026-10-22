@@ -40,9 +40,12 @@ import pyarrow as pa
 
 from dsc_datalake.datasets.exchange_calendar import INDIA_TIMEZONE
 from dsc_datalake.datasets.fo_contract_specs import RESOLVED_LOT, RESOLVED_MULTIPLIER
+from dsc_datalake.datasets.nse_fo_prices import exact_int64
 
-ROLL_VERSION = "1"
-"""Bump when a rule, status or equation changes; pins made under another version refuse."""
+ROLL_VERSION = "2"
+"""Bump when a rule, status, column or equation changes; pins made under another version refuse.
+2: every valid session is a row, OI crossovers per target, successors taken when listed,
+calendar lineage, exact Decimal INR (QA fixes before the first merge)."""
 ROLL_WARMUP_DAYS = 45
 """Calendar days read before `start`: longer than the longest gap between monthly expiries."""
 ROLLS_FROM = date(2015, 1, 1)
@@ -55,7 +58,11 @@ FUTURES = ("FUTIDX", "FUTSTK")
 POINT_DECIMALS = 8
 """Settlements have at most two decimals; rounding differences removes float noise only."""
 MAX_UNITS = 10**8
-"""Keeps |pnl_inr| below 2**53 paise, so the INR column is exact to the paisa as a float."""
+"""A sanity bound on the exposure (far above any NSE position); `pnl_inr` is an exact Decimal
+at any size, so the bound is not what makes it exact."""
+PNL_INR_TYPE = pa.decimal128(38, 2)
+"""`pnl_inr` is exact: (settlement - reference) x units x value per point, from the published
+two-decimal prices, rounded half-even to the paisa only at the end."""
 NSE_FO_ROLL_MAP = "nse_fo_roll_map"
 NSE_CONTINUOUS_FUTURES = "nse_continuous_futures"
 EXECUTION_MODEL = (
@@ -129,7 +136,7 @@ CONTINUOUS_SCHEMA = pa.schema(
         pa.field("contracts_not_whole", pa.bool_(), nullable=False),
         ("pnl_points", pa.float64()),
         ("value_per_price_unit", pa.float64()),
-        ("pnl_inr", pa.float64()),
+        ("pnl_inr", PNL_INR_TYPE),
         pa.field("pnl_status", pa.string(), nullable=False),
         pa.field("pnl_inr_status", pa.string(), nullable=False),
         ("continuous_price", pa.float64()),
@@ -145,7 +152,7 @@ UNITS = {
     "roll_basis_points": "price_unit (index points)",
     "reference_price": "price_unit (index points)",
     "pnl_points": "price_unit per underlying unit",
-    "pnl_inr": "INR",
+    "pnl_inr": "INR (exact Decimal)",
     "value_per_price_unit": "INR per price_unit per underlying unit",
     "units": "underlying units (constant exposure)",
     "units_per_contract": "underlying units per contract",
@@ -244,7 +251,7 @@ def build_roll_map(inputs: RollInputs, *, rule: str = "expiry", sessions_before:
     check_roll_options(rule, sessions_before)
     rows = _simulate(inputs, rule, int(sessions_before))
     returned = [r for r in rows if r["session_date"] >= inputs.start]
-    frame = _typed(pd.DataFrame(returned, columns=CONTINUOUS_COLUMNS), ROLL_MAP_SCHEMA)
+    frame = _typed(_frame(returned, ROLL_MAP_SCHEMA), ROLL_MAP_SCHEMA)
     frame.attrs = _attrs(NSE_FO_ROLL_MAP, inputs, rule, sessions_before)
     return frame
 
@@ -264,7 +271,7 @@ def build_continuous_futures(
     _pnl(rows, inputs, int(units))
     returned = [r for r in rows if r["session_date"] >= inputs.start]
     _continuous(returned, adjustment)
-    frame = _typed(pd.DataFrame(returned, columns=CONTINUOUS_COLUMNS), CONTINUOUS_SCHEMA)
+    frame = _typed(_frame(returned, CONTINUOUS_SCHEMA), CONTINUOUS_SCHEMA)
     frame.attrs = {
         **_attrs(NSE_CONTINUOUS_FUTURES, inputs, rule, sessions_before),
         "adjustment": adjustment,
@@ -490,11 +497,13 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
             else:
                 nearest = candidates[0][0] if candidates else held_expiry
                 if nearest < held_expiry:
-                    status, trigger = "hold", None  # in the second-nearest: never roll further
+                    # In the second-nearest: never roll further, and no comparison to carry.
+                    status, trigger, prior = "hold", None, None
                 else:
                     status, trigger, prior = _decide(
                         rule, sessions_before, row, day, held_expiry, window,
-                        _value(source_row, "expiry_conflict"), prior, target,
+                        _value(source_row, "expiry_conflict"), prior,
+                        None if ambiguous else target,
                     )  # fmt: skip
                 if trigger is not None and ambiguous and held_expiry > day:
                     status, trigger = "unresolved:duplicate_expiry", None
@@ -674,7 +683,7 @@ def _decide(rule, sessions_before, row, day, held_expiry, window, conflict, prio
         if crossed:
             trigger = "oi_crossover"
         elif lead:
-            status = "no_crossover:lead_at_holding_start"
+            status = "no_crossover:lead_without_prior"
         if unresolved:
             reasons.insert(0, unresolved)
         if trigger is None and in_window:
@@ -691,17 +700,19 @@ def _decide(rule, sessions_before, row, day, held_expiry, window, conflict, prio
 def _crossover(row, prior, target):
     """(crossed, updated prior, unresolved reason, lead at start) from S's contract counts.
 
-    A crossover is target > held after target <= held on an earlier resolved session *for the
-    same target*; a new target starts afresh, so another contract's history never fires it."""
+    A crossover is target > held on S after target <= held on the previous decision session,
+    for the same target with both counts resolved. Any session without that (no target, two
+    targets, a missing count) resets the memory, so a target that disappears and comes back
+    above the held contract, or a data gap, never fires a roll."""
     held, target_oi = row["held_oi_contracts"], row["target_oi_contracts"]
     if target is None:
-        return False, prior, "oi_missing:target", False
+        return False, None, "oi_missing:target", False
+    if held is None:
+        return False, None, "oi_missing:held", False
+    if target_oi is None:
+        return False, None, "oi_missing:target", False
     if prior is not None and prior["target"] != target:
         prior = None
-    if held is None:
-        return False, prior, "oi_missing:held", False
-    if target_oi is None:
-        return False, prior, "oi_missing:target", False
     relation = "gt" if target_oi > held else "le"
     crossed = relation == "gt" and prior is not None and prior["relation"] == "le"
     lead = relation == "gt" and prior is None
@@ -794,8 +805,8 @@ def _pnl(rows: list[dict], inputs: RollInputs, units: int) -> None:
                 f"terms_unresolved:value_per_price_unit:{status or 'not_joined'}"
             )
         else:
-            exact = Decimal(repr(row["pnl_points"])) * units * Decimal(str(value))
-            row["pnl_inr"] = float(exact.quantize(Decimal("0.01")))
+            move = Decimal(repr(float(price))) - Decimal(repr(float(ref_price)))
+            row["pnl_inr"] = (move * units * Decimal(str(value))).quantize(Decimal("0.01"))
             row["pnl_inr_status"] = "ok"
         # The next reference: this priced row, or the incoming contract's entry price.
         if row["roll"] or row["execution_status"] == "entered":
@@ -861,6 +872,14 @@ def _attrs(kind: str, inputs: RollInputs, rule: str, sessions_before: int) -> di
     }
 
 
+def _frame(rows: list[dict], schema: pa.Schema) -> pd.DataFrame:
+    """Object columns straight from the row values: building a frame from dicts turns an int
+    column with gaps into float64 first, which rounds counts above 2**53."""
+    return pd.DataFrame(
+        {name: pd.Series([row[name] for row in rows], dtype=object) for name in schema.names}
+    )
+
+
 def _typed(frame: pd.DataFrame, schema: pa.Schema) -> pd.DataFrame:
     frame = frame.loc[:, schema.names].copy()
     for name in schema.names:
@@ -870,9 +889,12 @@ def _typed(frame: pd.DataFrame, schema: pa.Schema) -> pd.DataFrame:
         elif kind == _TS:
             frame[name] = pd.to_datetime(frame[name], utc=True)
         elif kind in (pa.int64(), pa.int32()):
-            frame[name] = frame[name].astype("Float64").astype("Int64")
+            frame[name] = exact_int64(frame[name])
         elif kind == pa.float64():
             frame[name] = frame[name].astype("float64")
+        elif kind == PNL_INR_TYPE:
+            values = [None if v is None or pd.isna(v) else Decimal(v) for v in frame[name]]
+            frame[name] = pd.Series(values, index=frame.index, dtype=object)
         elif kind == pa.bool_():
             frame[name] = frame[name].astype(bool)
     table = pa.Table.from_pandas(frame, schema=schema, preserve_index=False, safe=True)
