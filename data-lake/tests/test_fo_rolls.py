@@ -1078,6 +1078,32 @@ def test_lake_unknown_underlying_raises_after_a_valid_file(nifty):
         nifty.lake.get_fo_roll_map("NIFTTY", "2024-10-21", "2024-10-25")
 
 
+def test_an_underlying_gone_from_start_on_is_known_from_the_warm_up(lake, http):
+    # NIFTY futures are listed until 18-Oct; from 21-Oct the files list only BANKNIFTY.
+    def market(day):
+        if day < "2024-10-21":
+            return nifty_market(day)
+        return nifty_market(day, symbol="BANKNIFTY", underlying_token=26009, lot=15)
+
+    serve_range(http, lake, "2024-09-01", "2024-10-25", market)
+    gone = pd.Timestamp("2024-10-21")
+    calls = {
+        "get_fo_roll_map": {},
+        "get_continuous_futures": dict(units=75, adjustment="difference"),
+    }
+    for call, options in calls.items():
+        wide = getattr(lake, call)("NIFTY", "2024-10-18", "2024-10-25", **options)
+        narrow = getattr(lake, call)("NIFTY", "2024-10-21", "2024-10-25", **options)
+        wide = wide[wide["session_date"] >= gone].reset_index(drop=True)
+        assert len(narrow) == 5 and (narrow["break_reason"] == "underlying_not_listed").all()
+        assert (narrow["state_basis"] == "canonical").all()
+        held = narrow["held_contract_key"]
+        assert held.iloc[0] == "NSE:FO:IDX:NIFTY:FUT:2024-10-31" and held.iloc[1:].isna().all()
+        pd.testing.assert_frame_equal(narrow, wide)
+    with pytest.raises(UnknownIdentityError, match="NIFTTY"):
+        lake.get_fo_roll_map("NIFTTY", "2024-10-21", "2024-10-25")
+
+
 def test_lake_errors(lake, http):
     for bad in (None, ["NIFTY"], ""):
         with pytest.raises(ValueError, match="underlying"):

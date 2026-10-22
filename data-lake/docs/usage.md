@@ -1687,8 +1687,9 @@ commit or receipt among them (the calendar rows included).
 **Errors.** `ValueError` for an unknown `rule` or `adjustment`, `sessions_before` outside 0..15,
 `units` that is zero, a bool, not whole or larger than 100,000,000, a non-string
 `underlying`, a `start` before 2015-01-01, a stock future in `get_continuous_futures`, `as_of`,
-or a pin made under another roll or evidence version or not covering the warm-up. `UnknownIdentityError` when valid files list no
-future on the underlying. A range with no session (a weekend) returns a typed empty frame
+or a pin made under another roll or evidence version or not covering the warm-up. `UnknownIdentityError` when no valid file from the
+warm-up start to `end` lists a future on the underlying; one listed only in the warm-up gets
+`underlying_not_listed` breaks, the same rows an earlier `start` returns. A range with no session (a weekend) returns a typed empty frame
 without reading anything.
 
 **Pins.** `snapshot_fo_contracts` records `roll_version` (now `"2"`; pins made under `"1"`,

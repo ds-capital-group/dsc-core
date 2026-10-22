@@ -1618,10 +1618,12 @@ class DataLake:
         bars = bars[bars["instrument"].isin(FUTURES)].reset_index(drop=True)
         valid = sessions["file_status"] == VALID
         in_range = sessions["date"] >= pd.Timestamp(first)
-        if bars.empty or not (bars["session_date"] >= pd.Timestamp(first)).any():
+        # Known from the warm-up is known: an underlying gone from `start` on still gets its
+        # break rows, the same ones an earlier start returns.
+        if bars.empty:
             if (valid & in_range).any():
                 raise UnknownIdentityError(
-                    f"No valid session file between {first} and {last} lists a future on "
+                    f"No valid session file between {warm} and {last} lists a future on "
                     f"{symbol}; nothing is guessed"
                 )
             return None

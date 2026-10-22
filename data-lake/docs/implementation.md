@@ -1165,6 +1165,11 @@ you make a choice a future reader might otherwise undo.
     or an Int64 to Float64 round trip, rounded counts above 2**53 and wrapped 2**63 - 1
     negative. Bars convert open interest to contracts with integer `//` and `%`. The parser
     rejects counts beyond int64 instead of letting them wrap.
+84. **An underlying listed in the warm-up is known.** Identity was checked from `start` only,
+    so an underlying that disappeared on `start` raised `UnknownIdentityError` while an
+    earlier start returned `underlying_not_listed` breaks for the same sessions (QA). Only
+    an underlying no valid file lists from the warm-up start to `end` is unknown. Rows that
+    returned before are unchanged, so `ROLL_VERSION` stays `"2"`.
 
 ## Planned next
 
