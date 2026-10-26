@@ -232,3 +232,27 @@ def test_only_approved_evidence_gives_portfolio_terms():
     assert terms.evidence[0].sha256 and terms.evidence[0].url
     lead = evidence(fact("child", "portfolio_entitlement_terms", payload, state="lead"))
     assert lead.portfolio_terms() == []
+
+
+def test_partly_paid_units_without_a_conversion_still_block_a_later_bonus():
+    bonus = record("Bonus 1:1", "10-Mar-2025")
+    held = held_for(
+        [RIGHTS, bonus],
+        terms=[rights_terms(*SUBSCRIBED, conversion=False)],
+        rights_policy="subscribe",
+    )
+    bonus_row = held[held["entitlement_type"] == "bonus"].iloc[0]
+    assert bonus_row["status_reason"] == "share_event_while_partly_paid_outstanding"
+    assert pd.isna(bonus_row["shares_after"])
+
+
+def test_units_converted_on_an_ex_date_miss_that_dividend():
+    held = held_for(
+        [RIGHTS, dividend("03-Mar-2025"), dividend("04-Mar-2025")],
+        terms=[rights_terms(*SUBSCRIBED)],  # conversion dated 3-Mar-2025
+        rights_policy="subscribe",
+        shares=12,
+    )
+    dividends = held[held["entitlement_type"] == "cash_dividend"]
+    assert dividends["shares_before"].tolist() == [12.0, 15.0]
+    assert dividends["cash_amount"].tolist() == [24.0, 30.0]

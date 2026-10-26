@@ -749,9 +749,11 @@ def holding_entitlements(
     entitlement and pay every call) or "lapse" (let them lapse). The parent count doesn't
     change on the ex-date; each holder event follows as its own row with `holder_event`,
     `event_date`, `instrument_isin` and `units` (payments are negative `cash_amount`). A
-    conversion into the parent ISIN adds to the parent count from its date; a parent share
-    event before that date makes the count unknown (it would also change the partly paid
-    units). The new instruments' own actions are in their own ledgers. Each symbol's rows are
+    conversion into the parent ISIN adds to the parent count for ex-dates after its date (not
+    on it: entitlements go to shares held at the previous close). From allotment until a
+    conversion (for ever, if the terms give none) a parent share event makes the count
+    unknown: it would also change the partly paid units. The new instruments' own actions are
+    in their own ledgers. Each symbol's rows are
     in date order (`event_date`, else `ex_date`).
     """
     if rights_policy not in (None, *RIGHTS_POLICIES):
@@ -795,7 +797,7 @@ def holding_entitlements(
             and (e.status == "supported" or _changes_shares_unknowably(e))
             and settled(e) is None
         }
-        state = {"held": float(shares), "unknown_after": None, "pending": []}
+        state = {"held": float(shares), "unknown_after": None, "pending": [], "partly_paid": set()}
         for e in mine.itertuples():
             _convert(rows, state, upto=pd.Timestamp(e.ex_date).date())
             if e.record_status != "active" and not _changes_shares_unknowably(e):
@@ -829,7 +831,9 @@ def holding_entitlements(
                 _holder_events(rows, row, state, t, rights_policy)
                 continue
             elif _changes_shares_unknowably(e) or (
-                state["pending"] and e.status == "supported" and e.entitlement_type in SHARE_EVENTS
+                state["partly_paid"]
+                and e.status == "supported"
+                and e.entitlement_type in SHARE_EVENTS
             ):
                 reason = e.status_reason
                 if e.record_status == "ambiguous":
@@ -923,19 +927,25 @@ def _holder_events(
     for event in t.events:
         if event.kind == "allotment":
             rows.append(event_row(event, units))
+            state["partly_paid"].add(event.instrument_isin)
         elif event.kind == "call":
             rows.append(event_row(event, units, cash=-units * event.amount))
         elif event.kind == "conversion":
             row = event_row(event, units, status_reason=f"converts_to_{event.converts_to}")
             into_parent = units if event.converts_to == t.isin else 0.0
-            state["pending"].append((event.on, into_parent, row))
+            state["pending"].append((event.on, into_parent, row, event.instrument_isin))
 
 
 def _convert(rows: list, state: dict, *, upto) -> None:
-    """Emit conversions dated on or before `upto` (all when None), adding to the count."""
-    due = [p for p in state["pending"] if upto is None or p[0] <= upto]
-    for on, into_parent, row in due:
-        state["pending"].remove((on, into_parent, row))
+    """Emit conversions dated before `upto` (all when None), adding to the count.
+
+    Strictly before: an entitlement goes to shares held at the close before its ex-date, so
+    units converted on the ex-date itself don't receive it.
+    """
+    due = [p for p in state["pending"] if upto is None or p[0] < upto]
+    state["pending"] = [p for p in state["pending"] if p not in due]
+    for _, into_parent, row, partly_paid in due:
+        state["partly_paid"].discard(partly_paid)
         held = state["held"]
         if held is None:
             row.update(

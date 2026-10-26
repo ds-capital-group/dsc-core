@@ -1228,10 +1228,12 @@ held = holding_entitlements(
 Each holder event is its own row after the ex-date row, with `holder_event`, `event_date`,
 `instrument_isin`, `units` and `fact_id`. Subscription and call payments are negative
 `cash_amount`. The parent count doesn't change on the ex-date. A conversion into the parent
-ISIN adds its units from the conversion date, so dividends before it are paid on the old
-count. Rows come in date order. A parent share event (e.g. a bonus) while partly paid shares
-are outstanding makes the count unknown (`share_event_while_partly_paid_outstanding`),
-because it would also change the partly paid units. Incomplete terms block the count instead
+ISIN adds its units for ex-dates after the conversion date. A dividend whose ex-date is the
+conversion date is paid on the old count, because entitlement follows the shares held at the
+previous close. Rows come in date order. From allotment until a conversion, a parent share
+event (e.g. a bonus) makes the count unknown (`share_event_while_partly_paid_outstanding`),
+because it would also change the partly paid units. Terms with no conversion event leave the
+partly paid units outstanding indefinitely. Incomplete terms block the count instead
 of guessing (`subscription_terms_missing`, `lapse_date_unknown`). The new instruments' own
 dividends and actions are in their own ledgers. Price factors never use these terms:
 `get_adjustment_factors` refuses them, and `holding_entitlements` refuses price terms.

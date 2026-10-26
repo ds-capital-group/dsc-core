@@ -1324,6 +1324,10 @@ you make a choice a future reader might otherwise undo.
     one ratio. Anything the terms can't prove (missing subscription dates, a bonus while partly
     paid shares are outstanding) blocks the count rather than estimating it. Price terms and
     holder terms are separate types, and each side refuses the other's.
+98. **Partly paid units are outstanding from allotment, and a conversion counts from the next
+    ex-date (QA).** Without a conversion event the units never stop being outstanding, so a
+    later bonus blocks the count instead of being applied to the parent alone. Units converted
+    on an ex-date weren't held at the previous close, so they don't get that entitlement.
 
 ## Planned next
 
