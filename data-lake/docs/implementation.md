@@ -806,6 +806,46 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   hashes, overlapping aliases, URL hygiene, and method rules for price terms. It cannot tell
   whether a fact is true; that is what review and approval are for.
 
+## Canonical equity prices: identity, lineage, coverage and pins
+
+`get_equity_prices` is built on read from the same session files as `get_nse_equity_prices`;
+`datasets/equity_prices.py` holds its pure steps and `DataLake` wires them together.
+
+- **Aliases before matching.** Files before 22-Jun-2011 have no ISIN, so
+  `equity_identity.identity_aliases` turns approved `identity_alias` facts into dated
+  `(symbol, series) -> ISIN` intervals, and `match_session` fills the ISIN of matching rows
+  *before* the identity checks run (`identity_basis="approved_alias"`, `identity_fact_id`).
+  An alias never implies a session: a pre-2011 day without a holiday master stays
+  `no_nse_calendar` unless an approved `session` fact makes it `open_reviewed` or
+  `closed_reviewed` (a closed one isn't fetched). Two aliases claiming one ISIN on one day,
+  or two session facts that disagree, raise `AmbiguousIdentityError`.
+- **Lineage.** `security_lineage` facts join ISINs (union-find); a `lineage_id` is a UUID5 of
+  the sorted member ISINs, so it is stable whichever fact is read first, and an ISIN in no
+  fact is its own lineage (its `instrument_id`). A symbol whose ISIN changes is one security
+  only within one lineage; otherwise `check_identity` still raises. Factors carry
+  `lineage_id`, and the price call marks a factor of another lineage `identity_mismatch`.
+- **One row per (query, date).** Series priority picks the row; two candidates of the same
+  priority raise rather than pick one silently.
+- **Request-horizon coverage.** A row dated `d` adjusted to anchor `A` depends on every event
+  in `(d, A]`, so coverage is judged per row, not per series (`equity_coverage.row_coverage`).
+  `verified` needs an approved `action_coverage` window over `[d, A]` for the row's lineage,
+  citing an approved `action_census` that covers the convention's families and years, and no
+  unresolved factor or failed/unresolved session in `(d, A]`. No coverage fact gives
+  `exchange_ledger_only`; anything short gives `unverified`. `NSE_LEDGER_FLOOR` is only
+  informational: the NSE feed reaching back is not proof it is complete.
+- **Factor context.** `get_adjustment_factors` merges approved `price_adjustment_terms` with
+  caller terms (`merge_terms` raises on disagreement), then `add_factor_context` sets
+  `lineage_id`, pre/post-event instruments, `reference_available_at` (the publication rule
+  for the reference session) and `factor_available_at`. Under `known_at` a factor whose
+  inputs weren't public yet is `not_known_at` and not applied.
+- **Composite pins.** `snapshot_adjusted_equity_prices` bundles the session-file pin (with
+  calendar), the corporate-action observation pin, the evidence manifest digest and the digest
+  of each fact used, the parser/factor/coverage/identity versions, the convention, the anchor
+  and a digest of caller terms. Reading it checks each of these and raises
+  `HistoryUnavailableError` naming the first mismatch. Facts are checked only when the pin
+  used some, so an evidence change that touched nothing the read depended on can't expire a
+  raw pin. Reference closes come from the pinned session files.
+
 ## Corporate-action factors are computed when reading
 
 Factors are derived from stored evidence on each call, never stored, for the same reason as
@@ -1229,6 +1269,18 @@ you make a choice a future reader might otherwise undo.
     earlier start returned `underlying_not_listed` breaks for the same sessions (QA). Only
     an underlying no valid file lists from the warm-up start to `end` is unknown. Rows that
     returned before are unchanged, so `ROLL_VERSION` stays `"2"`.
+85. **`get_equity_prices` is a new call; the default isn't switched here.** Changing what
+    `get_stock_prices` returns would silently change existing research. The new contract
+    ships first; the switch is a separate, versioned step.
+86. **Coverage is per row over its request horizon.** A series-level "covered" flag would call
+    a 2005 row verified because 2020 was reviewed. Each row names why it isn't verified.
+87. **Approved aliases resolve rows; they never prove sessions.** An alias says what a ticker
+    was, not that NSE traded that day; sessions need their own facts.
+88. **Lineage IDs come from member ISINs.** A sequence number would change with fact order;
+    a UUID5 of sorted members doesn't.
+89. **Pins check every input they depend on.** Data, evidence facts, rule versions,
+    convention, anchor and caller terms all change adjusted output; a pin that silently
+    re-read any of them today would not be a pin.
 
 ## Planned next
 

@@ -18,10 +18,17 @@ from dsc_datalake.datasets.adjustment_factors import (
 from dsc_datalake.datasets.corporate_actions import (
     PARSER_VERSION,
     CorporateActionLedger,
+    EvidenceRef,
+    PortfolioEntitlementTerms,
+    PriceAdjustmentTerms,
     ReviewedTerms,
+    TaxBasisAllocation,
     build_ledger,
     parse_subject,
 )
+from dsc_datalake.datasets.equity_coverage import COVERAGE_VERSION, ActionCoverageError
+from dsc_datalake.datasets.equity_identity import IDENTITY_VERSION
+from dsc_datalake.datasets.equity_prices import MigrationError
 from dsc_datalake.datasets.exchange_calendar import (
     ExpiryAdjustment,
     NextSession,
@@ -78,6 +85,14 @@ __all__ = [
     "PARSER_VERSION",
     "CorporateActionLedger",
     "ReviewedTerms",
+    "PriceAdjustmentTerms",
+    "PortfolioEntitlementTerms",
+    "TaxBasisAllocation",
+    "EvidenceRef",
+    "COVERAGE_VERSION",
+    "IDENTITY_VERSION",
+    "ActionCoverageError",
+    "MigrationError",
     "IncompatibleAdjustmentError",
     "UnresolvedAdjustmentError",
     "adjust_prices",

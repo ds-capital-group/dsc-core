@@ -22,7 +22,9 @@ anchor day's prices equal raw prices, and returns do not depend on the anchor.
   security's last session before the ex-date (NSE's ex-date bhavcopy `prev_close`). P must be
   raw: it is the price the dividend was paid against, and the factor is then basis-free.
 - Rights (reviewed): f = TERP / P, TERP = (held * P + new * issue) / (held + new); volume
-  factor (held + new) / held. Explicit reviewed factor (e.g. demerger): f as given; volume 1.
+  factor 1.0, because the parent share count doesn't change on the ex-date (new shares are
+  allotted later and are a holdings event). Explicit reviewed factor (e.g. demerger): f as
+  given; volume 1.
 
 A dividend and a share event on the same ex-date are unresolved: the per-share amount's share
 base is not stated. Dividends whose total on one ex-date is at or above P are unresolved,
@@ -31,6 +33,7 @@ even when each one alone is below P.
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Iterable, Mapping
 
@@ -42,13 +45,16 @@ from dsc_datalake.datasets.corporate_actions import (
     KNOWN_AT_STATUSES,
     PARSER_VERSION,
     SHARE_EVENTS,
+    PriceAdjustmentTerms,
     ReviewedTerms,
 )
+from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.security_master import listing_id, security_id
-from dsc_datalake.temporal import SourceAvailabilityUnknownError
+from dsc_datalake.temporal import SourceAvailabilityUnknownError, known_by, latest
 
-FACTOR_VERSION = "factors-1"
-"""Version of the factor methodology. Independent of PARSER_VERSION and dataset versions."""
+FACTOR_VERSION = "factors-2"
+"""Version of the factor methodology. Independent of PARSER_VERSION and dataset versions.
+2: rights keep the parent share's volume factor at 1.0; price terms record their method."""
 
 CONVENTIONS = ("split_adjusted", "special_dividend_adjusted", "total_return")
 PRICE_BASES = ("raw", "provider_adjusted")
@@ -85,6 +91,15 @@ FACTOR_COLUMNS = [
     "isin",
     "identity_basis",
     "evidence_ref",
+    "terms_method",
+    "terms_fact_id",
+    "lineage_id",
+    "pre_event_instrument_id",
+    "post_event_instrument_id",
+    "action_source_available_at",
+    "reference_available_at",
+    "factor_available_at",
+    "fact_ids",
     "convention",
     "factor_version",
     "parser_version",
@@ -205,7 +220,7 @@ def event_factors(
     reference: pd.DataFrame | None = None,
     *,
     convention: str = "total_return",
-    reviewed_terms: Iterable[ReviewedTerms] = (),
+    reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
     extraordinary_threshold: float | None = None,
 ) -> pd.DataFrame:
     """One factor row per entitlement, with why it does or doesn't apply.
@@ -262,6 +277,15 @@ def event_factors(
             "isin": isin,
             "identity_basis": basis,
             "evidence_ref": None,
+            "terms_method": None,
+            "terms_fact_id": None,
+            "lineage_id": instrument,
+            "pre_event_instrument_id": instrument,
+            "post_event_instrument_id": instrument,
+            "action_source_available_at": getattr(e, "source_available_at", None),
+            "reference_available_at": None,
+            "factor_available_at": None,
+            "fact_ids": getattr(e, "fact_ids", None) or "[]",
             "convention": convention,
             "factor_version": FACTOR_VERSION,
             "parser_version": PARSER_VERSION,
@@ -361,6 +385,99 @@ def event_factors(
     return frame.sort_values(["symbol", "ex_date", "entitlement_id"], ignore_index=True)
 
 
+def merge_terms(
+    caller: Iterable[ReviewedTerms | PriceAdjustmentTerms],
+    built_in: Iterable[PriceAdjustmentTerms],
+) -> list[ReviewedTerms | PriceAdjustmentTerms]:
+    """Caller terms plus approved packaged terms; two different terms for one event raise."""
+    merged: dict[tuple, ReviewedTerms | PriceAdjustmentTerms] = {}
+    for terms in [*built_in, *caller]:
+        key = (terms.symbol, pd.Timestamp(terms.ex_date), terms.entitlement_type)
+        other = merged.get(key)
+        if other is None:
+            merged[key] = terms
+            continue
+        same = (other.price_factor, other.rights_new, other.rights_held, other.issue_price) == (
+            terms.price_factor,
+            terms.rights_new,
+            terms.rights_held,
+            terms.issue_price,
+        )
+        if not same:
+            label = getattr(other, "fact_id", None) or "another term"
+            raise ValueError(
+                f"Terms for {key[0]} {key[1].date()} {key[2]} conflict with {label}; reviewed "
+                "evidence and caller terms must agree"
+            )
+    return list(merged.values())
+
+
+def add_factor_context(
+    factors: pd.DataFrame,
+    entitlements: pd.DataFrame,
+    *,
+    lineage_table: Mapping[str, str],
+    lineages: Iterable = (),
+    reference_times: Mapping | None = None,
+    moment: pd.Timestamp | None = None,
+) -> pd.DataFrame:
+    """Lineage, factor availability and point-in-time state for each factor row.
+
+    `factor_available_at` is the latest public time of everything the factor needs: the
+    action, the reference bhavcopy (when a reference close was used) and approved terms.
+    Under `known_at`, a factor whose inputs weren't public yet is `not_known_at` (not applied
+    and not needed), and one whose input times can't be shown is unresolved.
+    """
+    if factors.empty:
+        return factors
+    frame = factors.copy()
+    reference_times = reference_times or {}
+    lineages = list(lineages)
+    known = {}
+    if "known_at_status" in entitlements:
+        known = dict(
+            zip(entitlements["entitlement_id"], entitlements["known_at_status"], strict=True)
+        )
+    for index, row in frame.iterrows():
+        isin = row["isin"]
+        if isinstance(isin, str):
+            frame.at[index, "lineage_id"] = lineage_of(isin, lineage_table)
+            ex = pd.Timestamp(row["ex_date"]).date() if pd.notna(row["ex_date"]) else None
+            for link in lineages:
+                if link.post_isin == isin and ex is not None and link.effective_at == ex:
+                    frame.at[index, "pre_event_instrument_id"] = security_id(link.pre_isin)
+                    ids = json.loads(row["fact_ids"] or "[]")
+                    frame.at[index, "fact_ids"] = json.dumps(sorted({*ids, link.fact_id}))
+        uses_reference = row["entitlement_type"] == "cash_dividend" or (
+            row["entitlement_type"] == "rights" and row["status"] == "applied"
+        )
+        needed = [row["action_source_available_at"]]
+        reference_time = None
+        if uses_reference and row["reference_status"] == "found":
+            reference_time = reference_times.get(pd.Timestamp(row["ex_date"]).date())
+            frame.at[index, "reference_available_at"] = reference_time
+            needed.append(reference_time)
+        frame.at[index, "factor_available_at"] = latest(needed)
+        if moment is None or row["status"] not in ("applied", "unresolved"):
+            continue
+        action_state = known.get(row["entitlement_id"])
+        states = [
+            "known" if action_state == "known" else action_state or "source_availability_unknown"
+        ]
+        if uses_reference and row["reference_status"] == "found":
+            states.append(known_by(reference_time, moment))
+        if "not_known_at" in states:
+            frame.at[index, "status"] = "not_known_at"
+            frame.at[index, "status_reason"] = "inputs_not_yet_public"
+            frame.at[index, "price_factor"] = None
+            frame.at[index, "in_convention"] = False
+        elif any(s != "known" for s in states) and row["status"] == "applied":
+            frame.at[index, "status"] = "unresolved"
+            frame.at[index, "status_reason"] = next(s for s in states if s != "known")
+            frame.at[index, "price_factor"] = None
+    return frame
+
+
 def _withdrawn_after_ex_date(e) -> bool:
     withdrawn = getattr(e, "withdrawn_at", None)
     if (
@@ -375,10 +492,18 @@ def _withdrawn_after_ex_date(e) -> bool:
     )
 
 
-def _apply_reviewed(row: dict, terms: ReviewedTerms, reference_close: float | None) -> None:
-    row["evidence_ref"] = (
-        f"{terms.evidence_ref} ({terms.evidence_url}, sha256 {terms.evidence_sha256})"
-    )
+def _apply_reviewed(
+    row: dict, terms: ReviewedTerms | PriceAdjustmentTerms, reference_close: float | None
+) -> None:
+    if isinstance(terms, PriceAdjustmentTerms):
+        row["evidence_ref"] = terms.describe()
+        row["terms_method"] = terms.method
+        row["terms_fact_id"] = terms.fact_id
+    else:
+        row["evidence_ref"] = (
+            f"{terms.evidence_ref} ({terms.evidence_url}, sha256 {terms.evidence_sha256})"
+        )
+        row["terms_method"] = "caller_reviewed"
     if terms.price_factor is not None:
         row.update(
             status="applied",
@@ -395,15 +520,20 @@ def _apply_reviewed(row: dict, terms: ReviewedTerms, reference_close: float | No
     if terp >= reference_close:
         row["status_reason"] = "rights_issue_price_not_below_reference"
         return
+    # The parent share count doesn't change on the ex-date: rights shares are allotted later.
     row.update(
         status="applied",
         status_reason="reviewed_terms",
         price_factor=terp / reference_close,
-        volume_factor=(held + new) / held,
+        volume_factor=1.0,
     )
 
 
 def _check_basis(prices: pd.DataFrame, price_basis: str) -> None:
+    if prices.attrs.get("dsc_frame") == "equity_prices":
+        raise IncompatibleAdjustmentError(
+            "get_equity_prices frames are adjusted with its adjust= argument, not again"
+        )
     if price_basis not in PRICE_BASES:
         raise IncompatibleAdjustmentError(
             f"price_basis must be one of {PRICE_BASES}; {price_basis!r} prices can't be "

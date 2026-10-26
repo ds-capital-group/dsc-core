@@ -437,6 +437,56 @@ def test_official_nse_bars_are_never_filled_fabricated_or_relabelled(make_lake, 
     assert set(bars["price_basis"]) == {"raw"} and bars.attrs["price_basis"] == "raw"
 
 
+def test_adjusted_equity_rows_are_never_verified_or_bridged_without_approved_evidence(
+    make_lake, clock
+):
+    import json
+
+    from corporate_action_fixtures import FakeHttp, record
+    from evidence_fixtures import evidence, fact
+    from nse_equity_fixtures import ACME, BETA, CalendarFiles, bar, equity_lake, serve_session
+
+    from dsc_datalake import AmbiguousIdentityError
+    from dsc_datalake.datasets.equity_coverage import ActionCoverageError
+    from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
+
+    http = FakeHttp()
+    week = ["2024-07-03", "2024-07-04", "2024-07-05"]
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = json.dumps(
+        [record("Bonus 1:1", "04-Jul-2024", isin=ACME)]
+    ).encode()
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    for day in week:
+        serve_session(http, day, [bar("ACME", 100.0)])
+    # A coverage fact that is only a lead (unapproved) proves nothing.
+    lead = fact(
+        "cover",
+        "action_coverage",
+        {
+            "isin": ACME,
+            "verified_from": "2024-01-01",
+            "verified_through": "2024-12-31",
+            "families": ["bonus", "split", "consolidation", "rights", "demerger"],
+            "census": "census",
+        },
+        state="lead",
+    )
+    listing = {"ACME": [{"series": "EQ", "isin": ACME}]}
+    lake = equity_lake(
+        make_lake, clock, http, CalendarFiles(), listing=listing, equity_evidence=evidence(lead)
+    )
+    with pytest.raises(ActionCoverageError):
+        lake.get_equity_prices("ACME", week[0], week[-1], adjust="split_adjusted")
+    flagged = lake.get_equity_prices(
+        "ACME", week[0], week[-1], adjust="split_adjusted", on_unverified_coverage="flag"
+    )
+    assert "verified" not in set(flagged["action_coverage"])
+    # A changed ISIN without an approved lineage fact is a different security.
+    serve_session(http, "2024-07-08", [bar("ACME", 100.0, isin=BETA)])
+    with pytest.raises(AmbiguousIdentityError):
+        lake.get_equity_prices("ACME", week[0], "2024-07-08")
+
+
 def test_fo_terms_are_never_filled_from_another_dates_file(make_lake, clock):
     import pandas as pd
     from corporate_action_fixtures import FakeHttp

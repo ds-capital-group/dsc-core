@@ -136,6 +136,7 @@ BAR_SCHEMA = pa.schema(
         ("instrument_id", pa.string()),
         ("listing_id", pa.string()),
         ("identity_basis", pa.string()),
+        ("identity_fact_id", pa.string()),
         ("identity_status", pa.string()),
         ("classification", pa.string()),
         ("open", pa.float64()),
@@ -289,6 +290,9 @@ def _security(isin: str) -> str | None:
     return security_id(isin) if _class(isin) != "isin_invalid" else None
 
 
+RESOLVED_BASES = ("bhavcopy_isin", "approved_alias")
+"""Identity bases that prove one security: the file's ISIN, or an approved dated alias."""
+
 _IDENTITY = {
     "equity_share": ("bhavcopy_isin", "equity_share_isin"),
     "isin_not_reported": ("isin_not_reported", "unverified_no_isin"),
@@ -297,13 +301,32 @@ _IDENTITY = {
 
 
 def match_session(
-    file: pd.DataFrame, queries: list[str], by: str, series: tuple[str, ...]
+    file: pd.DataFrame,
+    queries: list[str],
+    by: str,
+    series: tuple[str, ...],
+    aliases: Iterable = (),
 ) -> tuple[pd.DataFrame, list[dict]]:
     """The rows of one valid session file for `queries`, and one presence record per query.
 
-    Rows are the file's own columns plus `query`, `_class` and `instrument_id`. Presence is
-    `present`, `absent`, `other_series_only`, `excluded_not_equity` or `isin_not_in_file`.
+    Rows are the file's own columns plus `query`, `_class`, `instrument_id` and `_alias`.
+    Presence is `present`, `absent`, `other_series_only`, `excluded_not_equity` or
+    `isin_not_in_file`. In a file without ISINs, approved `aliases` in force that day give
+    their `(symbol, series)` rows an ISIN before matching (`_alias` names the fact).
     """
+    no_isins = file["isin"].isna().all()
+    aliases = list(aliases)
+    aliased: set[str] = set()
+    if no_isins and aliases:
+        lookup = {(a.symbol, a.series): a for a in aliases}
+        hits = [lookup.get(pair) for pair in zip(file["symbol"], file["series"], strict=True)]
+        file = file.assign(
+            isin=[a.isin if a else None for a in hits],
+            _alias=[a.fact_id if a else None for a in hits],
+        )
+        aliased = {a.isin for a in aliases} | {_security(a.isin) for a in aliases}
+    else:
+        file = file.assign(_alias=None)
     if by == "instrument_id":
         isins = file["isin"].dropna().unique()
         key = file["isin"].map({isin: _security(isin) for isin in isins})
@@ -317,12 +340,11 @@ def match_session(
         _class=found["isin"].map({i: _class(i) for i in isins}).fillna("isin_not_reported"),
         instrument_id=found["isin"].map({i: _security(i) for i in isins}),
     )
-    no_isins = file["isin"].isna().all()
     presence, keep = [], []
     for query in queries:
         mine = rows[rows["query"] == query]
         count = 0
-        if by != "symbol" and no_isins:
+        if by != "symbol" and no_isins and query not in aliased:
             status = "isin_not_in_file"
         elif mine.empty:
             status = "absent"
@@ -385,7 +407,12 @@ def build_bars(
     rows["price_basis"] = "raw"
     rows["identity_basis"] = rows["_class"].map(lambda k: _IDENTITY[k][0])
     rows["classification"] = rows["_class"].map(lambda k: _IDENTITY[k][1])
-    resolved = rows["identity_basis"] == "bhavcopy_isin"
+    if "_alias" not in rows:
+        rows["_alias"] = None
+    by_alias = rows["_alias"].notna() & (rows["identity_basis"] == "bhavcopy_isin")
+    rows.loc[by_alias, "identity_basis"] = "approved_alias"
+    rows["identity_fact_id"] = rows["_alias"].where(by_alias, None)
+    resolved = rows["identity_basis"].isin(RESOLVED_BASES)
     rows["instrument_id"] = rows["instrument_id"].where(resolved, None)
     rows["listing_id"] = [
         listing_id(i, "NSE") if isinstance(i, str) else None for i in rows["instrument_id"]
@@ -500,21 +527,28 @@ def _typed(frame: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def check_identity(bars: pd.DataFrame, by: str) -> None:
-    """Strict mode: refuse rows without a proven ISIN and symbols that span several ISINs."""
-    unverified = bars[bars["identity_basis"] != "bhavcopy_isin"]
+def check_identity(
+    bars: pd.DataFrame, by: str, lineage_table: Mapping[str, str] | None = None
+) -> None:
+    """Strict mode: refuse rows without a proven ISIN and symbols that span several ISINs.
+
+    ISINs that `lineage_table` (from approved lineage facts) puts in one lineage are one
+    security."""
+    unverified = bars[~bars["identity_basis"].isin(RESOLVED_BASES)]
     if not unverified.empty:
         days = unverified["date"].dt.date
         raise UnknownIdentityError(
             f"{len(unverified)} bars for {sorted(set(unverified['query']))} have no valid "
             f"reported ISIN ({days.min()} to {days.max()}; NSE files before "
-            f"{ISIN_COLUMN_FROM} carry none). Pass identity='unresolved' to get them labelled."
+            f"{ISIN_COLUMN_FROM} carry none and no approved alias covers them). Pass "
+            "identity='unresolved' to get them labelled."
         )
     if by != "symbol":
         return
+    table = lineage_table or {}
     for query, group in bars.groupby("query"):
         spans = group.groupby("isin")["date"].agg(["min", "max"]).sort_values("min")
-        if len(spans) > 1:
+        if len({table.get(i, i) for i in spans.index}) > 1:
             detail = "; ".join(
                 f"{isin} {row['min'].date()} to {row['max'].date()}"
                 for isin, row in spans.iterrows()
@@ -611,7 +645,10 @@ def build_coverage(
 
 
 def raw_prices_for_adjustment(
-    bars: pd.DataFrame, *, ledger_symbol: str | None = None
+    bars: pd.DataFrame,
+    *,
+    ledger_symbol: str | None = None,
+    lineage_table: Mapping[str, str] | None = None,
 ) -> pd.DataFrame:
     """Shape canonical NSE bars for `adjust_prices` / `DataLake.get_adjusted_prices`.
 
@@ -620,7 +657,8 @@ def raw_prices_for_adjustment(
     corporate-action ledger uses, which is NSE's current symbol, because NSE serves a renamed
     stock's actions under its new name. It defaults to the bars' only published symbol; bars
     that span a rename must name it. The input needs exactly one query and one row per date
-    (pick one series). Prices are copied unchanged.
+    (pick one series). Prices are copied unchanged. Bars of several ISINs are accepted only
+    when `lineage_table` (from approved lineage facts) puts them in one lineage.
     """
     if bars.attrs.get("dsc_frame") != NSE_EQUITY_PRICES or "query" not in bars:
         raise ValueError("Pass a frame returned by DataLake.get_nse_equity_prices")
@@ -637,7 +675,8 @@ def raw_prices_for_adjustment(
             f"({sorted(set(unresolved['identity_status']))}); adjust only bars whose reported "
             "ISIN identifies a single security, e.g. query by='isin'"
         )
-    if bars["instrument_id"].nunique() > 1:
+    lineages = {lineage_table.get(i, i) for i in bars["isin"]} if lineage_table else set()
+    if bars["instrument_id"].nunique() > 1 and len(lineages) != 1:
         raise AmbiguousIdentityError(
             f"These bars cover several securities {sorted(set(bars['isin']))}; adjust each "
             "ISIN separately"

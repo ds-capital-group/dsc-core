@@ -17,6 +17,8 @@ from dsc_datalake import (
     holding_entitlements,
     reference_prices,
 )
+from dsc_datalake.datasets.adjustment_factors import merge_terms
+from dsc_datalake.datasets.corporate_actions import EvidenceRef, PriceAdjustmentTerms
 from dsc_datalake.datasets.security_master import security_id
 
 SEEN = india(2025, 1, 10, 9)
@@ -370,13 +372,91 @@ def test_reviewed_rights_terms_give_the_theoretical_ex_rights_factor():
         RIGHTS, convention="split_adjusted", references=DIVIDEND_REF, reviewed_terms=[terms]
     )
     row = factors.iloc[0]
-    # TERP = (4 * 100 + 1 * 50) / 5 = 90, so the factor is 90 / 100.
+    # TERP = (4 * 100 + 1 * 50) / 5 = 90, so the factor is 90 / 100. The parent share count
+    # doesn't change on the ex-date, so volume is not scaled.
     assert (row.status, row.price_factor, row.volume_factor) == (
         "applied",
         pytest.approx(0.9),
-        1.25,
+        1.0,
     )
     assert "Letter of offer" in row.evidence_ref
+    assert row.terms_method == "caller_reviewed"
+
+
+def test_price_adjustment_terms_need_an_allowed_method_and_methodology_evidence():
+    event = (EvidenceRef("Letter of offer p.12", "https://example/lof.pdf", SHA),)
+    method = (EvidenceRef("NSE circular on TERP", "https://example/c.pdf", SHA),)
+    day = pd.Timestamp("2025-01-08").date()
+    terms = PriceAdjustmentTerms(
+        "NSE:ACME",
+        day,
+        "rights",
+        "terp",
+        event,
+        method,
+        rights_new=1,
+        rights_held=4,
+        issue_price=50.0,
+    )
+    row = factors_for(
+        RIGHTS, convention="split_adjusted", references=DIVIDEND_REF, reviewed_terms=[terms]
+    ).iloc[0]
+    assert (row.status, row.terms_method, row.volume_factor) == ("applied", "terp", 1.0)
+    assert "methodology: NSE circular" in row.evidence_ref
+    with pytest.raises(ValueError, match="tax allocation"):
+        PriceAdjustmentTerms(
+            "NSE:ACME",
+            day,
+            "demerger",
+            "issuer_cost_apportionment",
+            event,
+            method,
+            price_factor=0.9,
+        )
+    with pytest.raises(ValueError, match="methodology"):
+        PriceAdjustmentTerms(
+            "NSE:ACME",
+            day,
+            "rights",
+            "terp",
+            event,
+            (),
+            rights_new=1,
+            rights_held=4,
+            issue_price=50.0,
+        )
+    with pytest.raises(ValueError, match="terp"):
+        PriceAdjustmentTerms(
+            "NSE:ACME",
+            day,
+            "rights",
+            "exchange_price_discovery",
+            event,
+            method,
+            rights_new=1,
+            rights_held=4,
+            issue_price=50.0,
+        )
+
+
+def test_caller_terms_that_disagree_with_reviewed_evidence_raise():
+    event = (EvidenceRef("Circular", "https://example/c.pdf", SHA),)
+    day = pd.Timestamp("2025-01-08").date()
+    built = PriceAdjustmentTerms(
+        "NSE:ACME",
+        day,
+        "demerger",
+        "exchange_price_discovery",
+        event,
+        event,
+        price_factor=0.9,
+        fact_id="demerger_fact",
+    )
+    same = ReviewedTerms("NSE:ACME", day, "demerger", "ref", "url", SHA, price_factor=0.9)
+    other = ReviewedTerms("NSE:ACME", day, "demerger", "ref", "url", SHA, price_factor=0.8)
+    assert merge_terms([same], [built]) == [built]
+    with pytest.raises(ValueError, match="demerger_fact"):
+        merge_terms([other], [built])
 
 
 def test_a_demerger_reconciles_only_from_a_reviewed_factor():

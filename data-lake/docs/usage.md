@@ -96,7 +96,7 @@ prices = lake.get_stock_prices(["RELIANCE", "TCS"], start="2020-01-01", end="202
 tr = lake.get_stock_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
 ```
 
-### `to_wide(frame, column, *, key_column="symbol", date_column="date")`
+### `to_wide(frame, column, *, key_column=None, date_column="date")`
 
 Turns the long table into one row per day and one column per key:
 
@@ -105,6 +105,8 @@ from dsc_datalake import to_wide
 
 closes = to_wide(prices, "close")
 ```
+
+The key defaults to `query` for `get_equity_prices` frames and `symbol` otherwise.
 
 ## Managing what's stored
 
@@ -236,6 +238,79 @@ switch to a licensed source before trading real money.
 
 **Official exchange prices** are a separate call, `get_nse_equity_prices` below. The Yahoo
 datasets are never relabelled as raw exchange data, and their cached data is unaffected.
+
+## Canonical NSE equity prices (`get_equity_prices`)
+
+```python
+raw = lake.get_equity_prices(["RELIANCE", "TCS"], "2024-10-21", "2024-10-31")
+adjusted = lake.get_equity_prices(
+    "RELIANCE",
+    "2024-10-21",
+    "2024-10-31",
+    adjust="split_adjusted",
+    on_unverified_coverage="flag",  # label rows without approved coverage instead of raising
+)
+pin = lake.snapshot_adjusted_equity_prices(
+    "RELIANCE", "2024-10-21", "2024-10-31", convention="split_adjusted"
+)
+same = lake.get_equity_prices(
+    "RELIANCE",
+    "2024-10-21",
+    "2024-10-31",
+    adjust="split_adjusted",
+    on_unverified_coverage="flag",
+    snapshot_id=pin,
+)
+```
+
+`get_equity_prices(identifiers, start, end, *, adjust="none", by="symbol",
+series_priority=("EQ", "BE", "BZ"), anchor=None, known_at=None, reviewed_terms=(),
+on_unresolved="raise", on_unverified_coverage="raise", cache="normal", on_error="raise",
+snapshot_id=None)` is the canonical equity price contract. It reads the official NSE session
+files described in the next section, and adds:
+
+- **One row per (query, date).** The series is the first of `series_priority` traded that
+  day; `series_selected_by` says why (`only_series`, `series_priority`, `approved_alias`).
+  Two rows of the same priority on one date raise `AmbiguousIdentityError`.
+- **NSE only.** `BSE:` symbols, or NSE and BSE mixed in one call, raise `MigrationError`;
+  `get_stock_prices` keeps serving Yahoo data unchanged for now.
+- **Identity.** Before 22-Jun-2011 a row gets its ISIN only from an approved identity alias
+  in the reviewed evidence (`identity_basis="approved_alias"`, `identity_fact_id`). Without
+  one, the rows raise `UnknownIdentityError` (or come back unresolved with
+  `on_unresolved="flag"`). `lineage_id` ties ISINs an approved lineage fact joins (e.g. a
+  face-value split that changed the ISIN); a symbol whose ISIN changed without one raises.
+  `pre_event_instrument_id` and `post_event_instrument_id` are the bar's own instrument.
+- **Times.** `source_available_at` is when NSE published the session file under the
+  approved publication rule, with `source_availability_basis`; outside it, it is null and
+  the basis is `unknown`. `lake_committed_at` is when this lake stored the file. With
+  `known_at`, rows not yet public are left out; unknown times raise
+  `SourceAvailabilityUnknownError` unless `on_unresolved="flag"` (then `known_at_status`
+  labels them). The lake's download time is never used as a publication time.
+- **Adjustment.** `adjust` is `"none"` or a convention. Adjusted calls add `adj_open` to
+  `adj_volume`, `price_factor`, `volume_factor`, `continuity_break`, `factor_available_at`,
+  `anchor_date` and `convention`, using NSE ledger factors plus approved reviewed terms and
+  your `reviewed_terms` (which must agree with the approved ones, or the call raises).
+  `anchor` defaults to each query's last bar.
+- **Coverage.** Each adjusted row has `action_coverage`: `verified` when approved coverage
+  and census facts cover every event from the row's date to the anchor and nothing in that
+  window is unresolved; `exchange_ledger_only` when there is no coverage fact (the NSE feed
+  is all there is); `unverified` otherwise, with `coverage_reason` (e.g.
+  `anchor_after_verified_through`, `unresolved_factor:<date>`, `unverified_session:<date>`)
+  and `coverage_fact_ids`. Rows that aren't verified raise `ActionCoverageError` unless
+  `on_unverified_coverage="flag"`.
+- **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
+  with its digest), `versions` (parser, factors, coverage, identity), `skipped_sessions`
+  (with `on_error="skip"`) and `ledger_symbols`. `to_wide(frame, "close")` pivots on `query`.
+  The frame can't be passed to `get_adjusted_prices` or `adjust_prices` again.
+
+`snapshot_adjusted_equity_prices(identifiers, start, end, *, convention, anchor=None,
+by="symbol", series_priority=..., reviewed_terms=())` never fetches: run the read first. It
+pins the session files and calendar, the corporate-action observations, the evidence facts
+used and their manifest, the four rule versions, the convention, the anchor and your terms.
+Reading with `snapshot_id=pin` uses only pinned data and raises `HistoryUnavailableError`
+naming whatever no longer matches (a different `adjust`, `anchor` or `reviewed_terms`, a
+library with other rule versions, a fact whose digest changed). A `snapshot_nse_equity_prices`
+pin also works for `adjust="none"`.
 
 ## Official NSE daily equity prices
 
@@ -465,8 +540,10 @@ adjusted = lake.get_adjusted_prices(
 )  # close stays 2655.70 on 25-Oct-2024; adj_close is 1327.85 for the 1:1 bonus
 ```
 
-`raw_prices_for_adjustment` needs one identifier with one row per date (pick one series; empty
-bars give an empty frame), and
+`get_equity_prices(..., adjust=...)` does all of this in one call, with coverage labels and
+composite pins. `raw_prices_for_adjustment` (optionally with `lineage_table=` from approved
+lineage facts, to accept an ISIN change within one lineage) needs one identifier with one row
+per date (pick one series; empty bars give an empty frame), and
 every row must be one proven security: `identity_status="resolved"` and a single
 `instrument_id`. Bars of a reused ticker or a changed ISIN (from `identity="unresolved"`)
 raise `AmbiguousIdentityError`, and bars without a valid ISIN (before 22-Jun-2011) raise
@@ -962,7 +1039,12 @@ entitlement: `symbol, ex_date, action_id, entitlement_id, entitlement_type, divi
 dividend_class_basis, cash_amount, share_ratio, reference_close, reference_status, reference_url,
 reference_sha256, price_factor, volume_factor, in_convention, status, status_reason,
 instrument_id, listing_id, isin, identity_basis, evidence_ref, convention, factor_version,
-parser_version`. `status` is `applied`, `not_in_convention`, `not_adjusted`, `unresolved` or
+parser_version, terms_method, terms_fact_id, lineage_id, pre_event_instrument_id,
+post_event_instrument_id, action_source_available_at, reference_available_at,
+factor_available_at, fact_ids`. Approved `price_adjustment_terms` facts apply together with
+`reviewed_terms`; a caller term that disagrees with an approved one raises `ValueError` naming
+the fact. `reference_snapshot_id` reads reference closes from a session-file pin and
+`evidence` replaces the packaged manifest (both are what composite pins use). `status` is `applied`, `not_in_convention`, `not_adjusted`, `unresolved` or
 `inactive` (withdrawn, cancelled or superseded).
 
 | Convention | Adjusts for | A dividend shows up as |
@@ -1791,6 +1873,10 @@ All of these can be imported from `dsc_datalake`.
 | `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment or next-session lookup depends on. |
 | `IncompatibleAdjustmentError` | The prices' basis can't take the requested adjustment without double-counting (already adjusted, mislabelled, provider total return, derivatives, or reviewed capital factors on provider-adjusted prices). A `ValueError`. |
 | `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
+| `ActionCoverageError` | `get_equity_prices` adjusted rows lack verified action coverage over their date-to-anchor window; `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
+| `SourceAvailabilityUnknownError` | Under `known_at`, a row or factor depends on something whose public time isn't proven (no approved publication rule or notice). Use `on_unresolved="flag"` to label it. |
+| `EvidenceError` | A reviewed-evidence manifest is malformed, or a pinned manifest digest isn't packaged with this library. A `ValueError`. |
+| `MigrationError` | A request the canonical NSE call doesn't serve (BSE symbols, mixed exchanges, a Yahoo pin), with what to use instead. A `ValueError`. |
 | `UnresolvedContractTermsError` | `fo_notional`, `fo_tick_value`, `fo_premium_value` or `requires_delivery` needs a contract term the dated evidence doesn't prove. A `ValueError`. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |

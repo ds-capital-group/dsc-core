@@ -531,12 +531,117 @@ def sha256_text(text: str) -> str:
 
 # ----- Reviewed terms -----
 
+PRICE_METHODS = ("exchange_price_discovery", "exchange_published_adjustment", "terp")
+"""How a capital event's market-price continuity factor was obtained. `terp` (theoretical
+ex-rights price) needs primary evidence that this methodology applies to the event."""
+REFUSED_PRICE_METHODS = ("issuer_cost_apportionment",)
+"""An issuer's cost split is a tax allocation, not a market price: see TaxBasisAllocation."""
+
+
+@dataclass(frozen=True)
+class EvidenceRef:
+    """One reviewed document: a reference, its URL and the SHA-256 of its bytes."""
+
+    ref: str
+    url: str
+    sha256: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(HEX64, self.sha256 or ""):
+            raise ValueError("An evidence reference needs the document's SHA-256")
+        if not str(self.ref).strip() or not str(self.url).strip():
+            raise ValueError("An evidence reference needs a reference and a URL")
+
+    def describe(self) -> str:
+        return f"{self.ref} ({self.url}, sha256 {self.sha256})"
+
+
+@dataclass(frozen=True)
+class PriceAdjustmentTerms:
+    """The market-price continuity factor of one capital event, and how it was obtained.
+
+    Give `price_factor` (from exchange price discovery or an exchange-published adjustment,
+    e.g. an NSE F&O corporate-action circular) or rights terms (`method="terp"`). Both need
+    `methodology` evidence that the method applies, besides the event `evidence`. On a rights
+    issue the parent share's volume factor is 1.0: the count of existing shares doesn't change
+    on the ex-date; new shares arrive later, through the entitlement events.
+    """
+
+    symbol: str
+    ex_date: date
+    entitlement_type: str
+    method: str
+    evidence: tuple[EvidenceRef, ...]
+    methodology: tuple[EvidenceRef, ...]
+    price_factor: float | None = None
+    rights_new: int | None = None
+    rights_held: int | None = None
+    issue_price: float | None = None
+    fact_id: str | None = None
+    source_available_at: pd.Timestamp | None = None
+
+    def __post_init__(self) -> None:
+        if self.entitlement_type not in CAPITAL_EVENTS:
+            raise ValueError(f"Price adjustment terms are only for {CAPITAL_EVENTS}")
+        if self.method in REFUSED_PRICE_METHODS:
+            raise ValueError(
+                f"{self.method} is a tax allocation, not a price method; use TaxBasisAllocation"
+            )
+        if self.method not in PRICE_METHODS:
+            raise ValueError(f"method must be one of {PRICE_METHODS}")
+        if not self.evidence or not self.methodology:
+            raise ValueError("Price adjustment terms need event evidence and methodology evidence")
+        explicit = self.price_factor is not None
+        rights = None not in (self.rights_new, self.rights_held, self.issue_price)
+        if explicit == rights:
+            raise ValueError("Give either price_factor or rights_new/rights_held/issue_price")
+        if rights and self.method != "terp":
+            raise ValueError("Rights terms use method 'terp'")
+        if explicit and not 0 < self.price_factor <= 1:
+            raise ValueError("A price_factor must be in (0, 1]")
+        if rights and not (self.rights_new > 0 and self.rights_held > 0 and self.issue_price > 0):
+            raise ValueError("Rights terms must be positive")
+
+    def describe(self) -> str:
+        cited = "; ".join(e.describe() for e in self.evidence)
+        method = "; ".join(e.describe() for e in self.methodology)
+        return f"{self.method}: {cited} | methodology: {method}"
+
+
+@dataclass(frozen=True)
+class PortfolioEntitlementTerms:
+    """Dated holder events of one capital event, each naming the instrument it concerns.
+
+    Kinds: rights_entitlement_receipt, rights_entitlement_transfer, subscription, allotment,
+    call, forfeiture, lapse, conversion and demerger_allotment. Prices never use these;
+    `holding_entitlements` does.
+    """
+
+    symbol: str
+    isin: str
+    ex_date: date
+    entitlement_type: str
+    events: tuple[Mapping, ...]
+    fact_id: str | None = None
+
+
+@dataclass(frozen=True)
+class TaxBasisAllocation:
+    """An issuer's cost-of-acquisition split (e.g. a demerger). Informational only: never a
+    price factor or a share count."""
+
+    symbol: str
+    ex_date: date
+    allocations: Mapping[str, float]
+    fact_id: str | None = None
+
 
 @dataclass(frozen=True)
 class ReviewedTerms:
-    """Explicit, reviewed terms that let an otherwise unresolved action produce a factor.
+    """Caller-reviewed terms that let an otherwise unresolved action produce a factor.
 
-    Supply `price_factor` directly (for example a demerger's discovered-price ratio), or a
+    Superseded by `PriceAdjustmentTerms`, which also records the method and its methodology
+    evidence; kept so existing callers keep working. Supply `price_factor` directly, or a
     rights ratio and issue price, from which the theoretical ex-rights price is computed
     against the raw reference close. Cite the document you reviewed; a URL alone is not review.
     """

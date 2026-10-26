@@ -1,0 +1,416 @@
+"""The canonical NSE equity contract: get_equity_prices and snapshot_adjusted_equity_prices.
+
+Session files and corporate actions are synthetic (see nse_equity_fixtures.py); evidence
+facts are made up (see evidence_fixtures.py).
+"""
+
+import json
+from datetime import UTC, date, datetime
+
+import pandas as pd
+import pytest
+from corporate_action_fixtures import FakeHttp, record
+from evidence_fixtures import alias, evidence, fact, publication_rule
+from nse_equity_fixtures import ACME, BETA, GAMMA, CalendarFiles, bar, equity_lake, serve_session
+
+from dsc_datalake import (
+    AmbiguousIdentityError,
+    HistoryUnavailableError,
+    IncompatibleAdjustmentError,
+    UnknownIdentityError,
+    to_wide,
+)
+from dsc_datalake.datasets import equity_coverage
+from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS, ReviewedTerms
+from dsc_datalake.datasets.equity_coverage import ActionCoverageError
+from dsc_datalake.datasets.equity_identity import (
+    SecurityLineage,
+    aliases_on,
+    bridging_fact,
+    identity_aliases,
+    lineage_of,
+    lineage_table,
+    session_facts,
+)
+from dsc_datalake.datasets.equity_prices import MigrationError
+from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
+from dsc_datalake.temporal import SourceAvailabilityUnknownError
+
+WEEK = ["2024-07-03", "2024-07-04", "2024-07-05", "2024-07-08", "2024-07-09"]
+SPLIT_FAMILIES = sorted({*SHARE_EVENTS, *CAPITAL_EVENTS})
+
+
+@pytest.fixture
+def http():
+    return FakeHttp()
+
+
+@pytest.fixture
+def make(make_lake, clock, http):
+    files = CalendarFiles()
+    listing = {"ACME": [{"series": "EQ", "isin": ACME}]}
+    return lambda *facts: equity_lake(
+        make_lake, clock, http, files, listing=listing, equity_evidence=evidence(*facts)
+    )
+
+
+def serve_bonus_week(http):
+    """ACME closes 200 until a 1:1 bonus goes ex on 8 Jul, then 100."""
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = json.dumps(
+        [record("Bonus 1:1", "08-Jul-2024", isin=ACME)]
+    ).encode()
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    for day in WEEK:
+        close = 200.0 if day < "2024-07-08" else 100.0
+        serve_session(http, day, [bar("ACME", close, prev=close)])
+
+
+def coverage_facts(verified_through="2024-12-31", census_families=SPLIT_FAMILIES):
+    census = fact(
+        "census",
+        "action_census",
+        {
+            "isin": ACME,
+            "sources_searched": ["issuer annual reports"],
+            "years_from": 2024,
+            "years_to": 2024,
+            "families": census_families,
+            "issuer_reconciliation": "share capital reconciled",
+            "negative_evidence_method": "no other capital change in the annual report",
+            "review_cutoff": "2026-10-01",
+        },
+    )
+    window = fact(
+        "cover",
+        "action_coverage",
+        {
+            "isin": ACME,
+            "verified_from": "2024-01-01",
+            "verified_through": verified_through,
+            "families": SPLIT_FAMILIES,
+            "census": "census",
+        },
+    )
+    return census, window
+
+
+# ----- Raw rows -----
+
+
+def test_one_row_per_date_by_series_priority(make, http):
+    lake = make()
+    serve_session(http, WEEK[0], [bar("ACME", 10.0), bar("ACME", 9.0, series="BE")])
+    serve_session(http, WEEK[1], [bar("ACME", 11.0, series="BE")])
+    frame = lake.get_equity_prices("ACME", WEEK[0], WEEK[1])
+    assert frame["series"].tolist() == ["EQ", "BE"]
+    assert frame["series_selected_by"].tolist() == ["series_priority", "only_series"]
+    assert frame["lineage_id"].nunique() == 1
+    assert frame["pre_event_instrument_id"].equals(frame["instrument_id"])
+    assert frame.attrs["dsc_frame"] == "equity_prices"
+    assert set(frame.attrs["versions"]) == {"parser", "factors", "coverage", "identity"}
+    be_first = lake.get_equity_prices("ACME", WEEK[0], WEEK[0], series_priority=("BE", "EQ"))
+    assert be_first["close"].tolist() == [9.0]
+    assert to_wide(frame, "close")["ACME"].tolist() == [10.0, 11.0]
+
+
+def test_skipped_sessions_are_recorded(make, http):
+    serve_session(http, WEEK[0], [bar("ACME", 10.0)])
+    serve_session(http, WEEK[2], [bar("ACME", 12.0)])
+    frame = make().get_equity_prices("ACME", WEEK[0], WEEK[2], on_error="skip")
+    assert len(frame) == 2 and frame.attrs["skipped_sessions"] == [WEEK[1]]
+
+
+def test_equal_priority_candidates_raise(make, http):
+    lake = make()
+    serve_session(http, WEEK[0], [bar("ACME", 10.0), bar("ACMEX", 10.0)])
+    with pytest.raises(AmbiguousIdentityError, match="one row per date"):
+        lake.get_equity_prices(ACME, WEEK[0], WEEK[0], by="isin")
+
+
+def test_bse_or_mixed_exchanges_raise_a_migration_error(make):
+    lake = make()
+    for identifiers in ("BSE:ACME", ["NSE:ACME", "BSE:ACME"]):
+        with pytest.raises(MigrationError, match="get_yahoo_prices"):
+            lake.get_equity_prices(identifiers, WEEK[0], WEEK[0])
+
+
+def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http, clock):
+    serve_session(http, WEEK[0], [bar("ACME", 10.0)])
+    unknown = make().get_equity_prices("ACME", WEEK[0], WEEK[0])
+    assert pd.isna(unknown["source_available_at"].item())
+    assert unknown["source_availability_basis"].item() == "unknown"
+    assert unknown["lake_committed_at"].notna().all()
+    with pytest.raises(SourceAvailabilityUnknownError):
+        make().get_equity_prices("ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z")
+    flagged = make().get_equity_prices(
+        "ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z", on_unresolved="flag"
+    )
+    assert flagged["known_at_status"].item() == "source_availability_unknown"
+    lake = make(publication_rule())
+    known = lake.get_equity_prices("ACME", WEEK[0], WEEK[0])
+    assert known["source_available_at"].item() == pd.Timestamp("2024-07-03 18:30", tz=UTC)
+    assert known.attrs["evidence_facts"].keys() == {"pub_rule"}
+    early = lake.get_equity_prices("ACME", WEEK[0], WEEK[0], known_at="2024-07-03T18:00:00Z")
+    assert early.empty
+
+
+def test_pre_2011_rows_resolve_through_an_approved_alias(make, http):
+    serve_session(http, "2010-06-01", [bar("ACME", 100.0, isin=None)], with_isin=False)
+    with pytest.raises(UnknownIdentityError):
+        make().get_equity_prices("ACME", "2010-06-01", "2010-06-01")
+    lake = make(alias("acme_eq", ACME, "ACME", "EQ", "2005-01-01", "2011-06-21"))
+    row = lake.get_equity_prices("ACME", "2010-06-01", "2010-06-01").iloc[0]
+    assert row["isin"] == ACME and row["identity_basis"] == "approved_alias"
+    assert row["identity_fact_id"] == "acme_eq"
+    by_isin = lake.get_equity_prices(ACME, "2010-06-01", "2010-06-01", by="isin")
+    assert by_isin["close"].tolist() == [100.0]
+
+
+def test_a_reviewed_closed_session_is_not_fetched(make, http):
+    serve_session(http, "2010-06-01", [bar("ACME", 100.0, isin=None)], with_isin=False)
+    closed = fact("s_0602", "session", {"segment": "CM", "date": "2010-06-02", "status": "closed"})
+    lake = make(alias("acme_eq", ACME, "ACME", "EQ", "2005-01-01", "2011-06-21"), closed)
+    frame = lake.get_equity_prices("ACME", "2010-06-01", "2010-06-02")
+    assert len(frame) == 1
+    assert not any("02062010" in url.upper() or "02JUN2010" in url.upper() for url in http.calls)
+    assert "s_0602" in frame.attrs["evidence_facts"]
+
+
+# ----- Adjustment and coverage -----
+
+
+def test_adjusted_rows_without_coverage_raise_unless_flagged(make, http):
+    serve_bonus_week(http)
+    lake = make()
+    with pytest.raises(ActionCoverageError, match="exchange_ledger_only"):
+        lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="split_adjusted")
+    frame = lake.get_equity_prices(
+        "ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", on_unverified_coverage="flag"
+    )
+    assert frame["adj_close"].tolist() == [100.0] * 5
+    assert frame["close"].tolist() == [200.0] * 3 + [100.0] * 2
+    assert set(frame["action_coverage"]) == {"exchange_ledger_only"}
+    assert frame.attrs["ledger_symbols"] == ["ACME"]
+    with pytest.raises(IncompatibleAdjustmentError, match="adjust="):
+        lake.get_adjusted_prices("NSE:ACME", WEEK[0], WEEK[-1], prices=frame, price_basis="raw")
+
+
+def test_approved_coverage_with_its_census_makes_rows_verified(make, http):
+    serve_bonus_week(http)
+    lake = make(*coverage_facts())
+    frame = lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="split_adjusted")
+    assert set(frame["action_coverage"]) == {"verified"}
+    assert set(frame["coverage_fact_ids"]) == {"cover;census"}
+    assert {"cover", "census"} <= set(frame.attrs["evidence_facts"])
+
+
+@pytest.mark.parametrize(
+    ("options", "anchor", "reason"),
+    [
+        ({"verified_through": "2024-07-05"}, None, "anchor_after_verified_through"),
+        ({"census_families": ["split"]}, None, "census_families_missing"),
+        ({"verified_through": "2025-12-31"}, "2025-02-03", "census_years_missing"),
+    ],
+)
+def test_coverage_that_does_not_reach_the_horizon_is_unverified(
+    make, http, options, anchor, reason
+):
+    serve_bonus_week(http)
+    if anchor:
+        serve_session(http, anchor, [bar("ACME", 100.0)])
+    lake = make(*coverage_facts(**options))
+    frame = lake.get_equity_prices(
+        "ACME",
+        WEEK[0],
+        WEEK[-1],
+        adjust="split_adjusted",
+        anchor=anchor,
+        on_unverified_coverage="flag",
+    )
+    assert set(frame["action_coverage"]) == {"unverified"}
+    assert all(r.startswith(reason) for r in frame["coverage_reason"])
+
+
+def test_an_unresolved_factor_blocks_coverage_before_its_ex_date(make, http):
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = json.dumps(
+        [record("Rights 1:4 @ Premium Rs 90/-", "08-Jul-2024", isin=ACME)]
+    ).encode()
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    for day in WEEK:
+        serve_session(http, day, [bar("ACME", 200.0)])
+    lake = make(*coverage_facts())
+    frame = lake.get_equity_prices(
+        "ACME",
+        WEEK[0],
+        WEEK[-1],
+        adjust="split_adjusted",
+        on_unresolved="flag",
+        on_unverified_coverage="flag",
+    )
+    status = frame.set_index("date")["action_coverage"]
+    assert status[:"2024-07-05"].eq("unverified").all()
+    assert status["2024-07-08":].eq("verified").all()
+
+
+def test_an_isin_change_needs_an_approved_lineage_to_adjust_across(make, http):
+    for day in WEEK:
+        isin = BETA if day < "2024-07-08" else GAMMA
+        serve_session(http, day, [bar("ACME", 50.0, isin=isin)])
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    with pytest.raises(AmbiguousIdentityError, match="several ISINs"):
+        make().get_equity_prices("ACME", WEEK[0], WEEK[-1])
+    link = fact(
+        "lin",
+        "security_lineage",
+        {
+            "pre_isin": BETA,
+            "post_isin": GAMMA,
+            "effective_at": "2024-07-08",
+            "relationship": "isin_change",
+        },
+    )
+    lake = make(link)
+    raw = lake.get_equity_prices(GAMMA, WEEK[0], WEEK[-1], by="isin")
+    assert len(raw) == 2
+    both = lake.get_equity_prices(
+        "ACME",
+        WEEK[0],
+        WEEK[-1],
+        adjust="split_adjusted",
+        on_unresolved="flag",
+        on_unverified_coverage="flag",
+    )
+    assert both["lineage_id"].nunique() == 1
+    assert both["adj_close"].notna().all()
+
+
+# ----- Identity helpers -----
+
+
+def test_lineage_ids_join_chains_and_stay_stable():
+    links = [
+        SecurityLineage(BETA, GAMMA, date(2010, 1, 1), "face_value_split", "l1"),
+        SecurityLineage(GAMMA, ACME, date(2015, 1, 1), "isin_change", "l2"),
+    ]
+    table = lineage_table(links)
+    assert len(set(table.values())) == 1 and table == lineage_table(links[::-1])
+    assert lineage_of("INE999Z01011", table) != table[ACME]
+    assert bridging_fact(links, BETA, GAMMA, date(2012, 1, 1)).fact_id == "l1"
+    assert bridging_fact(links, BETA, GAMMA, date(2009, 1, 1)) is None
+
+
+def test_two_aliases_claiming_one_isin_on_one_day_raise():
+    found = evidence(
+        alias("a1", ACME, "ACME", "EQ", "2005-01-01", "2006-12-31"),
+        alias("a2", ACME, "ACME", "BE", "2006-06-01", "2007-12-31"),
+    )
+    aliases = identity_aliases(found)
+    assert [a.fact_id for a in aliases_on(aliases, date(2005, 6, 1))] == ["a1"]
+    with pytest.raises(AmbiguousIdentityError, match="both claim"):
+        aliases_on(aliases, date(2006, 7, 1))
+
+
+def test_disagreeing_session_facts_raise():
+    found = evidence(
+        fact("s1", "session", {"segment": "CM", "date": "2005-01-26", "status": "closed"}),
+        fact("s2", "session", {"segment": "CM", "date": "2005-01-26", "status": "open"}),
+    )
+    with pytest.raises(AmbiguousIdentityError, match="disagree"):
+        session_facts(found)
+
+
+# ----- Pins -----
+
+
+def test_an_adjusted_pin_reproduces_and_names_what_no_longer_matches(make, http, monkeypatch):
+    serve_bonus_week(http)
+    lake = make(*coverage_facts())
+    first = lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="split_adjusted")
+    pin = lake.snapshot_adjusted_equity_prices(
+        "ACME", WEEK[0], WEEK[-1], convention="split_adjusted"
+    )
+    http.payloads.clear()
+    again = lake.get_equity_prices(
+        "ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", snapshot_id=pin
+    )
+    pd.testing.assert_frame_equal(
+        first.drop(columns=["lake_committed_at"]), again.drop(columns=["lake_committed_at"])
+    )
+    with pytest.raises(HistoryUnavailableError, match="adjust="):
+        lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="total_return", snapshot_id=pin)
+    with pytest.raises(HistoryUnavailableError, match="anchor"):
+        lake.get_equity_prices(
+            "ACME",
+            WEEK[0],
+            WEEK[-1],
+            adjust="split_adjusted",
+            anchor=WEEK[2],
+            snapshot_id=pin,
+        )
+    terms = ReviewedTerms(
+        "NSE:ACME", pd.Timestamp("2024-07-08").date(), "rights", "r", "u", "a" * 64, 0.9
+    )
+    with pytest.raises(HistoryUnavailableError, match="reviewed_terms"):
+        lake.get_equity_prices(
+            "ACME",
+            WEEK[0],
+            WEEK[-1],
+            adjust="split_adjusted",
+            reviewed_terms=[terms],
+            snapshot_id=pin,
+        )
+    monkeypatch.setattr(equity_coverage, "COVERAGE_VERSION", "coverage-x")
+    import dsc_datalake.data_lake as module
+
+    monkeypatch.setattr(module, "COVERAGE_VERSION", "coverage-x")
+    with pytest.raises(HistoryUnavailableError, match="coverage version"):
+        lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", snapshot_id=pin)
+
+
+def test_a_pin_whose_evidence_fact_changed_is_refused(make, http, make_lake, clock):
+    serve_bonus_week(http)
+    census, window = coverage_facts()
+    lake = make(census, window)
+    lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="split_adjusted")
+    pin = lake.snapshot_adjusted_equity_prices(
+        "ACME", WEEK[0], WEEK[-1], convention="split_adjusted"
+    )
+    _, shorter = coverage_facts(verified_through="2024-07-05")
+    changed = make(census, shorter)
+    with pytest.raises(HistoryUnavailableError, match="evidence manifest"):
+        changed.get_equity_prices(
+            "ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", snapshot_id=pin
+        )
+
+
+def test_a_raw_pin_reads_raw_only(make, http):
+    serve_bonus_week(http)
+    lake = make()
+    lake.get_equity_prices("ACME", WEEK[0], WEEK[-1])
+    raw_pin = lake.snapshot_nse_equity_prices(WEEK[0], WEEK[-1])
+    assert len(lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], snapshot_id=raw_pin)) == 5
+    with pytest.raises(ValueError, match="snapshot_adjusted_equity_prices"):
+        lake.get_equity_prices(
+            "ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", snapshot_id=raw_pin
+        )
+    none_pin = lake.snapshot_adjusted_equity_prices("ACME", WEEK[0], WEEK[-1], convention="none")
+    assert lake.snapshot_info(none_pin)["components"]["corporate_action_observations"] is None
+
+
+def test_known_at_drops_factors_whose_inputs_were_not_public(make, http):
+    serve_bonus_week(http)
+    lake = make(publication_rule())
+    moment = datetime(2024, 7, 5, 12, tzinfo=UTC)
+    frame = lake.get_equity_prices(
+        "ACME",
+        WEEK[0],
+        WEEK[2],
+        adjust="split_adjusted",
+        anchor=WEEK[2],
+        known_at=moment,
+        on_unresolved="flag",
+        on_unverified_coverage="flag",
+    )
+    assert frame["date"].max() <= pd.Timestamp(WEEK[1])
+    assert frame["adj_close"].tolist() == frame["close"].tolist()

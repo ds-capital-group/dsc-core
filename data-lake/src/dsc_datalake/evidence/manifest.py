@@ -30,7 +30,15 @@ from urllib.parse import urlsplit
 
 import pandas as pd
 
-from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
+from dsc_datalake.datasets.corporate_actions import (
+    CAPITAL_EVENTS,
+    PRICE_METHODS,
+    REFUSED_PRICE_METHODS,
+    SHARE_EVENTS,
+    EvidenceRef,
+    PriceAdjustmentTerms,
+    fact_symbol,
+)
 from dsc_datalake.datasets.security_master import clean_isin
 from dsc_datalake.temporal import DATE_ONLY_NEXT_DAY, UNKNOWN, latest, next_india_day
 
@@ -46,9 +54,6 @@ LINEAGE_RELATIONSHIPS = (
     "partly_paid_conversion",
     "isin_change",
 )
-PRICE_METHODS = ("exchange_price_discovery", "exchange_published_adjustment", "terp")
-REFUSED_PRICE_METHODS = ("issuer_cost_apportionment",)
-"""Tax cost allocation is not market-price continuity; it belongs in tax_basis_allocation."""
 PORTFOLIO_EVENTS = (
     "rights_entitlement_receipt",
     "rights_entitlement_transfer",
@@ -206,6 +211,45 @@ class EquityEvidence:
     def inert(self) -> tuple[Fact, ...]:
         """Leads, unapproved and revoked records: reported, never applied."""
         return tuple(f for f in self.all_facts.values() if f.effect == "inert")
+
+    def price_terms(self) -> list[PriceAdjustmentTerms]:
+        """Approved price-adjustment facts as terms the factor layer applies."""
+        found = []
+        for fact in self.facts("price_adjustment_terms"):
+            payload = fact.payload
+            found.append(
+                PriceAdjustmentTerms(
+                    symbol=fact_symbol(fact),
+                    ex_date=date.fromisoformat(payload["ex_date"]),
+                    entitlement_type=payload["entitlement_type"],
+                    method=payload["method"],
+                    evidence=self._refs(fact.citations),
+                    methodology=self._refs(
+                        _parse_citations(
+                            {"citations": payload["methodology_citations"]},
+                            self.documents,
+                            fact.fact_id,
+                        )
+                    ),
+                    price_factor=payload.get("price_factor"),
+                    rights_new=payload.get("rights_new"),
+                    rights_held=payload.get("rights_held"),
+                    issue_price=payload.get("issue_price"),
+                    fact_id=fact.fact_id,
+                    source_available_at=fact.source_available_at,
+                )
+            )
+        return found
+
+    def _refs(self, citations: Iterable[Citation]) -> tuple[EvidenceRef, ...]:
+        return tuple(
+            EvidenceRef(
+                f"{self.documents[c.document_id].title}, {c.locator}",
+                self.documents[c.document_id].url,
+                self.documents[c.document_id].sha256,
+            )
+            for c in citations
+        )
 
     def used(self, fact_ids: Iterable[str]) -> dict[str, str]:
         """{fact_id: digest} for the given IDs, for pins."""
