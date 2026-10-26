@@ -487,6 +487,44 @@ def test_adjusted_equity_rows_are_never_verified_or_bridged_without_approved_evi
         lake.get_equity_prices("ACME", week[0], "2024-07-08")
 
 
+def test_a_provider_defect_never_drops_a_row_it_does_not_match():
+    import pandas as pd
+    from evidence_fixtures import evidence, fact
+
+    from dsc_datalake.datasets.provider_defects import quarantine
+
+    prices = pd.DataFrame(
+        {
+            "symbol": ["NSE:TCS", "NSE:TCS", "NSE:INFY"],
+            "date": pd.to_datetime(["2025-01-02", "2025-01-03", "2025-01-03"]),
+            "open": [1.0, 2.0, 2.0],
+            "high": [1.0, 2.0, 2.0],
+            "low": [1.0, 2.0, 2.0],
+            "close": [1.0, 2.0, 2.0],
+            "volume": [10, 10, 10],
+        }
+    )
+    defect = fact(
+        "d",
+        "provider_defect",
+        {
+            "source": "yahoo",
+            "symbol": "TCS",
+            "date": "2025-01-03",
+            "fingerprint": {"close": 2.0000001},
+            "payload_sha256": "b" * 64,
+            "resolution": "open",
+        },
+    )
+    out = quarantine(prices, evidence(defect))
+    assert (
+        out[["symbol", "date"]].values.tolist()
+        == prices.drop(index=1)[["symbol", "date"]].values.tolist()
+    )  # only TCS on 3-Jan; INFY the same day is untouched
+    moved = defect | {"payload": defect["payload"] | {"fingerprint": {"close": 2.5}}}
+    assert len(quarantine(prices, evidence(moved))) == 3
+
+
 def test_fo_terms_are_never_filled_from_another_dates_file(make_lake, clock):
     import pandas as pd
     from corporate_action_fixtures import FakeHttp

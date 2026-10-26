@@ -412,6 +412,70 @@ def test_unknown_adjust_options_are_refused(stock_lake):
         )
 
 
+def yahoo_defect(close, *, state="fact", day="2025-01-03"):
+    from evidence_fixtures import fact
+
+    return fact(
+        "yahoo_tcs_defect",
+        "provider_defect",
+        {
+            "source": "yahoo",
+            "symbol": "NSE:TCS",
+            "date": day,
+            "fingerprint": {"close": close, "volume": 1000},
+            "payload_sha256": "b" * 64,
+            "alternative_evidence_sha256": "c" * 64,
+            "session_status": "open",
+            "resolution": "open",
+        },
+        state=state,
+    )
+
+
+def defect_lake(make_lake, clock, source, *facts):
+    from evidence_fixtures import evidence
+
+    clock.set_india_time(2025, 2, 1)
+    lake = make_lake(equity_evidence=evidence(*facts))
+    lake.add_dataset(stock_daily_prices, source)
+    lake.add_dataset(stock_corporate_actions, source)
+    return lake
+
+
+def test_rows_matching_an_approved_yahoo_defect_are_dropped_or_marked(
+    make_lake, clock, stock_source
+):
+    lake = defect_lake(make_lake, clock, stock_source, yahoo_defect(102.0))
+    window = dict(start="2025-01-01", end="2025-01-10")
+    dropped = lake.get_stock_prices(["TCS"], **window)
+    assert pd.Timestamp("2025-01-03") not in set(dropped["date"])
+    assert dropped.attrs["defects"]["status"].tolist() == ["dropped"]
+    kept = lake.get_stock_prices(["TCS"], quarantine="keep", **window)
+    marked = kept.set_index("date")["provider_defect"]
+    assert marked["2025-01-03"] == "yahoo_tcs_defect" and marked.drop("2025-01-03").isna().all()
+    total = lake.get_stock_prices(["TCS"], adjust="total_return", **window)
+    assert len(total) == len(dropped) and len(total.attrs["defects"]) == 1
+    assert lake.provider_defects(["TCS"], **window)["fact_id"].tolist() == ["yahoo_tcs_defect"]
+    assert len(stock_source.calls) == 1
+    with pytest.raises(ValueError, match="quarantine must be"):
+        lake.get_stock_prices(["TCS"], quarantine="mark", **window)
+
+
+def test_a_corrected_row_is_kept_and_the_defect_is_reported(make_lake, clock, stock_source, caplog):
+    lake = defect_lake(make_lake, clock, stock_source, yahoo_defect(55.5))
+    with caplog.at_level(logging.WARNING, logger="dsc_datalake"):
+        prices = lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-10")
+    assert pd.Timestamp("2025-01-03") in set(prices["date"])
+    assert prices.attrs["defects"]["status"].tolist() == ["not_reproduced"]
+    assert any(getattr(r, "event", None) == "defect_not_reproduced" for r in caplog.records)
+
+
+def test_an_unapproved_defect_changes_nothing(make_lake, clock, stock_source):
+    lake = defect_lake(make_lake, clock, stock_source, yahoo_defect(102.0, state="lead"))
+    prices = lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-10")
+    assert pd.Timestamp("2025-01-03") in set(prices["date"]) and prices.attrs["defects"].empty
+
+
 def test_a_bonus_issue_refetches_the_whole_history(stock_lake, stock_source, clock, caplog):
     stock_lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-20")
     stock_source.split_on = date(2025, 1, 27)  # Yahoo halves every earlier price

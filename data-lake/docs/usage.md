@@ -87,14 +87,26 @@ after 18:30 India time, and for NSE symbols not before the session's close plus 
 ends today stops at yesterday. Asking only for days in the future gives an empty table, not an
 error.
 
-### `lake.get_stock_prices(symbols, start, end, *, adjust="none", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+### `lake.get_stock_prices(symbols, start, end, *, adjust="none", quarantine="drop", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
 
 A shortcut for `lake.get("stock_daily_prices", ...)`.
 
 ```python
 prices = lake.get_stock_prices(["RELIANCE", "TCS"], start="2020-01-01", end="2024-12-31")
 tr = lake.get_stock_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
+defects = lake.provider_defects(["RELIANCE"], "1996-01-01", "2024-12-31")
 ```
+
+**Reviewed Yahoo defects.** An approved `provider_defect` fact in the reviewed evidence names a
+Yahoo row known to be wrong by symbol, date and a fingerprint of the bad values (with the
+Yahoo payload hash and the hash of the evidence showing the right value). While the stored row
+still matches the fingerprint it is dropped, or kept with `provider_defect` set to the fact ID
+when `quarantine="keep"`. Once Yahoo corrects the row it no longer matches: it is kept, the read
+logs `defect_not_reproduced` and the defect is listed as `not_reproduced` so the fact can be
+reviewed again. `attrs["defects"]` (and `lake.provider_defects(...)`) lists every defect a read
+touched with its `status` (`dropped`, `kept`, `not_reproduced`). Unapproved records change
+nothing. `stock_daily_prices` is at dataset version 2, so rows stored by older versions are
+fetched again once.
 
 ### `to_wide(frame, column, *, key_column=None, date_column="date")`
 

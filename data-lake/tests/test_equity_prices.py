@@ -298,6 +298,7 @@ def test_an_unresolved_factor_blocks_coverage_before_its_ex_date(make, http):
         on_unverified_coverage="flag",
     )
     status = frame.set_index("date")["action_coverage"]
+    assert frame["continuity_break"].tolist() == [False, False, False, True, False]
     assert status[:"2024-07-05"].eq("unverified").all()
     assert status["2024-07-08":].eq("verified").all()
 

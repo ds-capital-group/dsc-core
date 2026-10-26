@@ -1281,6 +1281,10 @@ you make a choice a future reader might otherwise undo.
 89. **Pins check every input they depend on.** Data, evidence facts, rule versions,
     convention, anchor and caller terms all change adjusted output; a pin that silently
     re-read any of them today would not be a pin.
+90. **Yahoo defects are fingerprinted, not dated.** A quarantine keyed only on symbol and date
+    would keep dropping a row after Yahoo fixed it. Matching the bad values means a correction
+    turns the quarantine off by itself and is reported for re-review. The version bump to 2
+    makes every installation refetch once, so no row stored before the rule escapes it.
 
 ## Planned next
 

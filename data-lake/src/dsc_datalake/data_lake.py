@@ -392,6 +392,7 @@ class DataLake:
         end: str | date,
         *,
         adjust: str = "none",
+        quarantine: str = "drop",
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
@@ -404,6 +405,8 @@ class DataLake:
             start, end: First and last day wanted, both included.
             adjust: "none" gives Yahoo's prices, which already include splits and bonus issues.
                 "total_return" also adjusts for dividends.
+            quarantine: "drop" leaves out rows matching an approved Yahoo defect; "keep" keeps
+                them with `provider_defect` naming the fact. `attrs["defects"]` lists both.
             cache, on_error: As for `get`.
         """
         return self.get(
@@ -414,9 +417,26 @@ class DataLake:
             cache=cache,
             on_error=on_error,
             adjust=adjust,
+            quarantine=quarantine,
             snapshot_id=snapshot_id,
             as_of=as_of,
         )
+
+    def provider_defects(
+        self,
+        symbols: Keys,
+        start: str | date,
+        end: str | date,
+        *,
+        cache: str = "normal",
+    ) -> pd.DataFrame:
+        """Approved Yahoo defects for these symbols and dates, and whether each still applies.
+
+        One row per defect whose date is stored: `dropped` when the row still matches the
+        fingerprint, `not_reproduced` when Yahoo has since changed it (review the fact).
+        """
+        prices = self.get_stock_prices(symbols, start, end, quarantine="drop", cache=cache)
+        return prices.attrs["defects"]
 
     def get_security_master(
         self,
@@ -1137,7 +1157,7 @@ class DataLake:
         ]
         unidentified = group["identity_status"] != "resolved"
         out = group.assign(
-            **{c: adjusted[c].to_numpy() for c in ADJUSTED_COLUMNS[:7] if c in adjusted},
+            **{c: adjusted[c].to_numpy() for c in ADJUSTED_COLUMNS[:8]},
             **{c: coverage[c] for c in coverage.columns},
             factor_available_at=pd.to_datetime(available, utc=True),
             anchor_date=anchor_day,
