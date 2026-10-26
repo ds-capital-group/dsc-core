@@ -325,6 +325,17 @@ naming whatever no longer matches (a different `adjust`, `anchor` or `reviewed_t
 library with other rule versions, a fact whose digest changed). A `snapshot_nse_equity_prices`
 pin also works for `adjust="none"`.
 
+**What was checked.** The [DSC-44 reconciliation](evidence/dsc-44-reliance-equity-prices.json)
+reads RELIANCE through `get_equity_prices` over three sessions around each of the 11
+corporate actions NSE serves from 2017 to 2025 (two 1:1 bonuses, eight dividends, the 2020
+rights issue and the 2023 JFSL demerger), under every convention. Raw closes stayed untouched,
+every cumulative factor and every dividend and bonus factor matched an independent
+recomputation from the ex-date file, and the rights issue and demerger came back as continuity
+breaks: 0 differences. No row is `verified`, because no coverage, census or identity record
+in the reviewed evidence is approved yet; the accepted window is empty until it is.
+`examples/equity_prices_reconciliation.py` re-creates the file (`--offline` against a lake that
+already holds the sessions).
+
 ## Official NSE daily equity prices
 
 ```python

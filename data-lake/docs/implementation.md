@@ -1285,6 +1285,11 @@ you make a choice a future reader might otherwise undo.
     would keep dropping a row after Yahoo fixed it. Matching the bad values means a correction
     turns the quarantine off by itself and is reported for re-review. The version bump to 2
     makes every installation refetch once, so no row stored before the rule escapes it.
+91. **Reconciliation recomputes, it does not reread.** The DSC-44 report rebuilds every dividend
+    and bonus factor from the ex-date file and checks the cumulative product, instead of
+    comparing `get_equity_prices` with itself. The accepted window it reports comes only from
+    approved coverage, census and identity facts, so it stays empty until those are approved,
+    however well the arithmetic matches.
 
 ## Planned next
 

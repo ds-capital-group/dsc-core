@@ -675,7 +675,7 @@
           "series"
         ],
         "units": "INR per share prices; volume in shares; turnover in INR; trades as a count",
-        "coverage": "Only requested sessions. Sampled 17 query sessions 2023-07-10 to 2025-04-09 for 6 securities plus a 12-file format audit 2005-2026; 2015-present is a target, not a verified completeness claim",
+        "coverage": "Only requested sessions. Sampled 17 query sessions 2023-07-10 to 2025-04-09 for 6 securities plus a 12-file format audit 2005-2026; 2015-present is a target, not a verified completeness claim. DSC-44: RELIANCE reconciled over 11 three-session windows around every NSE-served action 2017-2025 (0 differences); accepted window empty because no coverage, census or identity alias is approved, so every adjusted row is exchange_ledger_only or unverified. Pre-2011 rows need approved aliases; 2020 rights and 2023 JFSL demerger are continuity breaks; pre-2005 dividends, the 1997 bonus and the 2006 demerger are archived leads or gaps, not applied",
         "frequency": "daily (1d) end-of-day only",
         "latency": "After the session close plus a 3-hour assumed publication lag and 18:30 India time; NSE's actual publication time is not recorded",
         "effective_at": "Session date (India)",
@@ -701,13 +701,17 @@
         "reconciliation": "docs/evidence/dsc-31-nse-equity-prices-sample.json",
         "quality_checks": "tests/test_nse_equity_prices.py",
         "snapshot_reproduction": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections",
-        "as_of_query": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections"
+        "as_of_query": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections",
+        "dsc44_reconciliation": "docs/evidence/dsc-44-reliance-equity-prices.json",
+        "dsc44_contract_tests": "tests/test_equity_prices.py"
       },
       "prohibited_uses": [
         "Not a survivorship-free universe: only requested identifiers are returned, and absence from a file does not prove suspension or delisting.",
         "No point-in-time claim that the lake knew a bar before available_at (its own commit time).",
         "Not for SME, BSE, ETF, debt, derivatives or intraday use.",
-        "No commercial, redistribution, automated-collection or simulation rights are established; see the NSE terms recorded in docs/catalogue.md."
+        "No commercial, redistribution, automated-collection or simulation rights are established; see the NSE terms recorded in docs/catalogue.md.",
+        "Adjusted series are not verified anywhere until reviewed coverage, census and identity facts are approved by a named owner and approvers (dsc-evidences/README.md); exchange_ledger_only rows can miss actions NSE doesn't serve.",
+        "No known_at research on these rows until a bhavcopy publication rule is approved; the lake's download time is never a publication time."
       ]
     },
     {
