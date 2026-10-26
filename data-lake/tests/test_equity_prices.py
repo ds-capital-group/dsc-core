@@ -118,6 +118,8 @@ def test_skipped_sessions_are_recorded(make, http):
     serve_session(http, WEEK[2], [bar("ACME", 12.0)])
     frame = make().get_equity_prices("ACME", WEEK[0], WEEK[2], on_error="skip")
     assert len(frame) == 2 and frame.attrs["skipped_sessions"] == [WEEK[1]]
+    assert "after_unverified_session" in frame["quality_flags"].iloc[1]
+    assert "after_unverified_session" not in frame["quality_flags"].iloc[0]
 
 
 def test_equal_priority_candidates_raise(make, http):
@@ -166,6 +168,21 @@ def test_pre_2011_rows_resolve_through_an_approved_alias(make, http):
     assert by_isin["close"].tolist() == [100.0]
 
 
+def test_a_series_move_needs_its_own_alias(make, http):
+    serve_session(http, "2010-06-01", [bar("ACME", 100.0, isin=None)], with_isin=False)
+    serve_session(http, "2010-06-02", [bar("ACME", 101.0, series="BE", isin=None)], with_isin=False)
+    eq_only = make(alias("acme_eq", ACME, "ACME", "EQ", "2005-01-01", "2010-06-01"))
+    with pytest.raises(UnknownIdentityError):
+        eq_only.get_equity_prices(ACME, "2010-06-01", "2010-06-02", by="isin")
+    lake = make(
+        alias("acme_eq", ACME, "ACME", "EQ", "2005-01-01", "2010-06-01"),
+        alias("acme_be", ACME, "ACME", "BE", "2010-06-02", "2011-06-21"),
+    )
+    frame = lake.get_equity_prices(ACME, "2010-06-01", "2010-06-02", by="isin")
+    assert frame["series"].tolist() == ["EQ", "BE"]
+    assert frame["identity_fact_id"].tolist() == ["acme_eq", "acme_be"]
+
+
 def test_a_reviewed_closed_session_is_not_fetched(make, http):
     serve_session(http, "2010-06-01", [bar("ACME", 100.0, isin=None)], with_isin=False)
     closed = fact("s_0602", "session", {"segment": "CM", "date": "2010-06-02", "status": "closed"})
@@ -193,6 +210,39 @@ def test_adjusted_rows_without_coverage_raise_unless_flagged(make, http):
     assert frame.attrs["ledger_symbols"] == ["ACME"]
     with pytest.raises(IncompatibleAdjustmentError, match="adjust="):
         lake.get_adjusted_prices("NSE:ACME", WEEK[0], WEEK[-1], prices=frame, price_basis="raw")
+
+
+def test_several_symbols_are_adjusted_each_on_its_own_ledger(make, http, make_lake, clock):
+    serve_bonus_week(http)
+    for day in WEEK:
+        serve_session(
+            http,
+            day,
+            [bar("ACME", 200.0 if day < "2024-07-08" else 100.0), bar("BETA", 50.0, isin=BETA)],
+        )
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=BETA&"] = b"[]"
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=BETA&"] = b"[]"
+    lake = equity_lake(
+        make_lake,
+        clock,
+        http,
+        CalendarFiles(),
+        listing={
+            "ACME": [{"series": "EQ", "isin": ACME}],
+            "BETA": [{"series": "EQ", "isin": BETA}],
+        },
+        equity_evidence=evidence(),
+    )
+    frame = lake.get_equity_prices(
+        ["ACME", "BETA"],
+        WEEK[0],
+        WEEK[-1],
+        adjust="split_adjusted",
+        on_unverified_coverage="flag",
+    )
+    wide = to_wide(frame, "adj_close")
+    assert wide["ACME"].tolist() == [100.0] * 5 and wide["BETA"].tolist() == [50.0] * 5
+    assert frame.attrs["ledger_symbols"] == ["ACME", "BETA"]
 
 
 def test_approved_coverage_with_its_census_makes_rows_verified(make, http):

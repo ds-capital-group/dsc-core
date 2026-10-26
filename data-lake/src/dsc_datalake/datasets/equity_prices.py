@@ -95,6 +95,25 @@ def select_series(bars: pd.DataFrame, priority: tuple[str, ...]) -> pd.DataFrame
     return chosen.drop(columns="_rank").reset_index(drop=True)
 
 
+def flag_after_skipped(bars: pd.DataFrame, skipped: Iterable[pd.Timestamp]) -> pd.DataFrame:
+    """Add `after_unverified_session` to each query's first bar after a skipped session."""
+    days = sorted(pd.Timestamp(d) for d in skipped)
+    if not days or bars.empty:
+        return bars
+    frame = bars.copy()
+    for _, group in frame.groupby("query"):
+        dates = group["date"]
+        for day in days:
+            later = dates[dates > day]
+            if later.empty:
+                continue
+            index = later.idxmin()
+            flags = [f for f in str(frame.at[index, "quality_flags"] or "").split(";") if f]
+            if "after_unverified_session" not in flags:
+                frame.at[index, "quality_flags"] = ";".join([*flags, "after_unverified_session"])
+    return frame
+
+
 def add_identity_columns(bars: pd.DataFrame, lineage_table: Mapping[str, str]) -> pd.DataFrame:
     """`lineage_id`, and pre/post-event instrument IDs (the bar's own on a bar)."""
     return bars.assign(

@@ -77,6 +77,7 @@ from dsc_datalake.datasets.equity_prices import (
     apply_known_at,
     bridge_lineages,
     check_identifiers,
+    flag_after_skipped,
     select_series,
     terms_digest,
 )
@@ -993,6 +994,7 @@ class DataLake:
         moment = to_utc(known_at) if known_at is not None else None
         bars = apply_known_at(bars, moment, on_unresolved)
         skipped = sorted(str(d.date()) for d in failed["date"])
+        bars = flag_after_skipped(bars, failed["date"])
         ledger_symbols: list[str] = []
         if adjust != "none":
             parts = []
