@@ -75,6 +75,24 @@ from dsc_datalake.datasets.fo_contract_specs import (
     session_open,
     to_moment,
 )
+from dsc_datalake.datasets.fo_rolls import (
+    CONTINUOUS_SCHEMA,
+    FUTURES,
+    NSE_CONTINUOUS_FUTURES,
+    NSE_FO_ROLL_MAP,
+    ROLL_MAP_SCHEMA,
+    ROLL_VERSION,
+    ROLL_WARMUP_DAYS,
+    ROLLS_FROM,
+    STOCK_FUTURES_FOLLOW_UP,
+    RollInputs,
+    build_continuous_futures,
+    build_roll_map,
+    check_continuous_options,
+    check_roll_options,
+    empty_frame,
+    frame_attrs,
+)
 from dsc_datalake.datasets.indian_stocks import clean_symbol
 from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY
 from dsc_datalake.datasets.nse_equity_prices import (
@@ -1246,12 +1264,7 @@ class DataLake:
             sessions=run["sessions"],
             contracts=_fo_contract_summary(observations, specs),
             aliases=alias_intervals(observations),
-            amendments=find_amendments(
-                observations,
-                lambda day: previous_open_session(calendar, day)[0],
-                lambda day: _closed_fo_day(calendar, day),
-                _expiry_conflicts(specs),
-            ),
+            amendments=_fo_amendments(observations, calendar, specs),
             unresolved=_fo_unresolved(specs),
             limitations=run["notes"] + list(FO_LIMITATIONS),
         )
@@ -1261,8 +1274,9 @@ class DataLake:
 
         Never fetches: run the queries first. Contract masters from 14 days before `start` are
         included, because a session's terms come from the previous session's master. The pin
-        records the reviewed-evidence version; reading it under another version raises. Each
-        part keeps its own two-version retention.
+        records the reviewed-evidence and roll versions; reading it under another version
+        raises (roll calls also need the pin to start at their warm-up, `start` - 45 days).
+        Each part keeps its own two-version retention.
         """
         first, last = to_date(start), to_date(end)
         if first > last:
@@ -1305,6 +1319,7 @@ class DataLake:
             master_files=masters,
             cm_sessions=cm_sessions,
             evidence_version=FO_EVIDENCE_VERSION,
+            roll_version=ROLL_VERSION,
         )
 
     def get_fo_prices(
@@ -1410,6 +1425,251 @@ class DataLake:
         bars = _filter_fo(bars, instrument, expiry, option_type, strike)
         unseen = [(cid, given) for cid, given, _ in missing]
         return build_fo_price_coverage(sessions, bars, unseen, run["notes"])
+
+    # ----- Futures rolls and continuous series -----
+
+    def get_fo_roll_map(
+        self,
+        underlying: str,
+        start: str | date,
+        end: str | date,
+        *,
+        rule: str = "expiry",
+        sessions_before: int = 0,
+        probe_unknown_weekends: bool = False,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Which future of `underlying` to hold on each session in [start, end], and when to
+        switch, decided only from earlier sessions (see docs/usage.md for every column).
+
+        `rule="expiry"` rolls once at most `sessions_before` FO sessions provably remain before
+        the held contract's last trading date; `rule="open_interest"` rolls on a crossover of
+        `open_interest_contracts`, backed by the expiry rule. A warm-up of `ROLL_WARMUP_DAYS`
+        before `start` is read so rows don't depend on `start`. Index and stock futures.
+        `as_of` is refused (it can't reproduce the roll and evidence versions); pin instead.
+        """
+        check_roll_options(rule, sessions_before)
+        inputs = self._fo_roll_inputs(
+            underlying, start, end, cache, snapshot_id, as_of, probe_unknown_weekends
+        )
+        if inputs is None:
+            return empty_frame(
+                ROLL_MAP_SCHEMA, self._roll_attrs(NSE_FO_ROLL_MAP, rule, sessions_before)
+            )
+        frame = build_roll_map(inputs, rule=rule, sessions_before=sessions_before)
+        self._warn_roll_provisional(frame)
+        return frame
+
+    def get_continuous_futures(
+        self,
+        underlying: str,
+        start: str | date,
+        end: str | date,
+        *,
+        units: int,
+        rule: str = "expiry",
+        sessions_before: int = 0,
+        adjustment: str = "none",
+        probe_unknown_weekends: bool = False,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """The roll map plus settlement PnL at a constant exposure of `units` underlying units
+        and a forward-anchored continuous price (`adjustment` none, difference or ratio).
+
+        Index futures only: stock futures need NSE's corporate-action adjustments as reviewed
+        evidence first (DSC-43). Outputs are theoretical settlement rebalances, never fills.
+        `units` is at most 100,000,000; `as_of` is refused, pin instead.
+        """
+        check_roll_options(rule, sessions_before)
+        check_continuous_options(units, adjustment)
+        inputs = self._fo_roll_inputs(
+            underlying, start, end, cache, snapshot_id, as_of, probe_unknown_weekends
+        )
+        if inputs is None:
+            attrs = self._roll_attrs(NSE_CONTINUOUS_FUTURES, rule, sessions_before)
+            return empty_frame(CONTINUOUS_SCHEMA, {**attrs, "adjustment": adjustment})
+        if set(inputs.bars["instrument"]) == {"FUTSTK"}:
+            raise ValueError(
+                f"Continuous series and PnL cover index futures only; "
+                f"{inputs.bars['underlying_symbol'].iloc[0]} is a stock future, whose NSE "
+                f"corporate-action adjustments are not reviewed evidence yet "
+                f"({STOCK_FUTURES_FOLLOW_UP}). get_fo_roll_map works for it."
+            )
+        frame = build_continuous_futures(
+            inputs, units=units, rule=rule, sessions_before=sessions_before, adjustment=adjustment
+        )
+        self._warn_roll_provisional(frame)
+        fractional = frame[frame["contracts_not_whole"]]
+        if not fractional.empty:
+            logger.warning(
+                "fo_fractional_contracts: %s session(s) hold %s units as a non-whole number of "
+                "contracts (e.g. %s on %s); Indian futures trade only whole contracts, so the "
+                "position is theoretical there",
+                len(fractional),
+                units,
+                round(float(fractional["contracts_held"].iloc[0]), 6),
+                fractional["session_date"].iloc[0].date(),
+                extra={
+                    "event": "fo_fractional_contracts",
+                    "dataset": NSE_CONTINUOUS_FUTURES,
+                    "sessions": [str(d.date()) for d in fractional["session_date"]],
+                    "contracts_held": [float(c) for c in fractional["contracts_held"]],
+                    "units_per_contract": [int(u) for u in fractional["units_per_contract"]],
+                },
+            )
+        return frame
+
+    def _roll_attrs(self, kind: str, rule: str, sessions_before: int) -> dict:
+        inputs = RollInputs(
+            pd.DataFrame(), {}, pd.DataFrame(), date.min, date.min, FO_EVIDENCE_VERSION
+        )
+        return frame_attrs(kind, inputs, rule, sessions_before)
+
+    def _warn_roll_provisional(self, frame: pd.DataFrame) -> None:
+        provisional = frame[frame["provisional"]]
+        if provisional.empty:
+            return
+        logger.warning(
+            "fo_roll_provisional: %s row(s) decide on sessions the lake's calendar doesn't have "
+            "yet (after today or an unavailable year); they can change once those days are "
+            "stored",
+            len(provisional),
+            extra={
+                "event": "fo_roll_provisional",
+                "dataset": frame.attrs.get("dsc_frame"),
+                "sessions": [str(d.date()) for d in provisional["session_date"]],
+            },
+        )
+
+    def _fo_range_may_trade(self, first: date, last: date, cache, snapshot_id, as_of) -> bool:
+        """False only when the FO calendar proves every day of [first, last] closed."""
+        if snapshot_id is not None:
+            pin = self._cache.snapshot_info(snapshot_id)
+            mode = "snapshot"
+        else:
+            pin, mode = None, "as_of" if as_of is not None else cache
+        rows, _, _ = self._cm_calendar(
+            first, last, mode=mode, pin=pin, as_of=as_of, strict=False, segment="FO"
+        )
+        days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+        return not all(
+            rows.get(day) is not None and rows[day]["trading_status"] == "closed" for day in days
+        )
+
+    def _fo_roll_inputs(
+        self, underlying, start, end, cache, snapshot_id, as_of, probe_unknown_weekends
+    ) -> RollInputs | None:
+        """One underlying's futures bars with terms, calendar and amendments, from the warm-up
+        start; None when the range has no session at all (e.g. a weekend)."""
+        if not isinstance(underlying, str) or not underlying.strip():
+            raise ValueError("underlying must be one symbol, e.g. 'NIFTY'")
+        if as_of is not None:
+            raise ValueError(
+                "Roll calls don't take as_of: it reproduces the stored files but not the roll "
+                "rules or reviewed evidence of that time, so the result could silently differ. "
+                "Pin with snapshot_fo_contracts (it records ROLL_VERSION and the evidence "
+                "version) and pass snapshot_id"
+            )
+        symbol = clean_fo_symbol(underlying.strip().upper().removeprefix("NSE:"))
+        first, last = to_date(start), to_date(end)
+        if first > last:
+            raise ValueError("start must not be after end")
+        if first < ROLLS_FROM:
+            raise ValueError(
+                f"Rolls start at {ROLLS_FROM}: legacy F&O unit conventions before 2015 are "
+                "unaudited"
+            )
+        warm = max(first - timedelta(days=ROLL_WARMUP_DAYS), ROLLS_FROM)
+        if not self._fo_range_may_trade(first, last, cache, snapshot_id, as_of):
+            return None  # e.g. a weekend: no session, so no warm-up is read either
+        if snapshot_id is not None:
+            pin = self._cache.snapshot_info(snapshot_id)
+            if pin.get("kind") == NSE_FO_CONTRACTS:
+                if pin.get("roll_version") != ROLL_VERSION:
+                    raise ValueError(
+                        f"The pin was made under roll version {pin.get('roll_version')}; this "
+                        f"library has {ROLL_VERSION}, so its roll maps can't be reproduced. "
+                        "Pin again with snapshot_fo_contracts"
+                    )
+                if warm < date.fromisoformat(pin["start"]):
+                    raise ValueError(
+                        f"A roll query from {first} reads a warm-up from {warm}; the pin covers "
+                        f"{pin['start']} to {pin['end']}. Pin from {warm}"
+                    )
+        run = self._fo_run(
+            {symbol},
+            warm,
+            last,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+            strict=True,
+            probe_unknown_weekends=probe_unknown_weekends,
+            coverage_call="fo_price_coverage",
+            instruments=FUTURES,
+        )
+        self._raise_fo_failures(run)
+        sessions = self._fo_price_sessions(run)
+        bars = build_fo_bars(_fo_session_rows(run), sessions)
+        bars = bars[bars["instrument"].isin(FUTURES)].reset_index(drop=True)
+        valid = sessions["file_status"] == VALID
+        in_range = sessions["date"] >= pd.Timestamp(first)
+        # Known from the warm-up is known: an underlying gone from `start` on still gets its
+        # break rows, the same ones an earlier start returns.
+        if bars.empty:
+            if (valid & in_range).any():
+                raise UnknownIdentityError(
+                    f"No valid session file between {warm} and {last} lists a future on "
+                    f"{symbol}; nothing is guessed"
+                )
+            return None
+        if bars["instrument"].nunique() > 1:
+            raise ValueError(f"{symbol} has both index and stock futures; pass one underlying")
+        bars = self._fo_join_specs(bars, run, resolve_underlying=False)
+        observations = run["observations"]
+        observations = observations[observations["instrument"].isin(FUTURES)]
+        calendar = self._fo_expiry_calendar(run, observations, strict=True)
+        specs = build_specs(
+            observations,
+            today=run["reference_day"],
+            calendar=calendar,
+            underlyings={
+                s: (None, NOT_REQUESTED, None) for s in set(observations["underlying_symbol"])
+            },
+        )
+        masters = {
+            row.date.date(): (row.master_sha256, row.master_available_at)
+            for row in run["sessions"].itertuples()
+            if isinstance(row.master_sha256, str)
+        }
+        lineage = {}
+        for row in sessions[valid].itertuples():
+            committed = row.available_at is not None and not pd.isna(row.available_at)
+            lineage[row.date.date()] = {
+                "evidence_url": row.evidence_url,
+                "evidence_sha256": row.evidence_sha256,
+                "revision_id": row.revision_id,
+                "available_at": row.available_at if committed else row.fetched_at,
+                "availability_basis": "lake_commit" if committed else "lake_receipt",
+            }
+        unproven = sessions["file_status"].isin(UNRESOLVED_STATUSES) & (
+            sessions["calendar_status"] != "closed"
+        )
+        return RollInputs(
+            bars=bars,
+            calendar=calendar,
+            amendments=_fo_amendments(observations, calendar, specs),
+            start=first,
+            today=run["reference_day"],
+            evidence_version=FO_EVIDENCE_VERSION,
+            masters=masters,
+            sessions=lineage,
+            unresolved_days=frozenset(d.date() for d in sessions.loc[unproven, "date"]),
+        )
 
     def _fo_price_run(
         self,
@@ -1608,6 +1868,7 @@ class DataLake:
         masters=True,
         require_evidence_version=True,
         coverage_call="fo_contract_coverage",
+        instruments=None,
     ) -> dict:
         """Plan each day, read its bhavcopy and previous-session master, and merge them.
 
@@ -1619,7 +1880,9 @@ class DataLake:
         never unresolved or failed, and `parts[day]` is `(session, meta, None, None)`.
         `require_evidence_version=False` reads a pin made under another reviewed-evidence
         version, because raw session-file prices don't depend on it. `coverage_call` is the
-        report the `fo_coverage_unresolved` warning points to.
+        report the `fo_coverage_unresolved` warning points to. Each file is narrowed to
+        `symbols` (and `instruments`, if given) as soon as it is read, so memory stays flat
+        over long ranges.
         """
         if first > last:
             raise ValueError("start must not be after end")
@@ -1736,7 +1999,7 @@ class DataLake:
 
         def read(job):
             name, key, required, expected = job
-            return job, self._fo_read(
+            result = self._fo_read(
                 name,
                 key,
                 mode=mode,
@@ -1746,6 +2009,15 @@ class DataLake:
                 expected=expected,
                 probe=probe_unknown_weekends,
             )
+            frame = result["frame"]
+            if frame is not None and symbols is not None:
+                # Keep only what was asked for: holding every whole-market file until the run
+                # ends made memory grow with the range (4.4 GiB for a 40-session roll call).
+                frame = _only(frame, symbols)
+            if frame is not None and instruments is not None:
+                frame = frame[frame["instrument"].isin(instruments)]
+            result["frame"] = frame
+            return job, result
 
         workers = max(1, min(self.settings.max_parallel_fetches, len(jobs) or 1))
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -2419,6 +2691,17 @@ FO_PRICE_SESSION_RENAMES = {
     "session_fetched_at": "fetched_at",
     "session_available_at": "available_at",
 }
+
+
+def _fo_amendments(observations: pd.DataFrame, calendar: dict, specs: pd.DataFrame):
+    """Term and identity changes between consecutive sessions, judged as the coverage report
+    judges them; the roll calls link re-dated contracts only through this."""
+    return find_amendments(
+        observations,
+        lambda day: previous_open_session(calendar, day)[0],
+        lambda day: _closed_fo_day(calendar, day),
+        _expiry_conflicts(specs),
+    )
 
 
 def _expiry_conflicts(specs: pd.DataFrame) -> dict:

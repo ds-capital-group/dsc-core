@@ -33,6 +33,9 @@ flowchart TD
     FoSpecs --> FoEvidence["sources/nse_fo_evidence.py: reviewed circulars"]
     DataLake --> FoPrices["datasets/nse_fo_prices.py: F&O daily bars on read"]
     FoPrices --> FoFiles
+    DataLake --> FoRolls["datasets/fo_rolls.py: roll maps, continuous series, PnL on read"]
+    FoRolls --> FoPrices
+    FoRolls --> FoSpecs
 ```
 
 | File | Its job |
@@ -65,6 +68,7 @@ flowchart TD
 | `datasets/nse_fo_prices.py` | Pure logic for daily F&O bars: `FO_UNITS`, `FO_BAR_SCHEMA`, `build_fo_bars` (untraded rows, zero markers, settlement rules, unit normalisation), `SPEC_JOIN_COLUMNS` and `FoPriceCoverage`/`build_fo_price_coverage`. Stores nothing. |
 | `sources/nse_fo_evidence.py` | Hand-reviewed, hash-pinned F&O circulars: index symbols, value per point, lot revisions, the RELIANCE bonus adjustment, expiry re-datings (one deferred) and monthly-futures weekday rules. |
 | `datasets/fo_contract_specs.py` | Pure logic: merge a session's files, build specs with statuses, aliases, amendments, and the `fo_notional`/`fo_tick_value`/`fo_premium_value`/`requires_delivery` calculations. Stores nothing. |
+| `datasets/fo_rolls.py` | Pure logic for futures rolls: `RollInputs`, the roll state machine (`build_roll_map`), PnL and the forward-anchored series (`build_continuous_futures`), `ROLL_MAP_SCHEMA`, `CONTINUOUS_SCHEMA`, `ROLL_VERSION`. Stores nothing. |
 
 Rule of thumb: `Cache` knows nothing about stocks or Yahoo, and `DataLake` knows nothing about
 how caching works. Anything specific to one kind of data goes into its `Dataset` definition
@@ -562,8 +566,16 @@ What goes wrong without each guard in `sources/nse_fo_contracts.py`:
 - The session file stores NSE's raw prices too (version 2). Prices and turnover go through
   `_finite`, so `inf`/`nan` or non-numeric text rejects the file (an infinite price would pass
   every comparison check); exponents are accepted, as `pd.to_numeric` does. Counts go through
-  `_int` (blank is null), so `5.5` or `1e3` contracts can't become a whole number. These are
+  `_count` (blank is null): digits, optionally with a fraction of only zeros. Every 2005 file
+  writes untraded rows' counts as `0.0` (26,562 rows in June-December 2005), and refusing them
+  rejected the whole day, so every contract that day was lost. `5.5`, `1e3`, `+5`, `1.` and
+  `.0` still reject the file, so a fraction of a contract never becomes a whole number. Identity
+  fields (tokens, lots, ticks, strikes in paise, timestamps) keep the strict `_int`. These are
   parser failures (`InvalidArchiveError`): nothing is stored and nothing reaches `_rejected/`.
+- Most 2005 legacy files spell the header `OPTIONTYPE` instead of `OPTION_TYP`
+  (`LEGACY_ALIASES`, an exact rename; a file with both rejects), and a few (e.g. 20-Jul-2005)
+  mark futures `FF` instead of `XX` (`LEGACY_FUTURE_SIDES`, futures with no strike only). Without
+  them 129 of 146 sampled 2005 files were rejected outright. UDiFF files accept neither.
 - `check_session_prices` rejects only finite values that can't be real (negative prices,
   turnover, volume, trades or open interest; a positive high below the low); `change_in_oi` may
   be negative. It does not warn about NSE conventions found in real files: untraded rows (63% of
@@ -692,6 +704,53 @@ is stored, for the reason in decision 38.
 - **Adjustment.** `_check_basis` refuses `attrs["dsc_frame"] == "nse_fo_prices"` as well as F&O
   columns, so bars reshaped to look like equity prices can't be equity-adjusted.
 
+## Futures rolls are built when reading
+
+`get_fo_roll_map` and `get_continuous_futures` call `_fo_roll_inputs`, then the pure builders
+in `datasets/fo_rolls.py`.
+
+- **Inputs.** `_fo_roll_inputs` refuses a bad underlying or a start before `ROLLS_FROM`,
+  returns nothing when the FO calendar proves the whole range closed (a weekend reads no
+  warm-up), refuses `as_of`, checks a pin's `roll_version` and that it covers the warm-up,
+  then runs one `_fo_run` from `start - ROLL_WARMUP_DAYS` with masters, the evidence version
+  and `instruments=FUTURES` on. Bars are the futures rows of that run, joined with per-session
+  terms (`_fo_join_specs`, no CM lookups); the calendar is `_fo_expiry_calendar`; amendments
+  are `_fo_amendments` over the run's futures observations, exactly as `fo_contract_coverage`
+  builds them. `RollInputs.sessions` carries every valid session file's lineage and
+  `unresolved_days` the days with no file and no proof of closure.
+- **Memory.** `_fo_run` narrows each file to the asked-for symbols (and instruments) inside the
+  read worker. Holding every whole-market file until the run ended made a 40-session NIFTY roll
+  call peak at 4.4 GiB; it now peaks near 1 GiB (the parallel reads) and grows ~2 MB a
+  session.
+- **State machine** (`_simulate`). Rows are every valid session (from `RollInputs.sessions`),
+  so a session that doesn't list the underlying is a break, not a skipped day. Per session D
+  with previous session S: candidates are S's
+  futures with expiry on or after D, carried through reviewed exact re-datings on D; the
+  start-of-session holding is the previous row's `held_after`, its re-dated successor, or a
+  break. A held nearest future is decided by `_decide` (the window from `_Calendar.window`,
+  then the OI crossover, whose prior relation is keyed to the target contract); a trigger
+  latches the target from S's candidates, and a latch without a target takes one as soon as S
+  lists exactly one; `_pending` names why it can't trade at D's settlement. Entries and restarts use `_entry_pick`. `canonical`
+  turns on after the first expiry session processed.
+- **PnL and series** (`_pnl`, `_continuous`) run over the same rows; the reference price is
+  carried across re-datings and reset by rolls, entries and closed positions. Warm-up rows are
+  computed (they supply the first returned row's reference) and then dropped.
+- **Calendar windows.** `_Calendar.window(D, expiry)` counts days after D: open and published
+  by M counts in both bounds, closed in neither, anything else only in the max. A missing row
+  marks the row `provisional`; a row with no publication time marks
+  `no_publication_evidence`. The `_Window` also carries the evidence and SHA-256 of the days
+  it counted as proven and the latest calendar receipt, which go into the row's lineage and
+  `available_at`.
+- **Lot.** `_lot` uses the verified `units_per_contract`, never a lot whose evidence conflicts,
+  else the session file's lot; legacy rows have none, so `contracts_held` is null there.
+- **Warnings** are logged by the lake calls, not the pure builders: `fo_roll_provisional` and
+  `fo_fractional_contracts`, once per call.
+- **Traps.** The warm-up must contain an expiry, or rows stay `query_start` (45 days covers
+  the longest gap between monthly expiries, re-datings included). A pin made with the query's
+  own `start` misses the warm-up and is refused with the start it needs. Re-dated contracts
+  get a new `contract_id`; without the amendment link they look like a held contract that
+  vanished.
+
 ## Corporate-action factors are computed when reading
 
 Factors are derived from stored evidence on each call, never stored, for the same reason as
@@ -801,6 +860,12 @@ and the folder README.
   price-only runs, selection, specs, coverage, pins and old versions; its rows mirror what the
   live probe found. `test_nse_fo_prices_live.py` is the opt-in live check and
   `examples/nse_fo_prices_reconciliation.py` wrote `docs/evidence/dsc-33-fo-prices-sample.json`.
+- `test_fo_rolls.py` pins every roll rule on synthetic bars (`roll_bars`, `roll_calendar`,
+  `Leg`, `redating` in `nse_fo_fixtures.py`), which keeps hundreds of sessions fast, then runs
+  the lake calls on synthetic NSE files over one shared module lake (`SharedLake`; serving the
+  45-day warm-up for every test was ~10 s each). Tests that count downloads or delete a file
+  get their own lake. `test_fo_rolls_live.py` is the opt-in live check and
+  `examples/nse_fo_rolls_reconciliation.py` wrote `docs/evidence/dsc-33-fo-rolls-sample.json`.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -1024,13 +1089,95 @@ you make a choice a future reader might otherwise undo.
     only in the master on the `find_fo_contracts` date may be in a later session file of the
     range; dropping it would hide those bars, and requiring it made the call raise. Its bars
     are returned where a file lists them and its absence is never an error.
+63. **Roll maps and continuous series are computed on read, versioned by `ROLL_VERSION`.**
+    They depend on the rule, the calendar evidence and the amendment report, all of which can
+    be re-reviewed; storing them would freeze one interpretation. Every row and pin carries
+    the version, and a pin made under another version (or before rolls existed) refuses.
+64. **"N sessions before expiry" counts sessions as NSE had published them.** The window uses
+    the FO calendar through `as_known_at` at 00:00 India time on the decision day; a day not
+    proven closed counts as a possible session, so a roll waits until at most N sessions
+    *provably* remain. Counting weekdays would ignore holidays; using today's revised holiday
+    list would let a later-declared holiday move an earlier roll. Rows whose window passes
+    the lake's calendar are `provisional`. 2015-2018 have no publication times (DSC-42).
+65. **The open-interest crossover compares `open_interest_contracts` and needs a prior
+    less-than-or-equal.** Decision 57 stands: no fallback to raw units. A lead with no
+    resolved comparison before it is not a crossover, so the rule fires on an actual crossing
+    (see 76 for what resets the comparison). Contract counts
+    mislead across lot revisions (January 2025); that limit is documented, not patched.
+66. **Decisions and targets come only from the previous session's file.** The roll session's
+    bhavcopy is published after its close; letting it name the target (a contract listed only
+    that day) or decide the trigger would use post-close information. It only prices the
+    switch.
+67. **A canonical warm-up makes rows independent of `start`.** After an expiry the holding is
+    the nearest future whatever path led there, so 45 days of warm-up always reach one; without
+    it, overlapping calls disagreed about contracts, rolls and PnL on the same date.
+68. **Exposure is constant in underlying units; non-whole contracts are warned, never
+    rounded.** Rounding would change the exposure the PnL reports; NSE itself keeps units
+    across index lot conversions. Whole contracts per leg would make exposure jump at every
+    roll into another lot.
+69. **Continuous prices are forward-anchored per stretch.** Back-adjusting from the end lets
+    later rolls change earlier levels (future information). Offsets and factors, defined on
+    the holding after each settlement, let a caller back-adjust knowingly. Missing prices stay
+    null; a break starts a new stretch.
+70. **Continuous series and PnL are index futures only.** Stock futures change price and lot
+    (or only price, for extraordinary dividends) on NSE's corporate-action adjustments; only
+    the RELIANCE bonus is reviewed, so a series would show moves that never happened (DSC-43).
+71. **Roll calls always read masters and check the evidence version.** Re-datings are linked
+    only through the same `_fo_amendments` path as `fo_contract_coverage` (session plus master
+    observations, the spec conflicts), so no second, weaker amendment rule exists.
+72. **Failed files raise; identity breaks restart on explicit rows.** A partial series over a
+    failed file would look complete. An absent contract, failed roll or missing successor is a
+    restart row with null PnL, never a silent jump.
+73. **Rolls start at 2015-01-01.** Legacy unit conventions before 2015 are unaudited (DSC-33
+    evidence), so neither the range nor the warm-up reads earlier.
+74. **Counts written as whole decimals are accepted; the 2005 header and futures-side spellings
+    are exact aliases.** Every 2005 file wrote untraded counts as `0.0` and most spelled
+    `OPTION_TYP` as `OPTIONTYPE`; rejecting either lost whole days. Fractions, exponents and a
+    file with both header spellings still reject.
+75. **Every valid session is a roll row, listed or not.** Skipping a session whose file lacks
+    the underlying made the next decision use the session before it and bridged PnL across
+    it (QA). It is now an `underlying_not_listed` break, and days with no file and no proof of
+    closure are counted (`unverified_days_before`) and name the PnL gap.
+76. **The OI crossover needs two consecutive resolved comparisons of the same target.** A
+    "less than or equal" seen for one target and a "greater" for the next is not a crossover,
+    nor is one across a session with no target, two targets with one expiry or a missing
+    count: QA showed a target that vanished and came back above the held contract firing a
+    roll. Any such session resets the comparison (re-datings carry it over).
+77. **A roll waiting for a successor takes one when S lists it.** A latch with no target used
+    to wait until the held contract expired and failed, even after a successor appeared.
+78. **Roll calls refuse `as_of`.** `as_of` reproduces stored files, not the roll rules or the
+    reviewed evidence of the time, so a later library could silently answer differently.
+    Pins record both versions and refuse a mismatch; they are the reproduction path.
+79. **`pnl_inr` is an exact `Decimal` column; `units` is bounded for sanity.** A float column
+    can't promise paise at every size (QA), so `pnl_inr` is `decimal128(38, 2)` computed from
+    the published prices and rounded to the paisa once. `units` is capped at 100,000,000 so it
+    and `contracts_held` stay safe numbers; the cap is not what makes INR exact.
+80. **`_fo_run` narrows files in the read workers.** Whole-market frames held until the end of
+    a run made memory linear in the range (QA measured 4.4 GiB); narrowing on read is exact,
+    since every later step filtered the same way.
+81. **Roll rows carry their calendar evidence.** A session window rests on calendar rows as much
+    as on session files, so their evidence, hash and lake receipt are in the row's lineage and
+    `available_at`.
+82. **`ROLL_VERSION` is `"2"`.** The QA fixes changed rows, columns, rules and the INR type; a
+    pin made under `"1"` would otherwise be read with today's rules without saying so.
+83. **Integer columns never pass through floats.** `exact_int64` builds Int64 from the values
+    themselves, and the roll frames are built from object columns: a frame built from dicts,
+    or an Int64 to Float64 round trip, rounded counts above 2**53 and wrapped 2**63 - 1
+    negative. Bars convert open interest to contracts with integer `//` and `%`. The parser
+    rejects counts beyond int64 instead of letting them wrap.
+84. **An underlying listed in the warm-up is known.** Identity was checked from `start` only,
+    so an underlying that disappeared on `start` raised `UnknownIdentityError` while an
+    earlier start returned `underlying_not_listed` breaks for the same sessions (QA). Only
+    an underlying no valid file lists from the warm-up start to `end` is unknown. Rows that
+    returned before are unchanged, so `ROLL_VERSION` stays `"2"`.
 
 ## Planned next
 
 S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
 broker transactions, historical universes so official NSE bars can be selected without
-survivorship bias); reviewed rights/demerger terms; futures roll mappings and continuous
-series over the daily F&O bars (second DSC-33 delivery), with older contract masters, stock
-lot revisions and settlement schedules if they can be sourced;
+survivorship bias); reviewed rights/demerger terms; reviewed stock-futures corporate-action
+adjustments so continuous series cover stock futures (DSC-43) and point-in-time 2015-2018
+calendar evidence (DSC-42), with older contract masters, stock lot revisions and settlement
+schedules if they can be sourced;
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.

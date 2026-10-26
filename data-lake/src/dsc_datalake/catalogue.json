@@ -938,7 +938,7 @@
     },
     {
       "dataset_id": "futures_prices",
-      "title": "NSE futures daily bars and settlements (roll mappings pending)",
+      "title": "NSE futures daily bars and settlements",
       "issue": "DSC-33",
       "status": "Limited",
       "metadata": {
@@ -999,7 +999,7 @@
       "acceptance": [
         "Retain actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions.",
         "Initial acceptance is daily/end-of-day only; intraday/tick data and live feeds are deferred.",
-        "Limited: daily bars and settlements reconciled for the NIFTY October 2024 future into its expiry, the April 2024 NIFTY lot change and the October 2024 RELIANCE bonus; roll mappings and continuous series are the second DSC-33 delivery."
+        "Limited: daily bars and settlements reconciled for the NIFTY October 2024 future into its expiry, the April 2024 NIFTY lot change and the October 2024 RELIANCE bonus; roll mappings and continuous series are the futures_roll_mappings entry."
       ],
       "evidence": {
         "quality_checks": "tests/test_nse_fo_prices.py",
@@ -1007,9 +1007,105 @@
         "live_checks": "tests/test_nse_fo_prices_live.py"
       },
       "prohibited_uses": [
-        "No continuous or back-adjusted futures series and no roll decisions yet; actual contracts only.",
+        "Bars are actual contracts only; for roll decisions and continuous series use futures_roll_mappings, whose values are not executable.",
         "Do not treat open_interest_raw as contracts; use open_interest_contracts, null where unproven.",
         "Bars are raw and never equity-adjusted; adjust_prices refuses them.",
+        "No commercial, redistribution or automated-collection rights are established; see docs/catalogue.md."
+      ]
+    },
+    {
+      "dataset_id": "futures_roll_mappings",
+      "title": "NSE futures roll maps, continuous series and roll-day PnL",
+      "issue": "DSC-33",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "source": "futures rows of nse_fo_session_contracts with per-session terms from nse_fo_contract_master, the exchange_calendar FO rows as published (known_at) and the fo_contract_coverage amendment report; computed on read",
+        "source_capabilities": "Roll maps for index and stock futures (expiry rule: N trading sessions before the last trading date; open-interest crossover on open_interest_contracts with the expiry backstop); reviewed re-datings linked; continuous series (none, difference, ratio; forward-anchored) and settlement PnL at constant underlying units for index futures; offline and snapshot_id reads (as_of is refused: it can't reproduce the roll and evidence versions)",
+        "calendar": "exchange_calendar FO, as published by 00:00 India time on each decision day; unproven days count as possible sessions",
+        "schema_version": 1,
+        "coverage": "Only requested sessions, from 2015-01-01, plus a 45-day warm-up; sampled in docs/evidence/dsc-33-fo-rolls-sample.json",
+        "frequency": "daily (1d) only",
+        "latency": "After the session's file; a decision for session D uses only the files up to D-1",
+        "effective_at": "session_date (India)",
+        "available_at": "Latest lake commit or receipt among the session file, the decision session's file, the prior master and the calendar rows the decision consulted",
+        "revision": "Recomputed on read from per-file revisions (current plus one previous); ROLL_VERSION in every row",
+        "snapshot": "snapshot_fo_contracts pins record roll_version and evidence_version; a pin made under another version, from before roll maps, or not covering the warm-up raises; as_of is refused (it can't reproduce the versions)",
+        "lineage": "Each row names the session file (URL, SHA-256, revision), the decision session's file, the prior master, the calendar evidence its window rests on and the circular behind a link",
+        "license": null,
+        "cost": "No displayed download charge; NSE terms restrict automated collection and simulation use",
+        "quality_status": "DSC-33 rolls sample: every case recomputed from raw NSE CSVs and fo_notional; see the evidence file's differences list",
+        "storage": "No storage of its own; reads nse_fo_session_contracts and nse_fo_contract_master items",
+        "consumer_api": "DataLake.get_fo_roll_map, get_continuous_futures, snapshot_fo_contracts",
+        "price_basis": "settlement: NSE's daily settlement prices of the actual contracts; continuous_price is adjusted and not executable",
+        "kind": "derived",
+        "market": "NSE index futures (continuous series and PnL) and stock futures (roll maps only)",
+        "keys": [
+          "underlying_symbol",
+          "session_date",
+          "roll_rule"
+        ],
+        "units": "settlement and points in index points; pnl_inr in INR as an exact Decimal; units in underlying units; contracts_held in contracts (theoretical when not whole); open interest in contracts",
+        "fetched_at": "UTC receipt time; never a substitute for available_at",
+        "fetch_policy": "on_demand",
+        "missing_data_policy": "Failed files on open sessions raise; every session with a valid file is a row, and one that doesn't list the underlying is a break; a held contract that can't be continued restarts on an explicit row with null PnL; missing prices stay null and the next session spans them; days without proof of closure are counted (unverified_days_before) and name the PnL gap; unknown calendar days count as possible sessions. No scheduled refresh.",
+        "schema": [
+          "session_date",
+          "underlying_symbol",
+          "instrument",
+          "held_contract_id",
+          "held_contract_key",
+          "held_expiry_date",
+          "linked_from_contract_id",
+          "target_contract_id",
+          "target_contract_key",
+          "target_expiry_date",
+          "held_after_contract_id",
+          "held_after_contract_key",
+          "roll",
+          "decision_session",
+          "unverified_days_before",
+          "trigger",
+          "decision_status",
+          "execution_status",
+          "sessions_left_min",
+          "sessions_left_max",
+          "provisional",
+          "calendar_basis",
+          "held_oi_contracts",
+          "target_oi_contracts",
+          "link",
+          "link_status",
+          "link_evidence",
+          "break_reason",
+          "state_basis",
+          "session_evidence_url",
+          "session_evidence_sha256",
+          "session_revision_id",
+          "decision_evidence_sha256",
+          "master_sha256",
+          "calendar_evidence",
+          "calendar_evidence_sha256",
+          "available_at",
+          "availability_basis",
+          "roll_rule",
+          "roll_version",
+          "evidence_version"
+        ]
+      },
+      "acceptance": [
+        "Retain actual contracts; version roll rules; reconcile roll-date PnL with multipliers and causal roll decisions.",
+        "Limited: NIFTY October to November 2024 rolls (N = 0 and 2) with per-leg PnL equal to raw settlements and fo_notional, open-interest crossovers in October 2024 and January 2025, a 25-lot into 75-lot roll, the April 2024 lot conversion, BANKNIFTY re-datings on 29-Feb-2024 and 1-Jan-2025, a 2015 legacy roll and 2018 against 2019 windows; start/end invariance, offline restart and pins."
+      ],
+      "evidence": {
+        "quality_checks": "tests/test_fo_rolls.py",
+        "sample_reconciliation": "docs/evidence/dsc-33-fo-rolls-sample.json",
+        "live_checks": "tests/test_fo_rolls_live.py"
+      },
+      "prohibited_uses": [
+        "Not executable: rolls are theoretical settlement rebalances with no slippage, spread, fees, taxes, margin, delivery or integer-contract feasibility; continuous_price is never a contract price.",
+        "No continuous series or PnL for stock futures until NSE's corporate-action adjustments are reviewed evidence (DSC-43).",
+        "2015-2018 session counts are conservative, not exact, until calendar publication evidence exists (DSC-42); open-interest rolls before 2024 fall back to the expiry rule.",
         "No commercial, redistribution or automated-collection rights are established; see docs/catalogue.md."
       ]
     },

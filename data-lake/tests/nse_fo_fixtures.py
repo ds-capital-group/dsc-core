@@ -9,6 +9,7 @@ BANKNIFTY expiry re-dating (token 36611), the NIFTY April 2024 lot change and th
 import gzip
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -180,12 +181,21 @@ def udiff_session_file(day: str, contracts, *, segment="FO", trade_day=None) -> 
     return zip_of(f"BhavCopy_NSE_FO_0_0_0_{day.replace('-', '')}_F_0000.csv", lines)
 
 
-def legacy_session_file(day: str, contracts, *, extra_lines=(), trade_day=None) -> bytes:
+def legacy_session_file(
+    day: str,
+    contracts,
+    *,
+    extra_lines=(),
+    trade_day=None,
+    option_header="OPTION_TYP",
+    future_side="XX",
+) -> bytes:
+    """`option_header="OPTIONTYPE"` and `future_side="FF"` are spellings found in 2005 files."""
     stamp = pd.Timestamp(trade_day or day).strftime("%d-%b-%Y").upper()
-    lines = [LEGACY_HEAD]
+    lines = [LEGACY_HEAD.replace("OPTION_TYP", option_header)]
     for c in contracts:
         expiry = pd.Timestamp(c.expiry).strftime("%d-%b-%Y")
-        strike, side = (c.strike, c.side) if c.strike is not None else ("0", "XX")
+        strike, side = (c.strike, c.side) if c.strike is not None else ("0", future_side)
         turnover = "1.5" if c.turnover is None else c.turnover
         fields = [c.instrument, c.symbol, expiry, strike, side, c.open, c.high, c.low, c.close]
         fields += [c.settle_price, c.volume, turnover, c.oi, c.chg_oi, stamp]
@@ -246,3 +256,175 @@ def fo_lake(make_lake, clock, http, calendar_files: CalendarFiles | None = None,
             NseBhavcopySource(calendar=lake._cm_session_row, clock=clock, http=http),
         )
     return lake
+
+
+def serve_days(http, pairs, contracts_for_day):
+    """Session file and prior master for each (session, previous session) pair.
+
+    `contracts_for_day(session)` returns the contracts listed that session, so prices, lots and
+    open interest can change from day to day."""
+    for session, previous in pairs:
+        serve_day(http, session, previous, contracts_for_day(session))
+
+
+def calendar_with(*years) -> CalendarFiles:
+    """The recorded calendars plus each year's reviewed FO and CM annual holiday list.
+
+    The lists come from `nse_calendar_evidence.ANNUAL_LISTS`, so the source finds the master
+    and the reviewed list in agreement and gives every row its publication time."""
+    from dsc_datalake.sources.nse_calendar_evidence import ANNUAL_LISTS
+
+    files = CalendarFiles()
+    for year in years:
+        days = next(a.days for a in ANNUAL_LISTS if a.year == year and a.segment == "FO")
+        listed = [(d.strftime("%d-%b-%Y"), "Holiday") for d in sorted(days)]
+        for kind in ("trading", "clearing"):
+            files.payloads[calendar_url(kind, year)] = master_json(listed)
+    return files
+
+
+# ----- Synthetic bars for the pure roll functions -----
+
+REVIEWED_FROM = date(2024, 2, 5)
+
+
+@dataclass
+class Leg:
+    """One synthetic future for `roll_bars`: listed from `listed_from` through its expiry."""
+
+    expiry: str
+    symbol: str = "NIFTY"
+    lot: int = 25
+    stock: bool = False
+    settle: dict | None = None
+    """session -> settlement price; other sessions use `base + days since 1-Jan-2024`."""
+    oi: dict | None = None
+    """session -> open interest in contracts; missing sessions have none (null)."""
+    lots: dict | None = None
+    """session -> a different lot that session (e.g. an NSE lot conversion)."""
+    base: float = 100.0
+    listed_from: str | None = None
+    listed_until: str | None = None
+    key: str | None = None
+    conflict: dict | None = None
+    """session -> an expiry_conflict reason on that session's terms."""
+
+    @property
+    def contract_key(self) -> str:
+        if self.key:
+            return self.key
+        kind = "STK" if self.stock else "IDX"
+        return f"NSE:FO:{kind}:{self.symbol}:FUT:{self.expiry}"
+
+
+def session_days(first: str, last: str, closed=()) -> list[str]:
+    """Weekdays from `first` to `last` minus `closed`, as ISO strings."""
+    shut = set(closed)
+    days, day = [], date.fromisoformat(first)
+    while day <= date.fromisoformat(last):
+        if day.weekday() < 5 and day.isoformat() not in shut:
+            days.append(day.isoformat())
+        day += timedelta(days=1)
+    return days
+
+
+def _ordinal(day: str) -> int:
+    return (date.fromisoformat(day) - date(2024, 1, 1)).days
+
+
+def roll_bars(days, legs) -> pd.DataFrame:
+    from dsc_datalake.datasets.nse_fo_prices import exact_int64
+
+    """Bars with the columns the roll builders read, one row per listed leg and session."""
+    from dsc_datalake.datasets.nse_fo_contracts import contract_id
+
+    rows = []
+    for day in days:
+        stamp = pd.Timestamp(day, tz="UTC") + pd.Timedelta(hours=14)
+        for leg in legs:
+            listed = leg.listed_from or days[0]
+            if not (listed <= day <= min(leg.listed_until or leg.expiry, leg.expiry)):
+                continue
+            lot = (leg.lots or {}).get(day, leg.lot)
+            reviewed = date.fromisoformat(day) >= REVIEWED_FROM
+            settle = (leg.settle or {}).get(day, leg.base + _ordinal(day))
+            rows.append(
+                {
+                    "session_date": pd.Timestamp(day),
+                    "contract_id": contract_id(leg.contract_key),
+                    "contract_key": leg.contract_key,
+                    "instrument": "FUTSTK" if leg.stock else "FUTIDX",
+                    "underlying_symbol": leg.symbol,
+                    "expiry_date": pd.Timestamp(leg.expiry),
+                    "settlement_price": settle,
+                    "open_interest_contracts": (leg.oi or {}).get(day),
+                    "session_lot": lot,
+                    "evidence_url": f"https://example.test/{day}.zip",
+                    "evidence_sha256": f"{int(day.replace('-', '')):064x}",
+                    "revision_id": f"rev-{day}",
+                    "available_at": stamp,
+                    "availability_basis": "lake_commit",
+                    "units_per_contract": lot,
+                    "lot_status": "verified_master_and_session",
+                    "value_per_price_unit": Decimal(1) if reviewed else None,
+                    "multiplier_status": (
+                        "reviewed_contract_value_rule" if reviewed else "outside_reviewed_window"
+                    ),
+                    "expiry_conflict": (leg.conflict or {}).get(day),
+                }
+            )
+    frame = pd.DataFrame(rows)
+    # From the Python values: a frame built from ints and None would already be float64.
+    oi = [row["open_interest_contracts"] for row in rows]
+    frame["open_interest_contracts"] = exact_int64(pd.Series(oi, dtype=object))
+    for column in ("session_lot", "units_per_contract"):
+        frame[column] = frame[column].astype("Int64")
+    return frame
+
+
+def roll_calendar(
+    first: str,
+    last: str,
+    closed=(),
+    published: str | None = "2000-01-01",
+    fetched_at: str = "2024-12-01",
+):
+    """FO calendar rows: weekdays open, weekends and `closed` days closed, all published at
+    `published` (None: no publication evidence, as for 2015-2018) and received by the lake at
+    `fetched_at`."""
+    shut = set(closed)
+    at = None if published is None else pd.Timestamp(published, tz="UTC")
+    rows, day = {}, date.fromisoformat(first)
+    while day <= date.fromisoformat(last):
+        is_open = day.weekday() < 5 and day.isoformat() not in shut
+        status = "open" if is_open else "closed"
+        if published is None and day.weekday() >= 5:
+            status = "unknown"
+        rows[day] = {
+            "trading_status": status,
+            "status_available_at": at,
+            "status_evidence": f"test holiday list {day.year}",
+            "status_evidence_sha256": f"{day.year:064x}",
+            "fetched_at": pd.Timestamp(fetched_at, tz="UTC"),
+        }
+        day += timedelta(days=1)
+    return rows
+
+
+def redating(from_key: str, to_key: str, first_after: str, *, status="reviewed", boundary="exact"):
+    """One `find_amendments` identity row re-dating `from_key` to `to_key`."""
+    from dsc_datalake.datasets.nse_fo_contracts import contract_id
+
+    return {
+        "token": 1,
+        "relation": "expiry_revised",
+        "field": "identity",
+        "from_contract_id": contract_id(from_key),
+        "to_contract_id": contract_id(to_key),
+        "from_contract_key": from_key,
+        "to_contract_key": to_key,
+        "first_session_after": pd.Timestamp(first_after),
+        "boundary": boundary,
+        "status": status,
+        "evidence": "NSE/FAOP/60011" if status == "reviewed" else None,
+    }

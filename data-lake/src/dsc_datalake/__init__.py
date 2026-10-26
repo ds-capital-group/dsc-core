@@ -40,6 +40,7 @@ from dsc_datalake.datasets.fo_contract_specs import (
     fo_tick_value,
     requires_delivery,
 )
+from dsc_datalake.datasets.fo_rolls import ROLL_VERSION
 from dsc_datalake.datasets.nse_equity_prices import (
     DEFAULT_EQUITY_SERIES,
     NseEquityCoverage,
@@ -88,6 +89,7 @@ __all__ = [
     "FoContractCoverage",
     "FO_UNITS",
     "FoPriceCoverage",
+    "ROLL_VERSION",
     "UnresolvedContractTermsError",
     "fo_contract_id",
     "fo_contract_key",

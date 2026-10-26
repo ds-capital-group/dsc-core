@@ -12,7 +12,7 @@ from dsc_datalake.registry import READY_EVIDENCE, STATES, unresolved_governance
 def test_inventory_covers_every_onboarding_ticket():
     entries = load_registry()
     assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)}
-    assert len(entries) == 24
+    assert len(entries) == 25
     assert {e.metadata["fetch_policy"] for e in entries.values()} == {"on_demand"}
     assert not any(e.status == "Ready" for e in entries.values())
 
@@ -61,10 +61,30 @@ def test_fo_price_entries_stay_limited_with_reviewable_evidence():
         assert set(entry.metadata["keys"]) == {"contract_id", "session_date"}
         for reference in entry.evidence.values():
             assert (root / reference).is_file(), reference
-    assert "roll_mapping" not in entries["futures_prices"].metadata["schema"]  # second PR
+    assert "futures_roll_mappings" in entries["futures_prices"].prohibited_uses[0]
     session = entries["nse_fo_session_contracts"].metadata
     assert session["schema_version"] == 2 and "settlement_price" in session["schema"]
     assert "Not a price dataset" not in session["price_basis"]
+
+
+def test_futures_roll_mappings_stay_limited_and_not_executable():
+    from pathlib import Path
+
+    from dsc_datalake.datasets.fo_rolls import ROLL_MAP_COLUMNS
+
+    root = Path(__file__).parent.parent
+    entry = load_registry()["futures_roll_mappings"]
+    assert entry.issue == "DSC-33" and entry.status == "Limited"
+    assert entry.metadata["kind"] == "derived" and entry.metadata["license"] is None
+    assert entry.metadata["schema"] == ROLL_MAP_COLUMNS
+    assert "get_fo_roll_map" in entry.metadata["consumer_api"]
+    assert "get_continuous_futures" in entry.metadata["consumer_api"]
+    assert any("Not executable" in use for use in entry.prohibited_uses)
+    assert any("DSC-43" in use for use in entry.prohibited_uses)
+    capabilities = entry.metadata["source_capabilities"]
+    assert "as_of is refused" in capabilities and "snapshot_id and as_of" not in capabilities
+    for reference in entry.evidence.values():
+        assert (root / reference).is_file(), reference
 
 
 def test_runtime_catalogue_ids_match_builtins(tmp_path):
