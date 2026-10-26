@@ -136,6 +136,41 @@ def test_bse_or_mixed_exchanges_raise_a_migration_error(make):
             lake.get_equity_prices(identifiers, WEEK[0], WEEK[0])
 
 
+def test_get_stock_prices_is_a_deprecated_alias_keeping_the_adjusted_meaning(make, http):
+    serve_bonus_week(http)
+    lake = make(*coverage_facts())
+    with pytest.warns(DeprecationWarning, match="adj_close"):
+        frame = lake.get_stock_prices("ACME", WEEK[0], WEEK[-1])
+    assert frame.attrs["dsc_frame"] == "equity_prices"
+    assert set(frame["convention"]) == {"split_adjusted"}
+    assert frame["adj_close"].tolist() == [100.0] * 5
+    assert frame["close"].tolist() == [200.0] * 3 + [100.0] * 2
+    with pytest.warns(DeprecationWarning):
+        tr = lake.get_stock_prices(
+            "ACME", WEEK[0], WEEK[-1], adjust="total_return", on_unverified_coverage="flag"
+        )
+    assert set(tr["convention"]) == {"total_return"}
+    assert set(tr["action_coverage"]) == {"unverified"}  # no dividend census
+
+
+def test_get_stock_prices_refuses_what_only_yahoo_had(make):
+    lake = make()
+    for call in (
+        lambda: lake.get_stock_prices(["ACME", "BSE:ACME"], WEEK[0], WEEK[0]),
+        lambda: lake.get_stock_prices("ACME", WEEK[0], WEEK[0], quarantine="keep"),
+        lambda: lake.get_stock_prices("ACME", WEEK[0], WEEK[0], as_of="2024-07-04"),
+    ):
+        with pytest.raises(MigrationError, match="get_yahoo_prices"):
+            call()
+
+
+def test_get_stock_prices_keeps_the_coverage_gate(make, http):
+    serve_bonus_week(http)
+    lake = make()
+    with pytest.warns(DeprecationWarning), pytest.raises(ActionCoverageError):
+        lake.get_stock_prices("ACME", WEEK[0], WEEK[-1])
+
+
 def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http, clock):
     serve_session(http, WEEK[0], [bar("ACME", 10.0)])
     unknown = make().get_equity_prices("ACME", WEEK[0], WEEK[0])

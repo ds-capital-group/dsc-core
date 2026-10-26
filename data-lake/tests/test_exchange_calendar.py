@@ -536,12 +536,12 @@ def test_muhurat_evening_bar_waits_for_session_close_plus_publication(price_lake
     lake, prices = price_lake
     clock.set_india_time(2024, 11, 1, 18, 31)
     with caplog.at_level("INFO", logger="dsc_datalake"):
-        assert lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01").empty
+        assert lake.get_yahoo_prices("TCS", "2024-11-01", "2024-11-01").empty
     assert prices.calls == [] and "cutoff_delayed" in caplog.text
     clock.set_india_time(2024, 11, 1, 21, 59)
-    assert lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01").empty
+    assert lake.get_yahoo_prices("TCS", "2024-11-01", "2024-11-01").empty
     clock.set_india_time(2024, 11, 1, 22, 0)  # 19:00 close + 3 hours
-    assert lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01").date.tolist() == [
+    assert lake.get_yahoo_prices("TCS", "2024-11-01", "2024-11-01").date.tolist() == [
         pd.Timestamp("2024-11-01")
     ]
 
@@ -549,22 +549,22 @@ def test_muhurat_evening_bar_waits_for_session_close_plus_publication(price_lake
 def test_normal_session_keeps_the_1830_cutoff(price_lake, clock):
     lake, prices = price_lake
     clock.set_india_time(2024, 10, 30, 18, 29)
-    assert lake.get_stock_prices("TCS", "2024-10-30", "2024-10-30").empty
+    assert lake.get_yahoo_prices("TCS", "2024-10-30", "2024-10-30").empty
     clock.set_india_time(2024, 10, 30, 18, 30)
-    assert len(lake.get_stock_prices("TCS", "2024-10-30", "2024-10-30")) == 1
+    assert len(lake.get_yahoo_prices("TCS", "2024-10-30", "2024-10-30")) == 1
 
 
 def test_calendar_never_brings_the_cutoff_forward(price_lake, clock):
     lake, prices = price_lake
     clock.set_india_time(2024, 11, 15, 17, 0)  # trading holiday
-    lake.get_stock_prices("TCS", "2024-11-14", "2024-11-15")
+    lake.get_yahoo_prices("TCS", "2024-11-14", "2024-11-15")
     assert [call.end for call in prices.calls] == [date(2024, 11, 14)]
 
 
 def test_bse_keys_keep_the_fixed_cutoff(price_lake, clock):
     lake, prices = price_lake
     clock.set_india_time(2024, 11, 1, 18, 31)
-    assert len(lake.get_stock_prices("BSE:TCS", "2024-11-01", "2024-11-01")) == 1
+    assert len(lake.get_yahoo_prices("BSE:TCS", "2024-11-01", "2024-11-01")) == 1
 
 
 def test_offline_price_reads_never_download_the_calendar(make_lake, nse, clock, caplog):
@@ -574,13 +574,13 @@ def test_offline_price_reads_never_download_the_calendar(make_lake, nse, clock, 
     first.add_dataset(stock_daily_prices, prices)
     first.add_dataset(stock_corporate_actions, prices)
     clock.set_india_time(2024, 10, 30, 20, 0)
-    first.get_stock_prices("TCS", "2024-10-30", "2024-10-30")
+    first.get_yahoo_prices("TCS", "2024-10-30", "2024-10-30")
     second = make_lake()
     for dataset in (stock_daily_prices, stock_corporate_actions):
         second.add_dataset(dataset, prices)
     second.add_dataset(exchange_calendar, source)
     with caplog.at_level("WARNING", logger="dsc_datalake"):
-        frame = second.get_stock_prices("TCS", "2024-10-30", "2024-10-30", cache="offline")
+        frame = second.get_yahoo_prices("TCS", "2024-10-30", "2024-10-30", cache="offline")
     assert len(frame) == 1 and calls == []
     assert "calendar_unavailable" in caplog.text
 
@@ -591,7 +591,7 @@ def test_unavailable_calendar_falls_back_to_the_fixed_cutoff(price_lake, nse, cl
     payloads[master_url("trading", 2024)] = SourceError("NSE HTTP 403")
     clock.set_india_time(2024, 11, 1, 18, 31)
     with caplog.at_level("WARNING", logger="dsc_datalake"):
-        frame = lake.get_stock_prices("TCS", "2024-11-01", "2024-11-01")
+        frame = lake.get_yahoo_prices("TCS", "2024-11-01", "2024-11-01")
     assert len(frame) == 1 and "calendar_unavailable" in caplog.text
 
 

@@ -582,7 +582,7 @@
         "cost": null,
         "quality_status": "Schema and row checks implemented; rows matching an approved provider_defect fingerprint are dropped on read (or marked with quarantine=\"keep\"); provider reconciliation not accepted",
         "storage": "stock_daily_prices/yahoo_finance/<escaped-symbol>/data-<month>-<id>.parquet; shared _revisions manifest and provenance receipts",
-        "consumer_api": "DataLake.get(\"stock_daily_prices\", keys=..., start=..., end=...); DataLake.get_stock_prices; DataLake.provider_defects",
+        "consumer_api": "DataLake.get(\"stock_daily_prices\", keys=..., start=..., end=...); DataLake.get_yahoo_prices (get_stock_prices is a deprecated alias of get_equity_prices since 0.2.0); DataLake.provider_defects",
         "price_basis": "provider_adjusted (Yahoo split/bonus and some rights/demerger factors); not exchange raw",
         "kind": "raw",
         "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",

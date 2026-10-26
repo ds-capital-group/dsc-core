@@ -1290,6 +1290,14 @@ you make a choice a future reader might otherwise undo.
     comparing `get_equity_prices` with itself. The accepted window it reports comes only from
     approved coverage, census and identity facts, so it stays empty until those are approved,
     however well the arithmetic matches.
+92. **The deprecated `get_stock_prices` keeps the adjusted meaning, and refuses loudly.** Its
+    old `adjust="none"` was Yahoo's split-adjusted series, so the alias asks for
+    `split_adjusted` rather than handing old callers raw closes under the same name; the
+    coverage gate then raises instead of returning unverified adjustments. Yahoo-only inputs
+    (BSE symbols, `quarantine`, `as_of`, Yahoo pins) raise `MigrationError` naming
+    `get_yahoo_prices` instead of being ignored. The package moves to 0.2.0 because the
+    default changed. This step is not meant to merge before the evidence approvals exist:
+    until then every adjusted call through the alias raises by default.
 
 ## Planned next
 

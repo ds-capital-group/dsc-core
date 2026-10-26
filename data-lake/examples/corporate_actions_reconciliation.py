@@ -133,7 +133,7 @@ def reconcile(lake: DataLake, symbol: str) -> dict:
     result["share_event_checks"] = checks
 
     try:
-        yahoo_prices = lake.get_stock_prices(symbol, "2005-01-01", datetime.now(UTC).date())
+        yahoo_prices = lake.get_yahoo_prices(symbol, "2005-01-01", datetime.now(UTC).date())
         yahoo_actions = lake.get(
             "stock_corporate_actions", keys=symbol, start="2005-01-01", end=datetime.now(UTC).date()
         )

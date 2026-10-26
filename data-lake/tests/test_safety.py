@@ -735,3 +735,14 @@ def test_a_theoretical_position_is_never_presented_as_tradable():
     frame = build_continuous_futures(_roll_inputs(_roll_legs(), days), units=10)
     assert frame["contracts_not_whole"].all() and (frame["contracts_held"] == 0.4).all()
     assert (frame["units"] == 10).all()  # exposure is kept, never rounded to a contract
+
+
+def test_the_deprecated_get_stock_prices_never_serves_yahoo_or_raw_closes(make_lake, monkeypatch):
+    lake = make_lake()
+    calls = []
+    monkeypatch.setattr(lake, "get_yahoo_prices", lambda *a, **k: pytest.fail("served Yahoo"))
+    monkeypatch.setattr(lake, "get_equity_prices", lambda *a, **k: calls.append(k["adjust"]))
+    for adjust in ("none", "total_return"):
+        with pytest.warns(DeprecationWarning):
+            lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", adjust=adjust)
+    assert calls == ["split_adjusted", "total_return"]  # "none" was Yahoo's split-adjusted

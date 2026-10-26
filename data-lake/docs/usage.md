@@ -87,13 +87,46 @@ after 18:30 India time, and for NSE symbols not before the session's close plus 
 ends today stops at yesterday. Asking only for days in the future gives an empty table, not an
 error.
 
-### `lake.get_stock_prices(symbols, start, end, *, adjust="none", quarantine="drop", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+### `lake.get_equity_prices(identifiers, start, end, *, adjust="none", ...)`
 
-A shortcut for `lake.get("stock_daily_prices", ...)`.
+The default way to get Indian equity prices: official NSE bhavcopy bars, raw or adjusted. See
+[Canonical NSE equity prices](#canonical-nse-equity-prices-get_equity_prices).
 
 ```python
-prices = lake.get_stock_prices(["RELIANCE", "TCS"], start="2020-01-01", end="2024-12-31")
-tr = lake.get_stock_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
+prices = lake.get_equity_prices(["RELIANCE", "TCS"], start="2020-01-01", end="2024-12-31")
+tr = lake.get_equity_prices(["TCS"], "2020-01-01", "2024-12-31", adjust="total_return")
+```
+
+### Migrating to `get_equity_prices`
+
+From version 0.2.0 `get_stock_prices` is a deprecated alias. It warns (`DeprecationWarning`)
+and answers NSE symbols with `get_equity_prices`; the old Yahoo behaviour is
+`get_yahoo_prices`. `lake.get("stock_daily_prices", ...)` still reads Yahoo.
+
+| Before (0.1) | Now |
+|---|---|
+| `get_stock_prices(symbols, ...)` (Yahoo, split- and bonus-adjusted) | `get_equity_prices(symbols, ..., adjust="split_adjusted")`; the alias maps `adjust="none"` to this |
+| `get_stock_prices(..., adjust="total_return")` | `get_equity_prices(..., adjust="total_return")` |
+| `close` was Yahoo's adjusted close | `close` is the raw NSE close; adjusted values are `adj_open` ... `adj_close`, `adj_volume` |
+| `symbol` keyed the rows | `query` keys them (`to_wide` follows it); `symbol` is the NSE symbol traded that day |
+| `BSE:` symbols | `MigrationError`; use `get_yahoo_prices` |
+| `quarantine=`, `as_of=` | `MigrationError`; Yahoo-only, use `get_yahoo_prices` (`known_at`/`snapshot_id` for NSE) |
+| a `snapshot("stock_daily_prices", ...)` pin | `MigrationError` from the new API; read it with `get_yahoo_prices` |
+| adjusted rows always returned | rows without `verified` action coverage raise `ActionCoverageError` unless `on_unverified_coverage="flag"` |
+
+The alias passes other keyword arguments to `get_equity_prices`. Until the reviewed coverage,
+census and identity facts are approved no row is `verified` (see the DSC-44 evidence), so
+existing callers must either pass `on_unverified_coverage="flag"` and read `action_coverage`,
+or stay on `get_yahoo_prices`.
+
+### `lake.get_yahoo_prices(symbols, start, end, *, adjust="none", quarantine="drop", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+
+A shortcut for `lake.get("stock_daily_prices", ...)`: Yahoo prices, for BSE symbols or for
+comparison. Not the canonical NSE series.
+
+```python
+prices = lake.get_yahoo_prices(["RELIANCE", "BSE:TCS"], start="2020-01-01", end="2024-12-31")
+tr = lake.get_yahoo_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
 defects = lake.provider_defects(["RELIANCE"], "1996-01-01", "2024-12-31")
 ```
 
@@ -141,16 +174,16 @@ lake.list_datasets()  # every dataset, its source and cache mode
 
 ```python
 # Normal fetching remains just in time.
-lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31")
+lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31")
 
 # A pin captures currently stored keys and their fetched-together partners without a download.
 pin = lake.snapshot("stock_daily_prices", keys="TCS")
 info = lake.snapshot_info(pin)
-prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
+prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
 
 versions = lake.history("stock_daily_prices", keys="TCS")
 recorded_at = versions.iloc[0]["published_at"]
-same_prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", as_of=recorded_at)
+same_prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", as_of=recorded_at)
 receipts = lake.receipts("stock_daily_prices", keys="TCS")
 lake.prune("stock_daily_prices", keys="TCS")  # retry interrupted retention cleanup
 ```
@@ -285,7 +318,7 @@ files described in the next section, and adds:
   day; `series_selected_by` says why (`only_series`, `series_priority`, `approved_alias`).
   Two rows of the same priority on one date raise `AmbiguousIdentityError`.
 - **NSE only.** `BSE:` symbols, or NSE and BSE mixed in one call, raise `MigrationError`;
-  `get_stock_prices` keeps serving Yahoo data unchanged for now.
+  use `get_yahoo_prices` for BSE.
 - **Identity.** Before 22-Jun-2011 a row gets its ISIN only from an approved identity alias
   in the reviewed evidence (`identity_basis="approved_alias"`, `identity_fact_id`). Without
   one, the rows raise `UnknownIdentityError` (or come back unresolved with
@@ -712,9 +745,10 @@ Don't retry with today's date and assume it applies to the past.
 example `"EQ"`) or look at the rows with `get_security_master(day)`. The resolver never picks
 one for you.
 
-**Joining to prices is manual.** `get_stock_prices` still uses Yahoo tickers. To price a
-resolved security, pass `f"{identity.exchange}:{identity.symbol}"` for the same date. A renamed
-stock may have its whole Yahoo history under the new ticker, so check the dates you get back.
+**Joining to prices is manual.** To price a resolved NSE security, pass its ISIN to
+`get_equity_prices(..., by="isin")`. `get_yahoo_prices` uses Yahoo tickers: pass
+`f"{identity.exchange}:{identity.symbol}"` for the same date, and since a renamed stock may have
+its whole Yahoo history under the new ticker, check the dates you get back.
 
 **Don't use it as a universe.** A day's list contains securities listed on that day. It doesn't
 show which stocks existed in the past, and a symbol missing from a later list hasn't

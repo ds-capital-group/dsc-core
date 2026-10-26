@@ -16,6 +16,7 @@ import json
 import math
 import numbers
 import threading
+import warnings
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -392,13 +393,73 @@ class DataLake:
         end: str | date,
         *,
         adjust: str = "none",
+        quarantine: str | None = None,
+        cache: str = "normal",
+        on_error: str = "raise",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+        **options: Any,
+    ) -> pd.DataFrame:
+        """Deprecated: use `get_equity_prices` (NSE) or `get_yahoo_prices` (Yahoo, BSE).
+
+        NSE symbols are answered by `get_equity_prices`. `adjust="none"` used to mean Yahoo's
+        split- and bonus-adjusted prices, so it maps to "split_adjusted"; "total_return" stays.
+        `close` is now the raw NSE close and the adjusted values are in `adj_close` etc.
+        Other keyword arguments go to `get_equity_prices`. BSE symbols, `quarantine` and
+        `as_of` are Yahoo-only and raise MigrationError, as do Yahoo snapshot IDs.
+        """
+        names = [symbols] if isinstance(symbols, str | dict) else list(symbols or [])
+        bse = sorted({str(name) for name in names if clean_symbol(str(name)).startswith("BSE:")})
+        if bse:
+            raise MigrationError(
+                f"get_stock_prices now serves NSE bhavcopy prices; {bse} are BSE symbols. "
+                "Use get_yahoo_prices for BSE (see Migrating to get_equity_prices in "
+                "docs/usage.md)"
+            )
+        for name, value in (("quarantine", quarantine), ("as_of", as_of)):
+            if value is not None:
+                raise MigrationError(
+                    f"{name}= is a Yahoo option; use get_yahoo_prices, or known_at/snapshot_id "
+                    "with get_equity_prices"
+                )
+        conventions = {"none": "split_adjusted", "total_return": "total_return"}
+        if adjust not in conventions:
+            raise ValueError(f"adjust must be one of {tuple(conventions)}, not {adjust!r}")
+        warnings.warn(
+            "get_stock_prices is deprecated and now returns get_equity_prices(adjust="
+            f"{conventions[adjust]!r}): `close` is the raw NSE close, adjusted values are in "
+            "`adj_close`. Call get_equity_prices, or get_yahoo_prices for the old Yahoo data",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.get_equity_prices(
+            [str(name) for name in names],
+            start,
+            end,
+            adjust=conventions[adjust],
+            cache=cache,
+            on_error=on_error,
+            snapshot_id=snapshot_id,
+            **options,
+        )
+
+    def get_yahoo_prices(
+        self,
+        symbols: Keys,
+        start: str | date,
+        end: str | date,
+        *,
+        adjust: str = "none",
         quarantine: str = "drop",
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
     ) -> pd.DataFrame:
-        """Daily prices for Indian stocks: a shortcut for `get("stock_daily_prices", ...)`.
+        """Yahoo daily prices for Indian stocks: a shortcut for `get("stock_daily_prices", ...)`.
+
+        Not the canonical NSE series (see `get_equity_prices`); use it for BSE symbols or to
+        compare with Yahoo.
 
         Args:
             symbols: e.g. ["RELIANCE", "TCS", "BSE:INFY"]. Without an exchange, NSE is used.
@@ -435,7 +496,7 @@ class DataLake:
         One row per defect whose date is stored: `dropped` when the row still matches the
         fingerprint, `not_reproduced` when Yahoo has since changed it (review the fact).
         """
-        prices = self.get_stock_prices(symbols, start, end, quarantine="drop", cache=cache)
+        prices = self.get_yahoo_prices(symbols, start, end, quarantine="drop", cache=cache)
         return prices.attrs["defects"]
 
     def get_security_master(
@@ -604,7 +665,7 @@ class DataLake:
         if any(not name.startswith("NSE:") for name in cleaned):
             raise ValueError("daily_completeness uses the NSE calendar; pass NSE symbols only")
         calendar = self.get_exchange_calendar(start, end, segments=segment, cache=cache)
-        bars = self.get_stock_prices(cleaned, start, end, cache=cache)
+        bars = self.get_yahoo_prices(cleaned, start, end, cache=cache)
         return daily_completeness(
             calendar,
             bars,
@@ -2896,7 +2957,7 @@ class DataLake:
         if prices is None:
             if price_basis not in (None, "provider_adjusted"):
                 raise ValueError("Yahoo prices are provider_adjusted")
-            prices = self.get_stock_prices(symbols, start, end, cache=cache)
+            prices = self.get_yahoo_prices(symbols, start, end, cache=cache)
             price_basis = "provider_adjusted"
         elif price_basis is None:
             raise ValueError("Declare price_basis for caller-supplied prices, e.g. 'raw'")

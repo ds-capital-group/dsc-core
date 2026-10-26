@@ -36,21 +36,20 @@ logging.basicConfig(level=logging.INFO)  # see cache misses and saves
 
 lake = DataLake()  # stores data in ~/lake-data unless DSC_DATALAKE_ROOT says otherwise
 
-prices = lake.get_stock_prices(["RELIANCE", "TCS", "INFY"], start="2024-01-01", end="2024-12-31")
-closes = to_wide(prices, "close")  # one column per stock
+prices = lake.get_equity_prices(["RELIANCE", "TCS", "INFY"], start="2024-01-01", end="2024-12-31")
+closes = to_wide(prices, "close")  # official NSE closes, one column per stock
 ```
 
-The first time, the lake fetches from Yahoo Finance and logs it:
+The first time, the lake fetches the NSE session files it doesn't have and logs `cache_miss`
+and `cache_saved` lines. The second time nothing is fetched (`cache_hit` lines are logged at
+DEBUG level). Each session file is shared by every symbol.
 
-```text
-INFO:dsc_datalake:cache_miss: stock_daily_prices NSE:RELIANCE (yahoo_finance): need 2024-01-01 to 2024-12-31
-INFO:dsc_datalake:cache_saved: stock_daily_prices NSE:RELIANCE (yahoo_finance): saved 246 rows for 2024-01-01 to 2024-12-31 in 1.4s
-```
+`examples/quickstart.py` shows the cache at work with Yahoo prices:
+`uv run python examples/quickstart.py`.
 
-The second time, nothing is fetched (`cache_hit` lines are logged at DEBUG level), and the answer
-comes back in a few hundredths of a second.
-
-`examples/quickstart.py` shows this end to end: `uv run python examples/quickstart.py`.
+**Upgrading from 0.1:** `get_stock_prices` is now a deprecated alias of `get_equity_prices`
+and the old Yahoo behaviour is `get_yahoo_prices`. See "Migrating to `get_equity_prices`" in
+[docs/usage.md](docs/usage.md).
 
 ### More things you can do
 
@@ -60,18 +59,24 @@ prices = lake.get(
     "stock_daily_prices", keys=["RELIANCE", "BSE:INFY"], start="2015-01-01", end="2025-12-31"
 )
 
-# Prices adjusted for dividends as well (they always include splits and bonus issues).
-prices = lake.get_stock_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
+# Adjusted for splits, bonuses and dividends. Rows without verified action coverage raise
+# ActionCoverageError unless you ask for them labelled.
+prices = lake.get_equity_prices(
+    ["TCS"], "2020-01-01", "2024-12-31", adjust="total_return", on_unverified_coverage="flag"
+)
+
+# Yahoo prices (BSE symbols too), already split- and bonus-adjusted by Yahoo.
+yahoo = lake.get_yahoo_prices(["TCS", "BSE:INFY"], start="2020-01-01", end="2024-12-31")
 
 # Dividends and splits.
 actions = lake.get("stock_corporate_actions", keys="RELIANCE", start="2015-01-01", end="2025-12-31")
 
 # Never fetch: only use what's stored (good for repeatable backtests).
-prices = lake.get_stock_prices(["TCS"], start="2024-01-01", end="2024-12-31", cache="offline")
+prices = lake.get_equity_prices(["TCS"], start="2024-01-01", end="2024-12-31", cache="offline")
 
 # Many stocks at once, carrying on if some fail.
 symbols = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "M&M", "BAJAJ-AUTO"]
-prices = lake.get_stock_prices(symbols, start="2024-01-01", end="2024-12-31", on_error="skip")
+prices = lake.get_equity_prices(symbols, start="2024-01-01", end="2024-12-31", on_error="skip")
 
 lake.refresh("stock_daily_prices", keys="INFY")  # fetch again what's stored for INFY
 lake.delete("stock_daily_prices", keys="INFY")  # remove what's stored for INFY
@@ -242,7 +247,7 @@ Provider reconciliation and verified rights/coverage are still required before a
 ```python
 # After fetching the desired keys/range, pin what is stored and read the pin for research.
 pin = lake.snapshot("stock_daily_prices", keys="TCS")
-prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
+prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
 lake.history("stock_daily_prices", keys="TCS")  # current and previous revisions
 lake.receipts("stock_daily_prices", keys="TCS")  # provenance and payload availability
 ```

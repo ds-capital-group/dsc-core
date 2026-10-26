@@ -16,6 +16,7 @@ from yfinance.exceptions import YFPricesMissingError, YFRateLimitError, YFTzMiss
 from dsc_datalake import (
     FetchRequest,
     FetchResult,
+    MigrationError,
     Source,
     SourceError,
     TemporarySourceError,
@@ -370,7 +371,7 @@ def stock_lake(make_lake, clock, stock_source):
 
 
 def test_symbols_are_cleaned_and_prices_come_back(stock_lake):
-    prices = stock_lake.get_stock_prices(["reliance"], start="2025-01-01", end="2025-01-10")
+    prices = stock_lake.get_yahoo_prices(["reliance"], start="2025-01-01", end="2025-01-10")
     assert prices["symbol"].unique().tolist() == ["NSE:RELIANCE"]
     assert prices["date"].dt.date.tolist()[:3] == [
         date(2025, 1, 1),
@@ -380,8 +381,8 @@ def test_symbols_are_cleaned_and_prices_come_back(stock_lake):
 
 
 def test_total_return_prices_use_the_stored_dividends(stock_lake, stock_source):
-    plain = stock_lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-10")
-    adjusted = stock_lake.get_stock_prices(
+    plain = stock_lake.get_yahoo_prices(["TCS"], start="2025-01-01", end="2025-01-10")
+    adjusted = stock_lake.get_yahoo_prices(
         ["TCS"], start="2025-01-01", end="2025-01-10", adjust="total_return"
     )
     assert len(stock_source.calls) == 1  # the dividends were saved with the prices
@@ -394,8 +395,8 @@ def test_total_return_prices_use_the_stored_dividends(stock_lake, stock_source):
 
 
 def test_refreshing_adjusted_prices_fetches_once(stock_lake, stock_source):
-    stock_lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-10")
-    stock_lake.get_stock_prices(
+    stock_lake.get_yahoo_prices(["TCS"], start="2025-01-01", end="2025-01-10")
+    stock_lake.get_yahoo_prices(
         ["TCS"], start="2025-01-01", end="2025-01-10", adjust="total_return", cache="refresh"
     )
     assert len(stock_source.calls) == 2  # the refresh fetched prices and dividends in one call
@@ -403,7 +404,7 @@ def test_refreshing_adjusted_prices_fetches_once(stock_lake, stock_source):
 
 def test_unknown_adjust_options_are_refused(stock_lake):
     with pytest.raises(ValueError, match="adjust must be"):
-        stock_lake.get_stock_prices(
+        stock_lake.get_yahoo_prices(
             ["TCS"], start="2025-01-01", end="2025-01-10", adjust="dividends"
         )
     with pytest.raises(TypeError, match="options"):
@@ -447,24 +448,24 @@ def test_rows_matching_an_approved_yahoo_defect_are_dropped_or_marked(
 ):
     lake = defect_lake(make_lake, clock, stock_source, yahoo_defect(102.0))
     window = dict(start="2025-01-01", end="2025-01-10")
-    dropped = lake.get_stock_prices(["TCS"], **window)
+    dropped = lake.get_yahoo_prices(["TCS"], **window)
     assert pd.Timestamp("2025-01-03") not in set(dropped["date"])
     assert dropped.attrs["defects"]["status"].tolist() == ["dropped"]
-    kept = lake.get_stock_prices(["TCS"], quarantine="keep", **window)
+    kept = lake.get_yahoo_prices(["TCS"], quarantine="keep", **window)
     marked = kept.set_index("date")["provider_defect"]
     assert marked["2025-01-03"] == "yahoo_tcs_defect" and marked.drop("2025-01-03").isna().all()
-    total = lake.get_stock_prices(["TCS"], adjust="total_return", **window)
+    total = lake.get_yahoo_prices(["TCS"], adjust="total_return", **window)
     assert len(total) == len(dropped) and len(total.attrs["defects"]) == 1
     assert lake.provider_defects(["TCS"], **window)["fact_id"].tolist() == ["yahoo_tcs_defect"]
     assert len(stock_source.calls) == 1
     with pytest.raises(ValueError, match="quarantine must be"):
-        lake.get_stock_prices(["TCS"], quarantine="mark", **window)
+        lake.get_yahoo_prices(["TCS"], quarantine="mark", **window)
 
 
 def test_a_corrected_row_is_kept_and_the_defect_is_reported(make_lake, clock, stock_source, caplog):
     lake = defect_lake(make_lake, clock, stock_source, yahoo_defect(55.5))
     with caplog.at_level(logging.WARNING, logger="dsc_datalake"):
-        prices = lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-10")
+        prices = lake.get_yahoo_prices(["TCS"], start="2025-01-01", end="2025-01-10")
     assert pd.Timestamp("2025-01-03") in set(prices["date"])
     assert prices.attrs["defects"]["status"].tolist() == ["not_reproduced"]
     assert any(getattr(r, "event", None) == "defect_not_reproduced" for r in caplog.records)
@@ -472,15 +473,15 @@ def test_a_corrected_row_is_kept_and_the_defect_is_reported(make_lake, clock, st
 
 def test_an_unapproved_defect_changes_nothing(make_lake, clock, stock_source):
     lake = defect_lake(make_lake, clock, stock_source, yahoo_defect(102.0, state="lead"))
-    prices = lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-10")
+    prices = lake.get_yahoo_prices(["TCS"], start="2025-01-01", end="2025-01-10")
     assert pd.Timestamp("2025-01-03") in set(prices["date"]) and prices.attrs["defects"].empty
 
 
 def test_a_bonus_issue_refetches_the_whole_history(stock_lake, stock_source, clock, caplog):
-    stock_lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-20")
+    stock_lake.get_yahoo_prices(["TCS"], start="2025-01-01", end="2025-01-20")
     stock_source.split_on = date(2025, 1, 27)  # Yahoo halves every earlier price
     with caplog.at_level(logging.WARNING, logger="dsc_datalake"):
-        prices = stock_lake.get_stock_prices(["TCS"], start="2025-01-01", end="2025-01-31")
+        prices = stock_lake.get_yahoo_prices(["TCS"], start="2025-01-01", end="2025-01-31")
     assert "history_rewritten" in caplog.text
     jan_2 = prices.loc[prices["date"] == pd.Timestamp("2025-01-02"), "close"].item()
     assert jan_2 == 101.0 / 2  # every stored price is on the new basis
@@ -529,23 +530,27 @@ def test_total_return_uses_the_pinned_actions_not_current_actions(make_lake, mon
     lake = make_lake()
     lake.add_dataset(stock_daily_prices, source)
     lake.add_dataset(stock_corporate_actions, source)
-    before = lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", adjust="total_return")
+    before = lake.get_yahoo_prices("TCS", "2025-01-01", "2025-01-03", adjust="total_return")
     pin = lake.snapshot("stock_daily_prices", keys="TCS")
     clock.advance(hours=1)
     history.loc[:, "Dividends"] = [0.0, 0.0, 10.0]
     lake.refresh("stock_daily_prices", keys="TCS")
     pd.testing.assert_frame_equal(
         before,
-        lake.get_stock_prices(
+        lake.get_yahoo_prices(
             "TCS", "2025-01-01", "2025-01-03", adjust="total_return", snapshot_id=pin
         ),
     )
     assert (
-        lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", adjust="total_return").close.iloc[
+        lake.get_yahoo_prices("TCS", "2025-01-01", "2025-01-03", adjust="total_return").close.iloc[
             0
         ]
         == 90.0
     )
+    with pytest.raises(MigrationError, match="get_yahoo_prices"):
+        lake.get_equity_prices("TCS", "2025-01-01", "2025-01-03", snapshot_id=pin)
+    with pytest.warns(DeprecationWarning), pytest.raises(MigrationError, match="get_yahoo"):
+        lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", snapshot_id=pin)
 
 
 def test_direct_after_read_fallback_preserves_offline_policy(stock_lake, stock_source):
