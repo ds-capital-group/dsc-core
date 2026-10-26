@@ -1181,7 +1181,8 @@ Use exactly one of these per calculation:
 - **Portfolio accounting** with raw prices plus `holding_entitlements(entitlements, holdings)`:
   rows `symbol, ex_date, record_date, action_id, entitlement_id, entitlement_type,
   shares_before, shares_after, share_delta, fractional_shares, cash_amount, currency,
-  payment_date, status, status_reason`. Holdings are shares held at the close before each
+  payment_date, status, status_reason, holder_event, event_date, instrument_isin, units,
+  fact_id`. Holdings are shares held at the close before each
   ex-date, carried forward without trades. The same dividend gives a 0.50% return here
   (`(98.5 + 2) / 100 - 1`) because the cash isn't reinvested.
   After an event that may change the share count without proven terms (rights, mergers,
@@ -1189,6 +1190,51 @@ Use exactly one of these per calculation:
   withdrawn after its ex-date), the count is unknown: that row and every later row for the
   symbol are `unresolved` (`share_count_unknown_after_<date>`) with null shares and cash. A
   dividend on the same ex-date as a share event is `unresolved` too.
+
+**Rights issues and demergers in holdings.** `holding_entitlements(entitlements, holdings, *,
+terms=(), rights_policy=None)` settles them only from reviewed `PortfolioEntitlementTerms`:
+dated `HolderEvent`s, each naming its instrument's ISIN. Approved
+`portfolio_entitlement_terms` facts come from `lake.equity_evidence.portfolio_terms()`; a
+lead or unapproved record gives none. A demerger needs `demerger_allotment` events. A rights
+issue also needs `rights_policy`: `"subscribe"` (take up every entitlement and pay every
+call) or `"lapse"`. Renouncing (selling entitlements) isn't modelled, because the sale price
+isn't known.
+
+```python
+from dsc_datalake import HolderEvent, PortfolioEntitlementTerms
+
+terms = PortfolioEntitlementTerms(
+    "RELIANCE",
+    "INE002A01018",
+    "2020-05-14",
+    "rights",
+    events=(
+        HolderEvent("rights_entitlement_receipt", "2020-05-15", "INE002A20018", new=1, held=15),
+        HolderEvent("subscription", "2020-06-03", "INE002A20018", amount=314.25),
+        HolderEvent("allotment", "2020-06-10", "IN9002A01024"),
+        HolderEvent("call", "2021-05-27", "IN9002A01024", amount=314.25),
+        HolderEvent("call", "2021-11-12", "IN9002A01024", amount=628.5),
+        HolderEvent("conversion", "2021-11-29", "IN9002A01024", converts_to="INE002A01018"),
+    ),
+    evidence=(EvidenceRef("letter of offer, p. 1", url, sha256),),
+)
+held = holding_entitlements(
+    ledger.entitlements, {"NSE:RELIANCE": 150}, terms=[terms], rights_policy="subscribe"
+)
+```
+
+(The dates and amounts above illustrate the shape; they are not reviewed facts.)
+
+Each holder event is its own row after the ex-date row, with `holder_event`, `event_date`,
+`instrument_isin`, `units` and `fact_id`. Subscription and call payments are negative
+`cash_amount`. The parent count doesn't change on the ex-date. A conversion into the parent
+ISIN adds its units from the conversion date, so dividends before it are paid on the old
+count. Rows come in date order. A parent share event (e.g. a bonus) while partly paid shares
+are outstanding makes the count unknown (`share_event_while_partly_paid_outstanding`),
+because it would also change the partly paid units. Incomplete terms block the count instead
+of guessing (`subscription_terms_missing`, `lapse_date_unknown`). The new instruments' own
+dividends and actions are in their own ledgers. Price factors never use these terms:
+`get_adjustment_factors` refuses them, and `holding_entitlements` refuses price terms.
 
 Valuing entitlement shares or cash at split-adjusted or total-return prices counts the same
 benefit twice. Fractional bonus/split shares are reported in `fractional_shares` and not

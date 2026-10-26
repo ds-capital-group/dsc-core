@@ -32,10 +32,13 @@ import pandas as pd
 
 from dsc_datalake.datasets.corporate_actions import (
     CAPITAL_EVENTS,
+    HOLDER_EVENTS,
     PRICE_METHODS,
     REFUSED_PRICE_METHODS,
     SHARE_EVENTS,
     EvidenceRef,
+    HolderEvent,
+    PortfolioEntitlementTerms,
     PriceAdjustmentTerms,
     fact_symbol,
 )
@@ -54,17 +57,7 @@ LINEAGE_RELATIONSHIPS = (
     "partly_paid_conversion",
     "isin_change",
 )
-PORTFOLIO_EVENTS = (
-    "rights_entitlement_receipt",
-    "rights_entitlement_transfer",
-    "subscription",
-    "allotment",
-    "call",
-    "forfeiture",
-    "lapse",
-    "conversion",
-    "demerger_allotment",
-)
+PORTFOLIO_EVENTS = HOLDER_EVENTS
 PUBLICATION_RULES = ("next_india_day_after_session",)
 KINDS = (
     "identity_alias",
@@ -241,6 +234,15 @@ class EquityEvidence:
             )
         return found
 
+    def portfolio_terms(self) -> list[PortfolioEntitlementTerms]:
+        """Approved holder-event facts for `holding_entitlements(..., terms=...)`."""
+        return [
+            _portfolio_terms(
+                fact.payload, fact_symbol(fact), self._refs(fact.citations), fact.fact_id
+            )
+            for fact in self.facts("portfolio_entitlement_terms")
+        ]
+
     def _refs(self, citations: Iterable[Citation]) -> tuple[EvidenceRef, ...]:
         return tuple(
             EvidenceRef(
@@ -271,6 +273,32 @@ class EquityEvidence:
             if start <= session <= end and rule.get("rule") == "next_india_day_after_session":
                 return next_india_day(session), f"publication_rule:{rule.fact_id}", rule.fact_id
         return None, UNKNOWN, None
+
+
+def _portfolio_terms(
+    payload: Mapping, symbol: str, evidence: tuple[EvidenceRef, ...], fact_id: str | None
+) -> PortfolioEntitlementTerms:
+    events = tuple(
+        HolderEvent(
+            kind=e["kind"],
+            on=date.fromisoformat(e["date"]),
+            instrument_isin=e.get("instrument_isin"),
+            new=e.get("new"),
+            held=e.get("held"),
+            amount=e.get("amount"),
+            converts_to=e.get("converts_to"),
+        )
+        for e in payload["events"]
+    )
+    return PortfolioEntitlementTerms(
+        symbol=symbol,
+        isin=payload["isin"],
+        ex_date=date.fromisoformat(payload["ex_date"]),
+        entitlement_type=payload["entitlement_type"],
+        events=events,
+        evidence=evidence,
+        fact_id=fact_id,
+    )
 
 
 def empty_manifest() -> dict:
@@ -465,6 +493,12 @@ def _check_payload(kind: str, state: str, payload: Mapping, where: str) -> None:
             _date(event.get("date"), where, "event date")
             if event.get("instrument_isin"):
                 _isin(event["instrument_isin"], where)
+        try:
+            # Citations are checked with the record; this checks the events' structure.
+            cited = (EvidenceRef("structure check", "about:blank", "0" * 64),)
+            _portfolio_terms(payload, "NSE:X", cited, None)
+        except (TypeError, ValueError) as error:
+            raise EvidenceError(f"{where}: {error}") from error
     elif kind == "tax_basis_allocation":
         need("symbol", "ex_date", "allocations")
         total = sum(float(v) for v in payload["allocations"].values())

@@ -608,21 +608,91 @@ class PriceAdjustmentTerms:
         return f"{self.method}: {cited} | methodology: {method}"
 
 
+HOLDER_EVENTS = (
+    "rights_entitlement_receipt",
+    "rights_entitlement_transfer",
+    "subscription",
+    "allotment",
+    "call",
+    "forfeiture",
+    "lapse",
+    "conversion",
+    "demerger_allotment",
+)
+RATIO_EVENTS = ("rights_entitlement_receipt", "demerger_allotment")
+PAYMENT_EVENTS = ("subscription", "call")
+
+
+@dataclass(frozen=True)
+class HolderEvent:
+    """One dated holder event, naming the instrument it concerns.
+
+    `new`/`held` is the ratio per parent share (receipt of rights entitlements, demerger
+    allotment); `amount` is rupees payable per unit (subscription, each call); `converts_to`
+    is the ISIN a conversion produces (e.g. partly paid to fully paid).
+    """
+
+    kind: str
+    on: date
+    instrument_isin: str
+    new: int | None = None
+    held: int | None = None
+    amount: float | None = None
+    converts_to: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in HOLDER_EVENTS:
+            raise ValueError(f"Holder event kind must be one of {HOLDER_EVENTS}")
+        object.__setattr__(self, "on", pd.Timestamp(self.on).date())
+        if not str(self.instrument_isin or "").strip():
+            raise ValueError(f"A {self.kind} event needs the instrument's ISIN")
+        if self.kind in RATIO_EVENTS and not ((self.new or 0) > 0 and (self.held or 0) > 0):
+            raise ValueError(f"A {self.kind} event needs positive new and held")
+        if self.kind in PAYMENT_EVENTS and not (self.amount or 0) > 0:
+            raise ValueError(f"A {self.kind} event needs the positive amount payable per unit")
+        if self.kind == "conversion" and not self.converts_to:
+            raise ValueError("A conversion event needs the ISIN it converts to")
+
+
 @dataclass(frozen=True)
 class PortfolioEntitlementTerms:
-    """Dated holder events of one capital event, each naming the instrument it concerns.
+    """Dated holder events of one rights issue or demerger, each naming its instrument.
 
-    Kinds: rights_entitlement_receipt, rights_entitlement_transfer, subscription, allotment,
-    call, forfeiture, lapse, conversion and demerger_allotment. Prices never use these;
-    `holding_entitlements` does.
+    Prices never use these; `holding_entitlements` does. `isin` is the parent share. Events
+    are in date order, on or after the ex-date. A rights issue has exactly one
+    rights_entitlement_receipt; a demerger has at least one demerger_allotment and no rights
+    events. Cite the documents the events come from.
     """
 
     symbol: str
     isin: str
     ex_date: date
     entitlement_type: str
-    events: tuple[Mapping, ...]
+    events: tuple[HolderEvent, ...]
+    evidence: tuple[EvidenceRef, ...] = ()
     fact_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.entitlement_type not in ("rights", "demerger"):
+            raise ValueError("Portfolio entitlement terms are for rights issues and demergers")
+        if not self.evidence:
+            raise ValueError("Portfolio entitlement terms need the evidence they come from")
+        events = tuple(e if isinstance(e, HolderEvent) else HolderEvent(**e) for e in self.events)
+        object.__setattr__(self, "events", events)
+        object.__setattr__(self, "ex_date", pd.Timestamp(self.ex_date).date())
+        days = [e.on for e in events]
+        if days != sorted(days) or (days and days[0] < self.ex_date):
+            raise ValueError("Holder events must be in date order, on or after the ex-date")
+        kinds = [e.kind for e in events]
+        if self.entitlement_type == "rights" and kinds.count("rights_entitlement_receipt") != 1:
+            raise ValueError("A rights issue needs exactly one rights_entitlement_receipt")
+        if self.entitlement_type == "demerger" and (
+            "demerger_allotment" not in kinds or set(kinds) - {"demerger_allotment"}
+        ):
+            raise ValueError("A demerger takes demerger_allotment events only")
+
+    def first(self, kind: str) -> HolderEvent | None:
+        return next((e for e in self.events if e.kind == kind), None)
 
 
 @dataclass(frozen=True)

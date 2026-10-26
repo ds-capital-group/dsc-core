@@ -781,3 +781,39 @@ def test_no_adjusted_read_returns_rows_without_a_coverage_label(make_lake, clock
         with pytest.raises(ActionCoverageError):
             read()
         assert read(on_unverified_coverage="flag")["action_coverage"].notna().all()
+
+
+def test_holdings_across_a_rights_issue_need_approved_terms_and_a_policy():
+    from corporate_action_fixtures import india, ledger_from, record
+    from evidence_fixtures import evidence, fact
+
+    from dsc_datalake import holding_entitlements
+
+    payload = {
+        "symbol": "ACME",
+        "isin": "INE002A01018",
+        "ex_date": "2025-01-08",
+        "entitlement_type": "rights",
+        "events": [
+            {
+                "kind": "rights_entitlement_receipt",
+                "date": "2025-01-09",
+                "instrument_isin": "INE002A20018",
+                "new": 1,
+                "held": 4,
+            },
+            {"kind": "lapse", "date": "2025-01-25", "instrument_isin": "INE002A20018"},
+        ],
+    }
+    ledger = ledger_from((india(2025, 3, 31, 9), [record("Rights 1:4", "08-Jan-2025")], ()))
+    approved = evidence(fact("r", "portfolio_entitlement_terms", payload)).portfolio_terms()
+    lead = evidence(fact("r", "portfolio_entitlement_terms", payload, state="lead"))
+    for terms, policy in ((lead.portfolio_terms(), "lapse"), (approved, None)):
+        held = holding_entitlements(
+            ledger.entitlements, {"NSE:ACME": 8}, terms=terms, rights_policy=policy
+        )
+        assert set(held["status"]) == {"unresolved"} and held["shares_after"].isna().all()
+    held = holding_entitlements(
+        ledger.entitlements, {"NSE:ACME": 8}, terms=approved, rights_policy="lapse"
+    )
+    assert held["holder_event"].dropna().tolist() == ["rights_entitlement_receipt", "lapse"]

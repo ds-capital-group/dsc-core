@@ -1316,6 +1316,14 @@ you make a choice a future reader might otherwise undo.
 96. **The alias warns with FutureWarning.** `DeprecationWarning` is hidden outside
     `__main__`, and the alias changes `close`, `symbol` and the row key, so the warning has to
     reach library callers.
+97. **Holder events are dated rows, never a share-count factor.** A rights issue doesn't
+    change the parent count on its ex-date; what the holder ends up with depends on what they
+    did, so `holding_entitlements` needs an explicit `rights_policy` as well as reviewed
+    `PortfolioEntitlementTerms`. Each receipt, payment, allotment and conversion is its own
+    row naming its instrument, so cash and new instruments are visible instead of folded into
+    one ratio. Anything the terms can't prove (missing subscription dates, a bonus while partly
+    paid shares are outstanding) blocks the count rather than estimating it. Price terms and
+    holder terms are separate types, and each side refuses the other's.
 
 ## Planned next
 
