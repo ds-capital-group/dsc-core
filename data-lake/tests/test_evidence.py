@@ -234,5 +234,18 @@ def test_the_packaged_manifest_loads_and_matches_the_archive():
         load_equity_evidence("f" * 64)
 
 
+def test_packaged_reliance_records_stay_inert_until_approved():
+    import json
+    from pathlib import Path
+
+    archive = Path(__file__).parents[2] / "dsc-evidences" / "manifests" / "equity.json"
+    found = load_equity_evidence()
+    assert found.source_manifest_digest == digest_of(json.loads(archive.read_text()))
+    assert {f.fact_id for f in found.inert()} >= {"ril_bonus_1997", "nse_cm_closed_2005_07_28"}
+    if not json.loads(archive.read_text())["approvals"]:
+        assert not any(found.facts(kind) for kind in ("action", "session", "identity_alias"))
+        assert not found.gaps()
+
+
 def test_clean_url_keeps_ports_and_drops_secrets():
     assert clean_url("https://a:b@host:8443/p?q=1") == "https://host:8443/p"

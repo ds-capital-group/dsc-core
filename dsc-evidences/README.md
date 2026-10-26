@@ -62,3 +62,23 @@ uv run python -m dsc_datalake.evidence.repo package ../dsc-evidences src/dsc_dat
 
 Git LFS must be installed (`git lfs install`) before committing anything under `documents/`;
 without it the bytes would be committed as ordinary blobs.
+
+## Current records (RELIANCE, DSC-44)
+
+Nine documents from the 2026-10-26 RELIANCE QA review are recorded in the manifest. Their bytes
+are **not committed yet**, because Git LFS isn't installed where they were ingested; `verify`
+passes only on a machine that holds them. Nothing is approved, so nothing takes effect:
+
+| Records | State | What would make it a fact |
+| --- | --- | --- |
+| Nine dividends 1996-2004 (`ril_dividend_*`) | lead | An exchange or issuer record of each ex-date (the issuer table gives year and amount only) |
+| 1997 1:1 bonus (`ril_bonus_1997`) | lead | An exchange record of the ex-date (the annual report gives the record date) |
+| 2006 demerger (`ril_demerger_2006`) | lead | Review of the circular as an action record |
+| 2006 demerger price terms | known_gap | The special-session VWAP or an NSE index adjustment notice |
+| 28-Jul-2005 closed (`nse_cm_closed_2005_07_28`) | fact | Approval only |
+| 2020 rights terms (`ril_rights_2020_terms`) | lead | Methodology evidence for the price method (partly paid issue) |
+| 2023 JFSL demerger terms (`ril_jfsl_demerger_2023`) | lead | NSE's special-session notice and result |
+
+No identity alias, lineage, coverage or census record exists yet, so the accepted RELIANCE
+window is **empty**: every adjusted row is `exchange_ledger_only`, and pre-2011 rows have no
+approved identity.
