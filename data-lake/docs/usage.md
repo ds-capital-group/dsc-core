@@ -300,7 +300,8 @@ files described in the next section, and adds:
   `on_unverified_coverage="flag"`.
 - **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
   with its digest), `versions` (parser, factors, coverage, identity), `skipped_sessions`
-  (with `on_error="skip"`) and `ledger_symbols`. `to_wide(frame, "close")` pivots on `query`.
+  (with `on_error="skip"`; each query's next bar gets `after_unverified_session` in
+  `quality_flags`) and `ledger_symbols`. `to_wide(frame, "close")` pivots on `query`.
   The frame can't be passed to `get_adjusted_prices` or `adjust_prices` again.
 
 `snapshot_adjusted_equity_prices(identifiers, start, end, *, convention, anchor=None,
