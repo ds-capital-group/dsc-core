@@ -551,8 +551,15 @@ def test_ledger_factors_end_to_end_with_one_reused_file_per_ex_date(ca_lake, htt
             "ACME", "2025-01-01", "2025-01-08", prices=raw, price_basis="raw"
         )
     flagged = ca_lake.get_adjusted_prices(
-        "ACME", "2025-01-01", "2025-01-08", prices=raw, price_basis="raw", on_unresolved="flag"
+        "ACME",
+        "2025-01-01",
+        "2025-01-08",
+        prices=raw,
+        price_basis="raw",
+        on_unresolved="flag",
+        on_unverified_coverage="flag",
     )
+    assert set(flagged["action_coverage"]) == {"exchange_ledger_only", "unverified"}
     assert flagged["adj_close"].tolist() == pytest.approx([98.0, 98.0, 98.5])
     assert flagged["continuity_break"].tolist() == [False, True, False]
     with pytest.raises(ValueError, match="price_basis"):
@@ -671,3 +678,40 @@ def test_holdings_stop_after_an_ambiguous_share_event():
     held = holding_entitlements(ledger_from((DAY3, records, ())).entitlements, {"NSE:ACME": 10})
     later = held[held["entitlement_type"] == "cash_dividend"].iloc[0]
     assert later["status"] == "unresolved" and pd.isna(later["cash_amount"])
+
+
+def test_the_early_history_reproduction_now_refuses_unverified_coverage(ca_lake, http, monkeypatch):
+    """DSC-44 acceptance 2: get_adjusted_prices("RELIANCE", "1996-01-01", "2004-12-31") used
+    to return every Yahoo row labelled total_return with nothing marking the missing actions."""
+    from dsc_datalake import ActionCoverageError
+    from dsc_datalake.datasets import stock_corporate_actions, stock_daily_prices
+    from dsc_datalake.sources.yahoo_finance import YahooFinanceSource
+
+    days = pd.DatetimeIndex(["1996-01-01", "1996-01-02", "1996-01-03"], name="Date")
+    history = pd.DataFrame(
+        {
+            "Open": 10.0,
+            "High": 10.0,
+            "Low": 10.0,
+            "Close": 10.0,
+            "Adj Close": 10.0,
+            "Volume": 1000,
+            "Dividends": 0.0,
+            "Stock Splits": 0.0,
+        },
+        index=days.tz_localize("Asia/Kolkata"),
+    )
+    yahoo = YahooFinanceSource(seconds_between_calls=0)
+    monkeypatch.setattr(yahoo, "_download", lambda *args: history)
+    ca_lake.add_dataset(stock_daily_prices, yahoo)
+    ca_lake.add_dataset(stock_corporate_actions, yahoo)
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    with pytest.raises(ActionCoverageError, match="exchange_ledger_only"):
+        ca_lake.get_adjusted_prices("ACME", "1996-01-01", "1996-01-03")
+    flagged = ca_lake.get_adjusted_prices(
+        "ACME", "1996-01-01", "1996-01-03", on_unverified_coverage="flag"
+    )
+    assert len(flagged) == 3
+    assert set(flagged["action_coverage"]) == {"exchange_ledger_only"}
+    assert set(flagged["coverage_reason"]) == {"no_action_coverage"}

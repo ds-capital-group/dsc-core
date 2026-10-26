@@ -528,12 +528,16 @@ def _typed(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def check_identity(
-    bars: pd.DataFrame, by: str, lineage_table: Mapping[str, str] | None = None
+    bars: pd.DataFrame,
+    by: str,
+    lineage_table: Mapping[str, str] | None = None,
+    *,
+    unresolved_option: str = "identity='unresolved'",
 ) -> None:
     """Strict mode: refuse rows without a proven ISIN and symbols that span several ISINs.
 
     ISINs that `lineage_table` (from approved lineage facts) puts in one lineage are one
-    security."""
+    security. `unresolved_option` is the caller's argument for keeping such rows labelled."""
     unverified = bars[~bars["identity_basis"].isin(RESOLVED_BASES)]
     if not unverified.empty:
         days = unverified["date"].dt.date
@@ -541,7 +545,7 @@ def check_identity(
             f"{len(unverified)} bars for {sorted(set(unverified['query']))} have no valid "
             f"reported ISIN ({days.min()} to {days.max()}; NSE files before "
             f"{ISIN_COLUMN_FROM} carry none and no approved alias covers them). Pass "
-            "identity='unresolved' to get them labelled."
+            f"{unresolved_option} to get them labelled."
         )
     if by != "symbol":
         return
@@ -556,7 +560,7 @@ def check_identity(
             raise AmbiguousIdentityError(
                 f"NSE symbol {query} carried several ISINs in this range ({detail}). A changed "
                 "ISIN is a different security without relationship evidence. Query by='isin' "
-                "to follow one security, or identity='unresolved' for the literal symbol rows."
+                f"to follow one security, or {unresolved_option} for the literal symbol rows."
             )
 
 

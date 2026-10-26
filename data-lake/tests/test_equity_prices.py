@@ -139,18 +139,23 @@ def test_bse_or_mixed_exchanges_raise_a_migration_error(make):
 def test_get_stock_prices_is_a_deprecated_alias_keeping_the_adjusted_meaning(make, http):
     serve_bonus_week(http)
     lake = make(*coverage_facts())
-    with pytest.warns(DeprecationWarning, match="adj_close"):
+    with pytest.warns(FutureWarning, match="adj_close"):
         frame = lake.get_stock_prices("ACME", WEEK[0], WEEK[-1])
     assert frame.attrs["dsc_frame"] == "equity_prices"
     assert set(frame["convention"]) == {"split_adjusted"}
     assert frame["adj_close"].tolist() == [100.0] * 5
     assert frame["close"].tolist() == [200.0] * 3 + [100.0] * 2
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(FutureWarning):
         tr = lake.get_stock_prices(
             "ACME", WEEK[0], WEEK[-1], adjust="total_return", on_unverified_coverage="flag"
         )
     assert set(tr["convention"]) == {"total_return"}
     assert set(tr["action_coverage"]) == {"unverified"}  # no dividend census
+    with pytest.warns(FutureWarning):
+        named = lake.get_stock_prices(
+            {"symbol": "ACME"}, WEEK[0], WEEK[-1], adjust="split_adjusted"
+        )
+    pd.testing.assert_frame_equal(named, frame)
 
 
 def test_get_stock_prices_refuses_what_only_yahoo_had(make):
@@ -167,7 +172,7 @@ def test_get_stock_prices_refuses_what_only_yahoo_had(make):
 def test_get_stock_prices_keeps_the_coverage_gate(make, http):
     serve_bonus_week(http)
     lake = make()
-    with pytest.warns(DeprecationWarning), pytest.raises(ActionCoverageError):
+    with pytest.warns(FutureWarning), pytest.raises(ActionCoverageError):
         lake.get_stock_prices("ACME", WEEK[0], WEEK[-1])
 
 
@@ -193,8 +198,9 @@ def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http
 
 def test_pre_2011_rows_resolve_through_an_approved_alias(make, http):
     serve_session(http, "2010-06-01", [bar("ACME", 100.0, isin=None)], with_isin=False)
-    with pytest.raises(UnknownIdentityError):
+    with pytest.raises(UnknownIdentityError, match="on_unresolved='flag'") as refused:
         make().get_equity_prices("ACME", "2010-06-01", "2010-06-01")
+    assert "identity=" not in str(refused.value)
     lake = make(alias("acme_eq", ACME, "ACME", "EQ", "2005-01-01", "2011-06-21"))
     row = lake.get_equity_prices("ACME", "2010-06-01", "2010-06-01").iloc[0]
     assert row["isin"] == ACME and row["identity_basis"] == "approved_alias"
@@ -336,6 +342,52 @@ def test_an_unresolved_factor_blocks_coverage_before_its_ex_date(make, http):
     assert frame["continuity_break"].tolist() == [False, False, False, True, False]
     assert status[:"2024-07-05"].eq("unverified").all()
     assert status["2024-07-08":].eq("verified").all()
+    early = lake.get_equity_prices(
+        "ACME",
+        WEEK[0],
+        WEEK[-1],
+        adjust="split_adjusted",
+        anchor=WEEK[0],
+        on_unresolved="flag",
+        on_unverified_coverage="flag",
+    ).set_index("date")
+    assert early.loc[WEEK[0], "action_coverage"] == "verified"
+    assert early.loc["2024-07-08":, "action_coverage"].eq("unverified").all()
+    assert early.loc["2024-07-08":, "coverage_reason"].eq("unresolved_factor:2024-07-08").all()
+
+
+def test_rows_after_an_early_anchor_need_coverage_up_to_the_row(make, http):
+    serve_bonus_week(http)
+    lake = make(*coverage_facts(verified_through="2024-07-05"))
+    frame = lake.get_equity_prices(
+        "ACME",
+        WEEK[0],
+        WEEK[-1],
+        adjust="split_adjusted",
+        anchor=WEEK[0],
+        on_unverified_coverage="flag",
+    ).set_index("date")
+    assert frame.loc[:"2024-07-05", "action_coverage"].eq("verified").all()
+    assert frame.loc["2024-07-08":, "action_coverage"].eq("unverified").all()
+    assert frame.loc["2024-07-08":, "coverage_reason"].eq("row_after_verified_through").all()
+    assert frame.loc["2024-07-08":, "adj_close"].eq(200.0).all()  # rescaled to the anchor
+
+
+def test_factor_availability_spans_the_row_and_anchor_either_way():
+    public = pd.Timestamp("2024-07-01T12:00:00Z")
+    factors = pd.DataFrame(
+        {
+            "ex_date": [pd.Timestamp("2024-07-08")],
+            "status": ["applied"],
+            "in_convention": [True],
+            "factor_available_at": [public],
+        }
+    )
+    dates = pd.to_datetime(WEEK)
+    late = equity_coverage.factor_availability(dates, pd.Timestamp(WEEK[-1]), factors)
+    early = equity_coverage.factor_availability(dates, pd.Timestamp(WEEK[0]), factors)
+    assert [pd.notna(t) for t in late] == [True, True, True, False, False]
+    assert [pd.notna(t) for t in early] == [False, False, False, True, True]
 
 
 def test_an_isin_change_needs_an_approved_lineage_to_adjust_across(make, http):
@@ -344,7 +396,7 @@ def test_an_isin_change_needs_an_approved_lineage_to_adjust_across(make, http):
         serve_session(http, day, [bar("ACME", 50.0, isin=isin)])
     http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = b"[]"
     http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
-    with pytest.raises(AmbiguousIdentityError, match="several ISINs"):
+    with pytest.raises(AmbiguousIdentityError, match="several ISINs.*on_unresolved='flag'"):
         make().get_equity_prices("ACME", WEEK[0], WEEK[-1])
     link = fact(
         "lin",

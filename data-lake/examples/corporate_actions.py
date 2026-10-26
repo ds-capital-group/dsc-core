@@ -29,13 +29,13 @@ print(f"{len(known.actions)} actions known on 1-Jul-2025")
 
 # Per-event factors; dividends use NSE's raw previous close from the ex-date bhavcopy.
 factors = lake.get_adjustment_factors(
-    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
 )
 print(factors[["ex_date", "entitlement_type", "reference_close", "price_factor", "status"]])
 
 # Yahoo's prices already contain splits/bonuses, so only dividends are added (no double count).
 total_return = lake.get_adjusted_prices(
-    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
 )
 print(total_return[["date", "close", "adj_close", "price_factor"]].tail())
 
@@ -45,7 +45,12 @@ try:
 except UnresolvedAdjustmentError as error:
     print(error)
 flagged = lake.get_adjusted_prices(
-    "RELIANCE", "2020-01-01", "2020-12-31", convention="split_adjusted", on_unresolved="flag"
+    "RELIANCE",
+    "2020-01-01",
+    "2020-12-31",
+    convention="split_adjusted",
+    on_unresolved="flag",
+    on_unverified_coverage="flag",
 )
 print(flagged.loc[flagged["continuity_break"], ["date", "close", "adj_close"]])
 

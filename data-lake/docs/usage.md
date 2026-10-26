@@ -99,16 +99,17 @@ tr = lake.get_equity_prices(["TCS"], "2020-01-01", "2024-12-31", adjust="total_r
 
 ### Migrating to `get_equity_prices`
 
-From version 0.2.0 `get_stock_prices` is a deprecated alias. It warns (`DeprecationWarning`)
-and answers NSE symbols with `get_equity_prices`; the old Yahoo behaviour is
+From version 0.2.0 `get_stock_prices` is a deprecated alias. It warns with
+`FutureWarning`, which Python shows even when the call is made from a library module, and
+answers NSE symbols with `get_equity_prices`; the old Yahoo behaviour is
 `get_yahoo_prices`. `lake.get("stock_daily_prices", ...)` still reads Yahoo.
 
 | Before (0.1) | Now |
 |---|---|
 | `get_stock_prices(symbols, ...)` (Yahoo, split- and bonus-adjusted) | `get_equity_prices(symbols, ..., adjust="split_adjusted")`; the alias maps `adjust="none"` to this |
-| `get_stock_prices(..., adjust="total_return")` | `get_equity_prices(..., adjust="total_return")` |
+| `get_stock_prices(..., adjust="total_return")` | `get_equity_prices(..., adjust="total_return")`; the alias also accepts `"split_adjusted"` and `"special_dividend_adjusted"` |
 | `close` was Yahoo's adjusted close | `close` is the raw NSE close; adjusted values are `adj_open` ... `adj_close`, `adj_volume` |
-| `symbol` keyed the rows | `query` keys them (`to_wide` follows it); `symbol` is the NSE symbol traded that day |
+| `symbol` keyed the rows, as `"NSE:RELIANCE"` | `query` keys them (`to_wide` follows it). `symbol` is now the bare ticker NSE printed that day (`"RELIANCE"`), so a filter like `df.symbol == "NSE:RELIANCE"` matches nothing: filter on `query` |
 | `BSE:` symbols | `MigrationError`; use `get_yahoo_prices` |
 | `quarantine=`, `as_of=` | `MigrationError`; Yahoo-only, use `get_yahoo_prices` (`known_at`/`snapshot_id` for NSE) |
 | a `snapshot("stock_daily_prices", ...)` pin | `MigrationError` from the new API; read it with `get_yahoo_prices` |
@@ -337,10 +338,12 @@ files described in the next section, and adds:
   your `reviewed_terms` (which must agree with the approved ones, or the call raises).
   `anchor` defaults to each query's last bar.
 - **Coverage.** Each adjusted row has `action_coverage`: `verified` when approved coverage
-  and census facts cover every event from the row's date to the anchor and nothing in that
-  window is unresolved; `exchange_ledger_only` when there is no coverage fact (the NSE feed
-  is all there is); `unverified` otherwise, with `coverage_reason` (e.g.
-  `anchor_after_verified_through`, `unresolved_factor:<date>`, `unverified_session:<date>`)
+  and census facts cover every event between the row's date and the anchor (in either
+  order: a row may be dated after an earlier `anchor`) and nothing in that window is
+  unresolved; `exchange_ledger_only` when there is no coverage fact (the NSE feed is all
+  there is); `unverified` otherwise, with `coverage_reason` (e.g.
+  `anchor_after_verified_through`, `row_after_verified_through`, `unresolved_factor:<date>`,
+  `unverified_session:<date>`)
   and `coverage_fact_ids`. Rows that aren't verified raise `ActionCoverageError` unless
   `on_unverified_coverage="flag"`.
 - **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
@@ -594,6 +597,7 @@ adjusted = lake.get_adjusted_prices(
     prices=raw_prices_for_adjustment(reliance),
     price_basis="raw",
     convention="split_adjusted",
+    on_unverified_coverage="flag",  # read action_coverage: nothing is verified yet
 )  # close stays 2655.70 on 25-Oct-2024; adj_close is 1327.85 for the 1:1 bonus
 ```
 
@@ -935,12 +939,12 @@ known = lake.get_corporate_action_ledger("HDFCBANK", known_at="2025-07-01T00:00+
 
 # Per-event factors under one convention, with NSE's raw reference close for dividends.
 factors = lake.get_adjustment_factors(
-    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
 )
 
 # Adjusted columns next to untouched raw ones. Without `prices`, Yahoo prices are used.
 adjusted = lake.get_adjusted_prices(
-    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
 )
 
 # Cash and shares a holder received; value them with raw prices only.
@@ -1134,11 +1138,16 @@ the fact. `reference_snapshot_id` reads reference closes from a session-file pin
 
 `get_adjusted_prices(symbols, start, end, *, convention="total_return", prices=None,
 price_basis=None, anchor=None, known_at=None, reviewed_terms=(), extraordinary_threshold=None,
-on_unresolved="raise", cache="normal")` and the pure `adjust_prices(prices, factors, *,
-price_basis, convention, anchor=None, on_unresolved="raise")` keep `open, high, low, close,
-volume` unchanged and add `adj_open, adj_high, adj_low, adj_close, adj_volume, price_factor,
-volume_factor, continuity_break, price_basis, adjustment_convention, anchor_date,
-factor_version`.
+on_unresolved="raise", on_unverified_coverage="raise", cache="normal")` and the pure
+`adjust_prices(prices, factors, *, price_basis, convention, anchor=None, on_unresolved="raise")`
+keep `open, high, low, close, volume` unchanged and add `adj_open, adj_high, adj_low, adj_close,
+adj_volume, price_factor, volume_factor, continuity_break, price_basis, adjustment_convention,
+anchor_date, factor_version`. `get_adjusted_prices` also adds `action_coverage`,
+`coverage_reason` and `coverage_fact_ids` under the same rules as `get_equity_prices`, for
+Yahoo and caller-supplied prices alike. Rows that aren't `verified` raise
+`ActionCoverageError` unless `on_unverified_coverage="flag"`. The pure `adjust_prices` has
+no evidence and adds no coverage. Without approved coverage facts nothing is `verified`, so
+the early-history call `get_adjusted_prices("RELIANCE", "1996-01-01", "2004-12-31")` raises.
 
 | `price_basis` | Means | What is applied |
 | --- | --- | --- |

@@ -130,18 +130,37 @@ def write_manifest(archive: Path, manifest: Mapping) -> None:
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def verify_archive(archive: Path) -> list[str]:
-    """Problems with the manifest or with any document's archived bytes."""
+def verify_archive(archive: Path, pending: list[str] | None = None) -> list[str]:
+    """Problems with the manifest or with any document's archived bytes.
+
+    A missing document is a problem when an approved fact or known gap cites it. Cited only
+    by inert records (leads, unapproved, revoked) it is listed in `pending` instead: those
+    records change nothing, and they can't be approved until the bytes are archived.
+    Present bytes that don't match, or an unfetched LFS pointer, are always problems.
+    """
     manifest = read_manifest(archive)
     try:
         evidence = parse_manifest(manifest)
     except EvidenceError as error:
         return [str(error)]
+    effective = {
+        document_id
+        for fact in evidence.all_facts.values()
+        if fact.effect != "inert"
+        for document_id in [
+            *(c.document_id for c in fact.citations),
+            *(c["document_id"] for c in fact.payload.get("methodology_citations", [])),
+        ]
+    }
     problems = []
     for document in evidence.documents.values():
         path = archive / document.archive_path
         if not path.exists():
-            problems.append(f"{document.document_id}: {document.archive_path} is missing")
+            message = f"{document.document_id}: {document.archive_path} is missing"
+            if document.document_id in effective:
+                problems.append(message)
+            elif pending is not None:
+                pending.append(f"{message} (cited only by inert records; archive before approval)")
             continue
         data = path.read_bytes()
         if data[:40].startswith(b"version https://git-lfs"):
@@ -216,7 +235,10 @@ def main(argv: list[str] | None = None) -> int:
         except EvidenceError as error:
             problems.append(str(error))
     elif args.command == "verify":
-        problems = verify_archive(args.archive)
+        pending: list[str] = []
+        problems = verify_archive(args.archive, pending)
+        for line in pending:
+            print(f"pending: {line}", file=sys.stderr)
     elif args.command == "package":
         print(package(args.archive, args.destination))
         return 0

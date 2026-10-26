@@ -743,6 +743,41 @@ def test_the_deprecated_get_stock_prices_never_serves_yahoo_or_raw_closes(make_l
     monkeypatch.setattr(lake, "get_yahoo_prices", lambda *a, **k: pytest.fail("served Yahoo"))
     monkeypatch.setattr(lake, "get_equity_prices", lambda *a, **k: calls.append(k["adjust"]))
     for adjust in ("none", "total_return"):
-        with pytest.warns(DeprecationWarning):
+        with pytest.warns(FutureWarning):
             lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", adjust=adjust)
     assert calls == ["split_adjusted", "total_return"]  # "none" was Yahoo's split-adjusted
+
+
+def test_no_adjusted_read_returns_rows_without_a_coverage_label(make_lake, clock):
+    import json
+
+    from corporate_action_fixtures import FakeHttp, record
+    from nse_equity_fixtures import ACME, CalendarFiles, bar, equity_lake, serve_session
+
+    from dsc_datalake import ActionCoverageError
+    from dsc_datalake.datasets.nse_equity_prices import raw_prices_for_adjustment
+    from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
+
+    http = FakeHttp()
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = json.dumps(
+        [record("Bonus 1:1", "08-Jul-2024", isin=ACME)]
+    ).encode()
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    week = ["2024-07-03", "2024-07-04", "2024-07-05", "2024-07-08", "2024-07-09"]
+    for day in week:
+        close = 200.0 if day < "2024-07-08" else 100.0
+        serve_session(http, day, [bar("ACME", close, prev=close)])
+    lake = equity_lake(
+        make_lake, clock, http, CalendarFiles(), listing={"ACME": [{"series": "EQ", "isin": ACME}]}
+    )
+    raw = raw_prices_for_adjustment(lake.get_nse_equity_prices("ACME", week[0], week[-1]))
+    reads = (
+        lambda **o: lake.get_equity_prices("ACME", week[0], week[-1], adjust="total_return", **o),
+        lambda **o: lake.get_adjusted_prices(
+            "ACME", week[0], week[-1], prices=raw, price_basis="raw", **o
+        ),
+    )
+    for read in reads:
+        with pytest.raises(ActionCoverageError):
+            read()
+        assert read(on_unverified_coverage="flag")["action_coverage"].notna().all()

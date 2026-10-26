@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-10-26T15:38:49.969596+00:00",
+  "generated_at": "2026-10-26T19:20:48.290031+00:00",
   "symbol": "NSE:RELIANCE",
   "evidence_kind": "official NSE CM bhavcopy sessions and NSE corporate-action records, read through get_equity_prices; checks are arithmetic and source consistency",
   "versions": {
     "parser": "nse-subject-2",
     "factors": "factors-2",
-    "coverage": "coverage-1",
+    "coverage": "coverage-2",
     "identity": "equity-identity-1"
   },
   "evidence_manifest": {

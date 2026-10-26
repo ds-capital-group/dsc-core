@@ -212,7 +212,9 @@ ledger = lake.get_corporate_action_ledger("HDFCBANK", "2019-01-01", "2025-12-31"
 factors = lake.get_adjustment_factors(
     "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
 )
-prices = lake.get_adjusted_prices("HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return")
+prices = lake.get_adjusted_prices(
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
+)  # rows without verified action coverage raise by default; read `action_coverage`
 ```
 
 An auditable ledger from official NSE records: issuer-level actions and security-level

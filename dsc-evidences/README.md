@@ -66,8 +66,11 @@ without it the bytes would be committed as ordinary blobs.
 ## Current records (RELIANCE, DSC-44)
 
 Nine documents from the 2026-10-26 RELIANCE QA review are recorded in the manifest. Their bytes
-are **not committed yet**, because Git LFS isn't installed where they were ingested; `verify`
-passes only on a machine that holds them. Nothing is approved, so nothing takes effect:
+are **not committed yet**, because Git LFS isn't installed where they were ingested. `verify`
+lists them as `pending` and still passes, because only inert records cite them. A missing
+document fails `verify` as soon as an approved fact or known gap cites it, so none of these
+records can be approved until the bytes are committed through LFS. Nothing is approved, so
+nothing takes effect:
 
 | Records | State | What would make it a fact |
 | --- | --- | --- |

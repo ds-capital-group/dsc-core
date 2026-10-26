@@ -1298,6 +1298,21 @@ you make a choice a future reader might otherwise undo.
     `get_yahoo_prices` instead of being ignored. The package moves to 0.2.0 because the
     default changed. This step is not meant to merge before the evidence approvals exist:
     until then every adjusted call through the alias raises by default.
+93. **Every adjusted read is gated, not only the new one (QA).** `get_adjusted_prices` with
+    Yahoo or caller-supplied prices now labels `action_coverage` with the same rules and
+    raises by default. Gating only `get_equity_prices` left the ticket's own reproduction
+    (2,347 early RELIANCE rows marked total_return with no actions) unchanged. The pure
+    `adjust_prices` has no evidence and stays unlabelled; it is a building block.
+94. **The coverage horizon runs between the row and the anchor in either order.** With an
+    early `anchor`, later rows depend on factors and coverage after the anchor; checking only
+    `(d, A]` called them verified across an unresolved rights issue. `COVERAGE_VERSION` is
+    `coverage-2`, so older adjusted pins no longer reproduce, as they shouldn't.
+95. **`verify` fails on a missing document only when something effective cites it.** Leads
+    can be recorded before their bytes reach LFS without breaking CI, but they are listed as
+    pending and can't be approved: the first approval citing a missing document fails.
+96. **The alias warns with FutureWarning.** `DeprecationWarning` is hidden outside
+    `__main__`, and the alias changes `close`, `symbol` and the row key, so the warning has to
+    reach library callers.
 
 ## Planned next
 

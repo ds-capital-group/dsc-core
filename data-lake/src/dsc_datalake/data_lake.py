@@ -32,6 +32,7 @@ from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest, key_label
 from dsc_datalake.datasets import STOCK_DAILY_PRICES
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
 from dsc_datalake.datasets.adjustment_factors import (
+    CONVENTIONS,
     FACTOR_VERSION,
     add_factor_context,
     adjust_prices,
@@ -56,12 +57,14 @@ from dsc_datalake.datasets.equity_coverage import (
     COVERAGE_VERSION,
     ActionCoverageError,
     coverage_windows,
+    factor_availability,
     row_coverage,
 )
 from dsc_datalake.datasets.equity_identity import (
     IDENTITY_VERSION,
     aliases_on,
     identity_aliases,
+    lineage_of,
     lineage_table,
     security_lineages,
     session_facts,
@@ -219,7 +222,7 @@ from dsc_datalake.sources.nse_fo_evidence import REVIEWED_THROUGH as FO_REVIEWED
 from dsc_datalake.sources.source import Source, SourceError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
-from dsc_datalake.temporal import latest, to_utc
+from dsc_datalake.temporal import to_utc
 
 Keys = str | dict[str, str] | Iterable[str | dict[str, str]] | None
 
@@ -403,13 +406,17 @@ class DataLake:
         """Deprecated: use `get_equity_prices` (NSE) or `get_yahoo_prices` (Yahoo, BSE).
 
         NSE symbols are answered by `get_equity_prices`. `adjust="none"` used to mean Yahoo's
-        split- and bonus-adjusted prices, so it maps to "split_adjusted"; "total_return" stays.
-        `close` is now the raw NSE close and the adjusted values are in `adj_close` etc.
-        Other keyword arguments go to `get_equity_prices`. BSE symbols, `quarantine` and
-        `as_of` are Yahoo-only and raise MigrationError, as do Yahoo snapshot IDs.
+        split- and bonus-adjusted prices, so it maps to "split_adjusted"; the convention names
+        ("split_adjusted", "special_dividend_adjusted", "total_return") pass through.
+        `close` is now the raw NSE close and the adjusted values are in `adj_close` etc.;
+        `symbol` is the bare NSE ticker ("RELIANCE", not "NSE:RELIANCE") and `query` keys the
+        rows. Warns with FutureWarning, which Python always shows. Other keyword arguments go
+        to `get_equity_prices`. BSE symbols, `quarantine` and `as_of` are Yahoo-only and raise
+        MigrationError, as do Yahoo snapshot IDs.
         """
         names = [symbols] if isinstance(symbols, str | dict) else list(symbols or [])
-        bse = sorted({str(name) for name in names if clean_symbol(str(name)).startswith("BSE:")})
+        names = [name["symbol"] if isinstance(name, dict) else str(name) for name in names]
+        bse = sorted({name for name in names if clean_symbol(name).startswith("BSE:")})
         if bse:
             raise MigrationError(
                 f"get_stock_prices now serves NSE bhavcopy prices; {bse} are BSE symbols. "
@@ -422,18 +429,19 @@ class DataLake:
                     f"{name}= is a Yahoo option; use get_yahoo_prices, or known_at/snapshot_id "
                     "with get_equity_prices"
                 )
-        conventions = {"none": "split_adjusted", "total_return": "total_return"}
+        conventions = {"none": "split_adjusted"} | {name: name for name in CONVENTIONS}
         if adjust not in conventions:
             raise ValueError(f"adjust must be one of {tuple(conventions)}, not {adjust!r}")
         warnings.warn(
             "get_stock_prices is deprecated and now returns get_equity_prices(adjust="
             f"{conventions[adjust]!r}): `close` is the raw NSE close, adjusted values are in "
-            "`adj_close`. Call get_equity_prices, or get_yahoo_prices for the old Yahoo data",
-            DeprecationWarning,
+            "`adj_close`, `symbol` is the bare NSE ticker and `query` keys the rows. Call "
+            "get_equity_prices, or get_yahoo_prices for the old Yahoo data",
+            FutureWarning,
             stacklevel=2,
         )
         return self.get_equity_prices(
-            [str(name) for name in names],
+            names,
             start,
             end,
             adjust=conventions[adjust],
@@ -1067,7 +1075,7 @@ class DataLake:
         table = lineage_table(lineages)
         bars = run["bars"]
         if on_unresolved == "raise":
-            check_identity(bars, run["by"], table)
+            check_identity(bars, run["by"], table, unresolved_option="on_unresolved='flag'")
         bars = select_series(bars, priority)
         bars = bridge_lineages(add_identity_columns(bars, table), table)
         bars, used = add_source_times(bars, evidence)
@@ -1206,16 +1214,7 @@ class DataLake:
             lineage_id=lineage[0] if lineage else None,
             blocked_sessions=skipped,
         )
-        applied = factors[(factors["status"] == "applied") & factors["in_convention"]]
-        available = [
-            latest(
-                applied.loc[
-                    pd.to_datetime(applied["ex_date"]).between(day, anchor_day, inclusive="right"),
-                    "factor_available_at",
-                ]
-            )
-            for day in group["date"]
-        ]
+        available = factor_availability(group["date"], anchor_day, factors)
         unidentified = group["identity_status"] != "resolved"
         out = group.assign(
             **{c: adjusted[c].to_numpy() for c in ADJUSTED_COLUMNS[:8]},
@@ -2944,6 +2943,7 @@ class DataLake:
         reviewed_terms: Iterable[ReviewedTerms] = (),
         extraordinary_threshold: float | None = None,
         on_unresolved: str = "raise",
+        on_unverified_coverage: str = "raise",
         cache: str = "normal",
     ) -> pd.DataFrame:
         """Prices with adjusted columns next to the raw ones, using NSE ledger factors.
@@ -2952,8 +2952,11 @@ class DataLake:
         (Yahoo's own split/bonus and some rights/demerger factors): share factors are then
         recorded as already applied and only dividends are added. Caller-supplied prices must
         declare `price_basis` ("raw" for exchange prices such as the NSE bhavcopy).
-        Adjusted input is rejected.
+        Adjusted input is rejected. Rows carry `action_coverage` as in `get_equity_prices`;
+        rows not `verified` raise ActionCoverageError unless `on_unverified_coverage="flag"`.
         """
+        if on_unverified_coverage not in ("raise", "flag"):
+            raise ValueError("on_unverified_coverage must be 'raise' or 'flag'")
         if prices is None:
             if price_basis not in (None, "provider_adjusted"):
                 raise ValueError("Yahoo prices are provider_adjusted")
@@ -2984,7 +2987,7 @@ class DataLake:
             extraordinary_threshold=extraordinary_threshold,
             cache=cache,
         )
-        return adjust_prices(
+        adjusted = adjust_prices(
             prices,
             factors,
             price_basis=price_basis,
@@ -2992,6 +2995,47 @@ class DataLake:
             anchor=anchor,
             on_unresolved=on_unresolved,
         )
+        adjusted = self._label_coverage(adjusted, factors, convention)
+        uncovered = adjusted[adjusted["action_coverage"] != "verified"]
+        if not uncovered.empty and on_unverified_coverage == "raise":
+            raise ActionCoverageError(uncovered)
+        return adjusted
+
+    def _label_coverage(
+        self, adjusted: pd.DataFrame, factors: pd.DataFrame, convention: str
+    ) -> pd.DataFrame:
+        """Add the coverage columns to `adjust_prices` output, one symbol at a time.
+
+        The lineage comes from the prices' ISINs (or the factors'); without one no coverage
+        fact can apply. Failed sessions aren't known here, so only factors break coverage.
+        """
+        evidence = self.equity_evidence
+        table = lineage_table(security_lineages(evidence))
+        windows = coverage_windows(evidence, table)
+        sessions = pd.DataFrame({"date": pd.Series(dtype="datetime64[ns]"), "file_status": []})
+        columns = ["action_coverage", "coverage_reason", "coverage_fact_ids"]
+        if adjusted.empty:
+            return adjusted.assign(**{c: pd.Series(dtype=object) for c in columns})
+        parts = []
+        for symbol, rows in adjusted.groupby("symbol", sort=False):
+            mine = factors[factors["symbol"] == symbol]
+            isins = rows["isin"].dropna() if "isin" in rows else pd.Series(dtype=object)
+            lineages = sorted(
+                {lineage_of(i, table) for i in isins}
+                if not isins.empty
+                else set(mine["lineage_id"].dropna())
+            )
+            coverage = row_coverage(
+                rows,
+                anchor=rows["anchor_date"].iloc[0],
+                factors=mine,
+                sessions=sessions,
+                windows=windows,
+                convention=convention,
+                lineage_id=lineages[0] if len(lineages) == 1 else None,
+            )
+            parts.append(rows.assign(**{c: coverage[c] for c in columns}))
+        return pd.concat(parts).loc[adjusted.index]
 
     def snapshot(self, dataset: str, keys: Keys = None) -> str:
         """Pin currently stored keys, including their fetched-together partners. Never fetches.

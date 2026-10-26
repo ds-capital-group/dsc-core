@@ -225,6 +225,31 @@ def test_archive_ingest_verify_and_package(tmp_path):
     assert "don't match" in verify_archive(archive)[0]
 
 
+def test_a_missing_document_fails_verify_once_an_effective_fact_cites_it(tmp_path):
+    archive = tmp_path / "archive"
+    record = ingest_document(
+        archive,
+        b"%PDF-1.4 notice",
+        document_id="notice",
+        url="https://nsearchives.nseindia.com/n.pdf",
+        title="Notice",
+        publisher="NSE",
+        content_type="application/pdf",
+        published_on="2006-01-17",
+    )
+    (archive / record["archive_path"]).unlink()
+    lead = fact("f1", "action", ACTION, documents=("notice",), state="lead")
+    write_manifest(archive, manifest(lead, documents=[record]))
+    pending = []
+    assert verify_archive(archive, pending) == []
+    assert "notice" in pending[0] and "archive before approval" in pending[0]
+    approved = tmp_path / "approved"
+    write_manifest(
+        approved, manifest(fact("f1", "action", ACTION, documents=("notice",)), documents=[record])
+    )
+    assert "is missing" in verify_archive(approved)[0]
+
+
 def test_the_packaged_manifest_loads_and_matches_the_archive():
     found = load_equity_evidence()
     assert found.digest in packaged_digests()

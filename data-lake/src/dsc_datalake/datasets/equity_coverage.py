@@ -1,13 +1,15 @@
 """Request-horizon action coverage: may an adjusted row be trusted to have every event?
 
-A row dated `d`, adjusted to anchor `A`, is `verified` only when all of these hold:
+A row dated `d`, adjusted to anchor `A`, has the request horizon `[lo, hi]` with
+`lo = min(d, A)` and `hi = max(d, A)` (a row may be dated after an early anchor). It is
+`verified` only when all of these hold:
 
-- an approved `action_coverage` fact for the row's lineage has `verified_from <= d` and
-  `verified_through >= A`, and its families include every family the convention needs;
+- an approved `action_coverage` fact for the row's lineage has `verified_from <= lo` and
+  `verified_through >= hi`, and its families include every family the convention needs;
 - that coverage cites an approved `action_census` covering those families and years;
-- no factor in `(d, A]` is unresolved, a known gap, conflicting, not provably public at
+- no factor in `(lo, hi]` is unresolved, a known gap, conflicting, not provably public at
   `known_at`, or of another security;
-- no session in `(d, A]` is failed or unresolved.
+- no session in `(lo, hi]` is failed or unresolved.
 
 Without any coverage fact the row is `exchange_ledger_only`: the NSE feed is all there is,
 and it doesn't serve every historical action. A coverage fact that doesn't reach is
@@ -25,8 +27,9 @@ import pandas as pd
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
 from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.nse_equity_prices import FAILED_STATUSES, UNRESOLVED_STATUSES
+from dsc_datalake.temporal import latest
 
-COVERAGE_VERSION = "coverage-1"
+COVERAGE_VERSION = "coverage-2"
 """Version of the coverage rules. Pins record it."""
 
 COVERAGE_STATUSES = ("verified", "exchange_ledger_only", "unverified")
@@ -91,6 +94,24 @@ def coverage_windows(evidence, lineage_table: Mapping[str, str]) -> list[Coverag
 BLOCKING_FACTOR_STATUSES = ("unresolved",)
 
 
+def horizon(day, anchor) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """(lo, hi): the dates between a row and its anchor, in order."""
+    day, anchor = pd.Timestamp(day), pd.Timestamp(anchor)
+    return min(day, anchor), max(day, anchor)
+
+
+def factor_availability(dates: Iterable, anchor, factors: pd.DataFrame) -> list:
+    """For each date, when the last applied factor between it and the anchor became public."""
+    applied = factors[(factors["status"] == "applied") & factors["in_convention"]]
+    ex = pd.to_datetime(applied["ex_date"])
+    return [
+        latest(
+            applied.loc[ex.between(*horizon(day, anchor), inclusive="right"), "factor_available_at"]
+        )
+        for day in pd.to_datetime(pd.Series(dates))
+    ]
+
+
 def row_coverage(
     rows: pd.DataFrame,
     *,
@@ -122,8 +143,9 @@ def row_coverage(
     anchor = pd.Timestamp(anchor)
     statuses, reasons, cited = [], [], []
     for day in pd.to_datetime(rows["date"]):
-        breaks = [d for d in break_days if day < d <= anchor]
-        holes = [d for d in bad_sessions if day < d <= anchor]
+        lo, hi = horizon(day, anchor)
+        breaks = [d for d in break_days if lo < d <= hi]
+        holes = [d for d in bad_sessions if lo < d <= hi]
         status, reason, ids = "unverified", None, ()
         if breaks:
             reason = f"unresolved_factor:{breaks[0].date()}"
@@ -132,13 +154,13 @@ def row_coverage(
         elif not windows:
             status, reason = "exchange_ledger_only", "no_action_coverage"
         else:
-            reason = _window_reason(windows, day.date(), anchor.date(), needed)
+            reason = _window_reason(windows, lo.date(), hi.date(), needed, after=day > anchor)
             if reason is None:
                 status = "verified"
                 ids = next(
                     w.fact_ids
                     for w in windows
-                    if _window_reason([w], day.date(), anchor.date(), needed) is None
+                    if _window_reason([w], lo.date(), hi.date(), needed) is None
                 )
         statuses.append(status)
         reasons.append(reason)
@@ -149,21 +171,26 @@ def row_coverage(
     )
 
 
-def _window_reason(windows, day: date, anchor: date, needed: frozenset) -> str | None:
-    """None when one window covers [day, anchor] fully, else why the closest one doesn't."""
+def _window_reason(
+    windows, lo: date, hi: date, needed: frozenset, *, after: bool = False
+) -> str | None:
+    """None when one window covers [lo, hi] fully, else why the closest one doesn't.
+
+    `after` says the row is dated after its anchor, so `hi` is the row, not the anchor.
+    """
     reason = "no_window_reaches"
     for window in windows:
-        if window.verified_from > day:
-            reason = "row_before_verified_from"
-        elif window.verified_through < anchor:
-            reason = "anchor_after_verified_through"
+        if window.verified_from > lo:
+            reason = "anchor_before_verified_from" if after else "row_before_verified_from"
+        elif window.verified_through < hi:
+            reason = "row_after_verified_through" if after else "anchor_after_verified_through"
         elif not needed <= window.families:
             reason = "families_missing:" + ",".join(sorted(needed - window.families))
         elif window.census_years is None:
             reason = "census_missing"
         elif not needed <= window.census_families:
             reason = "census_families_missing:" + ",".join(sorted(needed - window.census_families))
-        elif not (window.census_years[0] <= day.year and anchor.year <= window.census_years[1]):
+        elif not (window.census_years[0] <= lo.year and hi.year <= window.census_years[1]):
             reason = "census_years_missing"
         else:
             return None

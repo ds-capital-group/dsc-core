@@ -549,7 +549,7 @@ def test_total_return_uses_the_pinned_actions_not_current_actions(make_lake, mon
     )
     with pytest.raises(MigrationError, match="get_yahoo_prices"):
         lake.get_equity_prices("TCS", "2025-01-01", "2025-01-03", snapshot_id=pin)
-    with pytest.warns(DeprecationWarning), pytest.raises(MigrationError, match="get_yahoo"):
+    with pytest.warns(FutureWarning), pytest.raises(MigrationError, match="get_yahoo"):
         lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", snapshot_id=pin)
 
 

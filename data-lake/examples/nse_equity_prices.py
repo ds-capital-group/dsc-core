@@ -85,5 +85,6 @@ adjusted = lake.get_adjusted_prices(
     prices=raw_prices_for_adjustment(reliance),
     price_basis="raw",
     convention="split_adjusted",
+    on_unverified_coverage="flag",  # read action_coverage: nothing is verified yet
 )
 print(adjusted[["date", "close", "adj_close", "price_factor", "price_basis"]])
