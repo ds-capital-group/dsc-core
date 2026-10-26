@@ -130,7 +130,7 @@ def test_issuer_actions_and_security_entitlements_are_separate_tables():
     assert set(ledger.entitlements["identity_basis"]) == {"unverified"}
     assert ledger.entitlements["action_id"].unique().tolist() == [action["action_id"]]
     assert pd.isna(action["payment_date"]) and pd.isna(action["effective_date"])
-    assert action["parser_version"] == "nse-subject-1"
+    assert action["parser_version"] == "nse-subject-2"
 
 
 def test_action_ids_are_stable_across_observations_and_machines():
@@ -145,24 +145,37 @@ def test_exact_duplicate_records_collapse_into_one_action():
     assert ledger.actions.iloc[0]["record_status"] == "active"
 
 
-def test_conflicting_records_for_one_action_are_ambiguous_and_never_adjusted():
+def test_same_key_records_served_together_stay_separate_ambiguous_assertions():
     records = [record(DIV, "20-Jan-2025"), record("Dividend - Rs 3 Per Share", "20-Jan-2025")]
     ledger = ledger_from((DAY1, records, ()))
-    action = ledger.actions.iloc[0]
-    assert (action["record_status"], action["processing_status"]) == ("ambiguous", "unresolved")
-    assert set(ledger.entitlements["status_reason"]) == {"conflicting_records"}
+    assert len(ledger.actions) == 2  # two assertions, never merged or netted
+    assert ledger.actions["assertion_id"].nunique() == 2
+    assert ledger.actions["action_id"].nunique() == 2
+    assert set(ledger.actions["record_status"]) == {"ambiguous"}
+    assert set(ledger.actions["processing_status"]) == {"unresolved"}
+    assert set(ledger.entitlements["status_reason"]) == {"same_key_assertions"}
+    assert set(ledger.actions["provider"]) == {"nse"}
+    assert set(ledger.actions["verification_status"]) == {"unverified"}
 
 
-def test_a_correction_is_a_new_revision_and_known_at_sees_the_old_one():
+def test_a_correction_is_a_new_revision_and_known_at_labels_what_it_cant_prove():
     before = (DAY1, [record(DIV, "20-Jan-2025")], ())
     after = (DAY2, [record("Dividend - Rs 2.5 Per Share Purpose Revised", "20-Jan-2025")], ())
     latest = ledger_from(before, after)
     assert latest.actions.iloc[0]["revision"] == 2
+    assert latest.actions.iloc[0]["link_basis"] == "same_key_replacement"
     assert latest.entitlements.iloc[0]["cash_amount"] == 2.5
-    assert latest.actions.iloc[0]["availability_basis"] == "lake_first_seen_correction"
+    assert pd.isna(latest.actions.iloc[0]["source_available_at"])
+    assert latest.actions.iloc[0]["source_availability_basis"] == "unknown"
+    # Revision 1 was seen on NSE by DAY1; the correction's public time is unknown, and NSE
+    # was not seen still serving revision 1 at the moment asked about.
     known = ledger_from(before, after, known_at=DAY1 + timedelta(hours=1))
     assert known.entitlements.iloc[0]["cash_amount"] == 2.0
     assert known.actions.iloc[0]["record_status"] == "active"
+    assert known.actions.iloc[0]["known_at_status"] == "later_revision_time_unknown"
+    served_after = (DAY1 + timedelta(hours=2), [record(DIV, "20-Jan-2025")], ())
+    proven = ledger_from(before, served_after, after, known_at=DAY1 + timedelta(hours=1))
+    assert proven.actions.iloc[0]["known_at_status"] == "known"
     history = ledger_from(before, after, include_history=True)
     assert history.actions["record_status"].tolist() == ["superseded", "active"]
     assert history.actions.iloc[0]["superseded_at"] == pd.Timestamp(DAY2).tz_convert(UTC)
@@ -213,8 +226,8 @@ def test_a_record_date_notice_gives_the_exchange_dissemination_time():
     ledger = ledger_from((DAY3, [record(DIV, "20-Jan-2025")], [RECORD_NOTICE]))
     action = ledger.actions.iloc[0]
     published = pd.Timestamp("2025-01-06 20:04:09", tz="Asia/Kolkata").tz_convert(UTC)
-    assert action["announced_at"] == published == action["available_at"]
-    assert (action["timestamp_confidence"], action["availability_basis"]) == (
+    assert action["announced_at"] == published == action["source_available_at"]
+    assert (action["timestamp_confidence"], action["source_availability_basis"]) == (
         "exchange_dissemination",
         "record_date_notice",
     )
@@ -230,7 +243,7 @@ def test_after_close_availability_maps_to_the_next_session_and_hides_earlier():
     )
     assert hidden.actions.empty
     available = ledger_from((DAY3, [record(DIV, "20-Jan-2025")], [RECORD_NOTICE])).actions.iloc[0][
-        "available_at"
+        "source_available_at"
     ]
     calendar = pd.DataFrame(
         {
@@ -254,25 +267,32 @@ def test_date_only_notices_count_from_the_next_india_day():
     )
     ledger = ledger_from((DAY1, [record(DIV, "20-Jan-2017")], [old]))
     action = ledger.actions.iloc[0]
-    assert action["available_at"] == pd.Timestamp("2017-01-07", tz="Asia/Kolkata").tz_convert(UTC)
+    expected = pd.Timestamp("2017-01-07", tz="Asia/Kolkata").tz_convert(UTC)
+    assert action["source_available_at"] == expected
     assert action["timestamp_confidence"] == "announcement_date_only"
 
 
-def test_without_a_notice_availability_is_when_the_lake_first_saw_it():
+def test_without_a_notice_the_public_time_is_unknown_not_the_download_time():
     action = ledger_from((DAY1, [record(DIV, "20-Jan-2017")], ())).actions.iloc[0]
     assert pd.isna(action["announced_at"])
-    assert action["available_at"] == pd.Timestamp(DAY1).tz_convert(UTC)
-    assert action["timestamp_confidence"] == "lake_first_seen"
-    assert ledger_from(
+    assert pd.isna(action["source_available_at"])
+    assert action["source_availability_basis"] == "unknown"
+    assert action["first_seen_at"] == pd.Timestamp(DAY1).tz_convert(UTC)  # a lake time
+    before = ledger_from(
         (DAY1, [record(DIV, "20-Jan-2017")], ()), known_at="2017-01-30T00:00:00+05:30"
-    ).actions.empty
+    )
+    # Not hidden (it may well have been public in 2017) and not trusted: labelled.
+    assert before.actions.iloc[0]["known_at_status"] == "source_availability_unknown"
+    assert before.entitlements.iloc[0]["known_at_status"] == "source_availability_unknown"
+    after = ledger_from((DAY1, [record(DIV, "20-Jan-2017")], ()), known_at=DAY1)
+    assert after.actions.iloc[0]["known_at_status"] == "known"  # seen on NSE by then
 
 
 def test_a_revised_subject_does_not_borrow_the_original_notice_time():
     revised = record("Dividend - Rs 2 Per Share Purpose Revised", "20-Jan-2025")
     action = ledger_from((DAY3, [revised], [RECORD_NOTICE])).actions.iloc[0]
     assert action["announced_at"] is not None
-    assert action["availability_basis"] == "lake_first_seen"
+    assert action["source_availability_basis"] == "unknown"
 
 
 def test_duplicate_notices_use_the_earliest():
@@ -294,8 +314,8 @@ def test_a_notice_for_another_purpose_on_a_shared_date_is_not_matched():
     )
     records = [record(DIV, "20-Jan-2025"), record("Bonus 1:1", "20-Jan-2025")]
     actions = ledger_from((DAY3, records, [bonus_notice])).actions.set_index("action_type")
-    assert actions.loc["bonus", "availability_basis"] == "record_date_notice"
-    assert actions.loc["cash_dividend", "availability_basis"] == "lake_first_seen"
+    assert actions.loc["bonus", "source_availability_basis"] == "record_date_notice"
+    assert actions.loc["cash_dividend", "source_availability_basis"] == "unknown"
 
 
 # ----- Sources -----
@@ -540,6 +560,38 @@ def test_ledger_factors_end_to_end_with_one_reused_file_per_ex_date(ca_lake, htt
 
 
 # ----- Regressions -----
+
+
+def test_reviewed_facts_reach_the_lake_ledger_even_when_nse_serves_nothing(
+    make_lake, clock, http, listing
+):
+    from evidence_fixtures import evidence, fact
+
+    old = fact(
+        "acme_2001_div",
+        "action",
+        {
+            "provider": "issuer",
+            "symbol": "ACME",
+            "series": "EQ",
+            "family": "cash_dividend",
+            "ex_date": "2001-08-01",
+            "cash_amount": 4.0,
+        },
+    )
+    source = NseCorporateActionSource(listing=lambda t: listing.get(t, []), clock=clock, http=http)
+    lake = make_lake(equity_evidence=evidence(old))
+    for dataset in (
+        corporate_action_observations,
+        corporate_action_notices,
+        corporate_action_observation_log,
+    ):
+        lake.add_dataset(dataset, source)
+    serve(http, [])
+    ledger = lake.get_corporate_action_ledger("ACME")
+    assert ledger.actions["assertion_id"].tolist() == ["acme_2001_div"]
+    assert ledger.evidence_digest == lake.equity_evidence.digest
+    assert lake.get_corporate_action_ledger("ACME", "2002-01-01").actions.empty
 
 
 def test_an_empty_re_observation_withdraws_every_stored_action(ca_lake, http, clock):

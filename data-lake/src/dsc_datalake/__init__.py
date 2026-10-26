@@ -56,6 +56,7 @@ from dsc_datalake.datasets.security_master import (
     UnknownIdentityError,
     resolve_security,
 )
+from dsc_datalake.evidence import EquityEvidence, EvidenceError, load_equity_evidence
 from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.revisions import DataIntegrityError, HistoryUnavailableError
 from dsc_datalake.settings import Settings
@@ -67,6 +68,7 @@ from dsc_datalake.sources.source import (
     TemporarySourceError,
     UnknownKeyError,
 )
+from dsc_datalake.temporal import SourceAvailabilityUnknownError
 
 __version__ = "0.1.0"
 
@@ -80,6 +82,10 @@ __all__ = [
     "UnresolvedAdjustmentError",
     "adjust_prices",
     "build_ledger",
+    "EquityEvidence",
+    "EvidenceError",
+    "load_equity_evidence",
+    "SourceAvailabilityUnknownError",
     "compare_provider_actions",
     "event_factors",
     "holding_entitlements",

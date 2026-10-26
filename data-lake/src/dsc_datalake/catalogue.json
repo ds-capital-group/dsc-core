@@ -283,7 +283,7 @@
         "frequency": "On-demand per symbol, at most one observation per India day; no scheduled refresh",
         "latency": null,
         "effective_at": "ex_date (else record_date, else book_closure_start) as published; never used as an announcement time",
-        "available_at": "Derived on read: matched record-date/book-closure notice dissemination time for first revisions, else the lake's first observation (lake_first_seen)",
+        "available_at": "source_available_at, derived on read: matched record-date/book-closure notice dissemination time for first revisions, or the publication of a corroborating reviewed fact; otherwise null (unknown). first_seen_at is a lake time and only an upper bound",
         "revision": "Current plus one previous committed group revision; action corrections and withdrawals are derived event facts across stored observation days",
         "snapshot": "snapshot_id/as_of supported within existing two-version retention; expired pins fail",
         "lineage": "Original JSON records with record_sha256 and response_sha256; both API responses archived base64 with URLs and SHA-256 in each receipt",
@@ -343,7 +343,7 @@
       "prohibited_uses": [
         "No completeness claim: only requested symbols are observed, NSE serves history under the current symbol only, and coverage before about 2005 or for SME/BSE/ETF/REIT listings is not established.",
         "Rights issues, demergers, mergers, capital reductions, delistings, percent-of-face-value dividends and unrecognized subjects stay unresolved without reviewed terms; adjusted series raise or flag continuity breaks there.",
-        "Do not treat available_at from lake_first_seen as provider publication time; point-in-time studies before the lake's first observation rely only on matched record-date/book-closure notices.",
+        "Rows whose source_available_at is unknown are labelled in known_at_status and block adjusted prices under known_at; point-in-time studies before the lake's first observation rely on matched notices or reviewed facts.",
         "Do not infer event-time identity from reported_isin, face_value or today's security master; use the ex-date bhavcopy ISIN where verify_identity was requested.",
         "Do not apply these equity factors to futures or options contracts.",
         "Payment dates, fractional-entitlement cash and tax treatment are unknown; portfolio cash timing is not supported.",
@@ -417,7 +417,7 @@
       "prohibited_uses": [
         "No completeness claim: only requested symbols are observed, NSE serves history under the current symbol only, and coverage before about 2005 or for SME/BSE/ETF/REIT listings is not established.",
         "Rights issues, demergers, mergers, capital reductions, delistings, percent-of-face-value dividends and unrecognized subjects stay unresolved without reviewed terms; adjusted series raise or flag continuity breaks there.",
-        "Do not treat available_at from lake_first_seen as provider publication time; point-in-time studies before the lake's first observation rely only on matched record-date/book-closure notices.",
+        "Rows whose source_available_at is unknown are labelled in known_at_status and block adjusted prices under known_at; point-in-time studies before the lake's first observation rely on matched notices or reviewed facts.",
         "Do not infer event-time identity from reported_isin, face_value or today's security master; use the ex-date bhavcopy ISIN where verify_identity was requested.",
         "Do not apply these equity factors to futures or options contracts.",
         "Payment dates, fractional-entitlement cash and tax treatment are unknown; portfolio cash timing is not supported.",
@@ -481,7 +481,7 @@
       "prohibited_uses": [
         "No completeness claim: only requested symbols are observed, NSE serves history under the current symbol only, and coverage before about 2005 or for SME/BSE/ETF/REIT listings is not established.",
         "Rights issues, demergers, mergers, capital reductions, delistings, percent-of-face-value dividends and unrecognized subjects stay unresolved without reviewed terms; adjusted series raise or flag continuity breaks there.",
-        "Do not treat available_at from lake_first_seen as provider publication time; point-in-time studies before the lake's first observation rely only on matched record-date/book-closure notices.",
+        "Rows whose source_available_at is unknown are labelled in known_at_status and block adjusted prices under known_at; point-in-time studies before the lake's first observation rely on matched notices or reviewed facts.",
         "Do not infer event-time identity from reported_isin, face_value or today's security master; use the ex-date bhavcopy ISIN where verify_identity was requested.",
         "Do not apply these equity factors to futures or options contracts.",
         "Payment dates, fractional-entitlement cash and tax treatment are unknown; portfolio cash timing is not supported.",

@@ -361,6 +361,62 @@ def test_known_at_never_sees_corrections_received_later():
     )
     known = ledger_from(*observations, known_at=second - timedelta(seconds=1))
     assert known.entitlements["cash_amount"].tolist() == [2.0]
+    # ...but the correction may have been public before the lake saw it: never claimed known.
+    assert known.entitlements["known_at_status"].tolist() == ["later_revision_time_unknown"]
+
+
+def test_download_time_is_never_used_as_publication_time():
+    from datetime import timedelta
+
+    from corporate_action_fixtures import india, ledger_from, prices, record
+
+    from dsc_datalake import adjust_prices, event_factors
+    from dsc_datalake.temporal import SourceAvailabilityUnknownError
+
+    seen = india(2025, 1, 10, 9)
+    ledger = ledger_from((seen, [record("Bonus 1:1", "08-Jan-2025")], ()))
+    assert ledger.actions["source_available_at"].isna().all()
+    early = ledger_from(
+        (seen, [record("Bonus 1:1", "08-Jan-2025")], ()), known_at=seen - timedelta(days=5)
+    )
+    factors = event_factors(early.entitlements, convention="split_adjusted")
+    raw = prices("NSE:ACME", [("2025-01-07", 200.0, 1), ("2025-01-08", 100.0, 1)])
+    with pytest.raises(SourceAvailabilityUnknownError):
+        adjust_prices(raw, factors, price_basis="raw", convention="split_adjusted")
+
+
+def test_unproven_or_unlinked_evidence_never_becomes_a_factor():
+    from corporate_action_fixtures import india, ledger_from, observe, record
+    from evidence_fixtures import evidence, fact
+
+    from dsc_datalake import build_ledger, event_factors
+
+    day = india(2025, 1, 6, 9)
+    bonus = [record("Bonus 1:1", "20-Jan-2025"), record("Bonus 2:1", "20-Jan-2025")]
+    together = ledger_from((day, bonus, ()))
+    factors = event_factors(together.entitlements, convention="split_adjusted")
+    assert factors["price_factor"].isna().all()  # neither, and never both
+
+    payload = {
+        "provider": "issuer",
+        "symbol": "ACME",
+        "series": "EQ",
+        "family": "bonus",
+        "ex_date": "2025-01-20",
+        "old_shares": 1,
+        "new_shares": 2,
+    }
+    observed, notices = observe([bonus[0]], at=day)
+    for found in (
+        evidence(fact("lead", "action", payload, state="lead")),
+        evidence(fact("pending", "action", payload), approve=False),
+        evidence(fact("unlinked", "action", payload)),
+    ):
+        ledger = build_ledger(observed, notices, facts=found.facts("action"))
+        factors = event_factors(ledger.entitlements, convention="split_adjusted")
+        assert factors["status"].tolist().count("applied") <= 1
+        if found.facts("action"):
+            assert factors["price_factor"].isna().all()
 
 
 def test_official_nse_bars_are_never_filled_fabricated_or_relabelled(make_lake, clock):

@@ -43,6 +43,7 @@ from dsc_datalake.datasets.corporate_actions import (
     ReviewedTerms,
     build_ledger,
     empty_ledger,
+    fact_symbol,
 )
 from dsc_datalake.datasets.exchange_calendar import (
     DEFAULT_PUBLICATION_LAG,
@@ -158,6 +159,7 @@ from dsc_datalake.datasets.security_master import (
     resolve_security,
 )
 from dsc_datalake.date_ranges import to_date
+from dsc_datalake.evidence.manifest import EquityEvidence, load_equity_evidence
 from dsc_datalake.registry import load_registry, unresolved_governance
 from dsc_datalake.revisions import HistoryUnavailableError, IncompatibleVersionError
 from dsc_datalake.settings import Settings
@@ -194,6 +196,7 @@ class DataLake:
         storage: Storage | None = None,
         clock: Callable[[], datetime] | None = None,
         add_built_in_datasets: bool = True,
+        equity_evidence: EquityEvidence | None = None,
     ):
         """
         Args:
@@ -202,6 +205,8 @@ class DataLake:
             storage: Where to store files. Defaults to LocalStorage in `root`.
             clock: Returns the current time. Only tests need to change this.
             add_built_in_datasets: Add the Indian stock datasets that come with the lake.
+            equity_evidence: Reviewed equity evidence. Defaults to the manifest packaged with
+                the library; only tests and evidence reviewers need to change this.
         """
         settings = settings or Settings.from_environment()
         if root is not None:
@@ -211,6 +216,7 @@ class DataLake:
             settings.root, lock_timeout_seconds=settings.lock_timeout_seconds
         )
         self._clock = clock or _utc_now
+        self._equity_evidence = equity_evidence
         self._cache = Cache(self.storage, settings, self._clock, self._session_close)
         self._datasets: dict[str, tuple[Dataset, Source]] = {}
         self._warned: set[tuple] = set()
@@ -220,6 +226,13 @@ class DataLake:
 
     def __repr__(self) -> str:
         return f"DataLake({self.storage!r})"
+
+    @property
+    def equity_evidence(self) -> EquityEvidence:
+        """The reviewed equity evidence this lake applies (see docs/implementation.md)."""
+        if self._equity_evidence is None:
+            self._equity_evidence = load_equity_evidence()
+        return self._equity_evidence
 
     # ----- Datasets -----
 
@@ -622,17 +635,26 @@ class DataLake:
             frames.append(stored[CORPORATE_ACTION_OBSERVATIONS])
             notices.append(stored[CORPORATE_ACTION_NOTICES])
             logs.append(stored[CORPORATE_ACTION_OBSERVATION_LOG])
+        evidence = self.equity_evidence
+        wanted = {key["symbol"] for key in keys}
+        facts = [
+            fact
+            for fact in (*evidence.facts("action"), *evidence.gaps("action"))
+            if fact_symbol(fact) in wanted
+        ]
         frames = [f for f in frames if not f.empty]
-        if not frames:
-            return empty_ledger()
+        if not frames and not facts:
+            return empty_ledger(evidence.digest)
         notice_frames = [f for f in notices if not f.empty]
         log_frames = [f for f in logs if not f.empty]
         ledger = build_ledger(
-            pd.concat(frames, ignore_index=True),
-            pd.concat(notice_frames, ignore_index=True) if notice_frames else notices[0],
+            pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(),
+            pd.concat(notice_frames, ignore_index=True) if notice_frames else pd.DataFrame(),
             pd.concat(log_frames, ignore_index=True) if log_frames else None,
             known_at=known_at,
             include_history=include_history,
+            facts=facts,
+            evidence_digest=evidence.digest,
         )
         actions = ledger.actions
         when = (
@@ -650,7 +672,7 @@ class DataLake:
                 actions.set_index(["action_id", "revision"]).index
             )
         ].reset_index(drop=True)
-        return CorporateActionLedger(actions, rows)
+        return CorporateActionLedger(actions, rows, ledger.evidence_digest)
 
     def get_bhavcopy(
         self,

@@ -39,11 +39,13 @@ import pandas as pd
 from dsc_datalake.datasets.corporate_actions import (
     CAPITAL_EVENTS,
     INDIA_TIMEZONE,
+    KNOWN_AT_STATUSES,
     PARSER_VERSION,
     SHARE_EVENTS,
     ReviewedTerms,
 )
 from dsc_datalake.datasets.security_master import listing_id, security_id
+from dsc_datalake.temporal import SourceAvailabilityUnknownError
 
 FACTOR_VERSION = "factors-1"
 """Version of the factor methodology. Independent of PARSER_VERSION and dataset versions."""
@@ -275,9 +277,25 @@ def event_factors(
             row["dividend_kind"] = kind = "special"
             row["dividend_class_basis"] = f"threshold_{extraordinary_threshold:g}"
         row["in_convention"] = _in_convention(e.entitlement_type, kind, convention)
+        when = getattr(e, "known_at_status", None)
+        if (
+            isinstance(when, str)
+            and when != "known"
+            and e.record_status in ("active", "ambiguous")
+            and e.status != "not_adjusted"
+        ):
+            # Under known_at, the terms that were public at that moment can't be proven.
+            if e.entitlement_type in SHARE_EVENTS + CAPITAL_EVENTS or e.status == "unrecognized":
+                row["in_convention"] = True
+            row.update(
+                status="unresolved" if row["in_convention"] else "not_in_convention",
+                status_reason=when,
+            )
+            rows.append(row)
+            continue
         if e.record_status != "active":
             if e.record_status == "ambiguous":
-                row.update(status="unresolved", status_reason="conflicting_records")
+                row.update(status="unresolved", status_reason="same_key_assertions")
                 row["in_convention"] = e.entitlement_type != "cash_dividend" or row["in_convention"]
             elif _withdrawn_after_ex_date(e):
                 # NSE dropping an event that already took effect is an anomaly, not a cancellation.
@@ -451,6 +469,17 @@ def adjust_prices(
         use = use[~skipped_share]
     breaks = factors[(factors["status"] == "unresolved") & factors["in_convention"]]
     if not breaks.empty and on_unresolved == "raise":
+        unknown = breaks[breaks["status_reason"].isin(KNOWN_AT_STATUSES[1:])]
+        if not unknown.empty:
+            listed = ", ".join(
+                f"{r.symbol} {pd.Timestamp(r.ex_date).date()} {r.entitlement_type} "
+                f"({r.status_reason})"
+                for r in unknown.itertuples()
+            )
+            raise SourceAvailabilityUnknownError(
+                f"known_at can't prove which terms were public for: {listed}. Pass "
+                "on_unresolved='flag' to mark these as continuity breaks instead."
+            )
         raise UnresolvedAdjustmentError(breaks)
 
     adjusted = []
@@ -611,7 +640,7 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
             elif _changes_shares_unknowably(e):
                 reason = e.status_reason
                 if e.record_status == "ambiguous":
-                    reason = "conflicting_records"
+                    reason = "same_key_assertions"
                 elif e.record_status == "withdrawn":
                     reason = "withdrawn_after_ex_date"
                 row.update(

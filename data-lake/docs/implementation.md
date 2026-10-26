@@ -419,12 +419,24 @@ What goes wrong without each guard in `sources/nse_corporate_actions.py`:
   Change parsing in `build_ledger` (bump `PARSER_VERSION`) instead.
 
 Rows hold the original record text and hashes. `build_ledger` parses on read, so a parser fix
-(`PARSER_VERSION`) re-reads old observations, which NSE can never serve again. The action key
-is symbol, series, effective date and family; per symbol, observations are walked in time
-order: a changed set of record hashes is a new revision, an observation without the action
-withdraws it, two hashes in one observation make it ambiguous. Notice matching needs the
-record date (or book-closure start) written in a record-date/book-closure notice, plus the
-action's purpose word, unless only one action shares that date.
+(`PARSER_VERSION`) re-reads old observations, which NSE can never serve again. It runs in
+three stages so that nothing is merged before its identity is decided:
+
+1. `build_assertions`: one assertion per distinct record hash, with a candidate key of symbol,
+   series, effective date and family.
+2. `link_assertions`: per key, observations are walked in time order. A record seen again
+   continues its chain; one lost record plus one new record in the same observation is a
+   correction (`same_key_replacement`); a key with no records withdraws its chains; anything
+   else starts a new chain. Chains served alongside another record of the same key are
+   `co_present`. With one chain, the action ID is the key's (so IDs from `nse-subject-1`
+   survive); with several, the first record's hash is added.
+3. `canonicalize`: builds revisions, applies approved facts (`corroborates` and
+   `contradicts` name assertion IDs), adds facts that stand alone, selects at `known_at` and
+   flags unlinked overlaps.
+
+Notice matching needs the record date (or book-closure start) written in a
+record-date/book-closure notice, plus the action's purpose word, unless only one action shares
+that date.
 
 The log has one row per observation even when NSE lists nothing. Without it an empty answer
 leaves no row: earlier actions would stay `active`, offline reads couldn't tell "observed,
@@ -751,6 +763,49 @@ in `datasets/fo_rolls.py`.
   get a new `contract_id`; without the amendment link they look like a held contract that
   vanished.
 
+## The equity temporal model
+
+`temporal.py` names the timestamps every derived equity row keeps apart. None stands in for
+another:
+
+| Column | Meaning | Used by |
+| --- | --- | --- |
+| `effective_at` (`ex_date`, `date`) | When the event or session happened | the adjustment itself |
+| `source_available_at`, `source_availability_basis` | When it became public; null means unknown | `known_at` |
+| `lake_committed_at` (`available_at` on bars) | When this lake stored the input | `as_of`, `snapshot_id` |
+| `reviewed_at`, `approved_at` | Evidence governance | nothing time-related |
+| `factor_available_at` | Latest `source_available_at` of everything a factor needs | `known_at` on factors |
+
+`known_at` never reads a lake time: an unknown public time raises
+`SourceAvailabilityUnknownError` (or flags the row), because substituting the download time
+would make an old backtest depend on when this installation happened to fetch. NSE doesn't
+publish a time per bhavcopy, so a session file's public time comes only from an approved
+`publication_rule` fact (`EquityEvidence.publication_time`); outside its window it is unknown.
+A reviewed fact is public from its documents' publication (`published_at`, or 00:00 India time
+on the day after `published_on`), never from when someone reviewed or approved it.
+
+## Reviewed evidence
+
+`evidence/manifest.py` parses the archive in `dsc-evidences/` (repository root; see its
+README for roles and workflow). A manifest has four append-only lists: documents (retrieval
+metadata and SHA-256; the bytes are in Git LFS), facts (kind, state, payload and citations
+with exact excerpts), approvals (bound to a fact's digest) and revocations.
+
+- **States.** `lead` is diagnostic only. An approved `known_gap` blocks coverage. An approved
+  `fact` may take effect. Anything unapproved or revoked is inert and only reported.
+  `EquityEvidence.facts(kind)` returns only facts that may take effect, so callers can't
+  accidentally apply a lead.
+- **Why approvals are separate records.** A fact is never edited; an approval names the
+  digest it approved. An approval stored on the fact would let a later edit inherit it.
+- **Packaging.** `python -m dsc_datalake.evidence.repo package` writes a redacted copy into
+  `evidence/equity/<digest>.json` and points `index.json` at it. Old digests are never
+  removed (CI checks this), so a pin can always load the manifest it was made with. Excerpts
+  of facts that aren't `public` are replaced by their hash, and approvals are re-pointed to
+  the redacted digest; `source_manifest_digest` links back to the archive's own copy.
+- **Validation is structural.** ISIN check digits, date order, cited documents, excerpt
+  hashes, overlapping aliases, URL hygiene, and method rules for price terms. It cannot tell
+  whether a fact is true; that is what review and approval are for.
+
 ## Corporate-action factors are computed when reading
 
 Factors are derived from stored evidence on each call, never stored, for the same reason as
@@ -970,10 +1025,14 @@ you make a choice a future reader might otherwise undo.
     every read would be a hidden daily refresh. Corrections need a later window or
     `cache="refresh"`. Rejected: per-ex-date-range caching, which misses events announced
     outside the window and can't see a correction to an old ex-date.
-29. **Availability comes from record-date notices or the lake's first sight, never an ex-date.**
-    A notice proves the event was announced, not when terms were first known, so "revised"
-    subjects and later revisions fall back to `lake_first_seen`. Board-meeting notices are not
-    matched: their text doesn't name a record date, and guessing would leak future knowledge.
+29. **Availability comes from record-date notices or reviewed documents, never an ex-date or
+    a download.** A notice proves the event was announced, not when terms were first known, so
+    "revised" subjects and later revisions have an unknown public time. Board-meeting notices
+    are not matched: their text doesn't name a record date, and guessing would leak future
+    knowledge. Until `nse-subject-2` the lake's first observation stood in for an unknown time,
+    which made a backtest's answer depend on when this installation happened to download.
+    Seeing a record on NSE still proves it was public by then, so `known_at` uses it only as
+    that upper bound.
 30. **Rights, demergers and mergers need reviewed terms.** NSE's subject gives a ratio and
     premium at best, not partly-paid status or discovered prices. The lake ships no reviewed
     terms; `ReviewedTerms` requires a hashed document so a factor can always be traced.

@@ -871,20 +871,24 @@ still only current plus one previous; a pin taken before two later observations 
 
 | Column | Meaning |
 | --- | --- |
-| `action_id` | Stable ID from provider, listing symbol, series, effective date and action family. Same on every machine and observation. A symbol rename gives new IDs. |
-| `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so) or `ambiguous` (two different records for one action). |
+| `action_id` | Stable ID from provider, listing symbol, series, effective date and action family (plus the first record's hash when NSE served two different records for one key). Same on every machine and observation. A symbol rename gives new IDs. Actions from reviewed facts get an ID from the fact. |
+| `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so), `ambiguous` (NSE served another record for the same symbol, date and family alongside it, and no reviewed fact settles which is right) or `contradicted` (an approved fact says this record is wrong). |
+| `assertion_id`, `link_basis` | The assertion this revision is: `ast_<record hash>` for an NSE record, the fact ID for a reviewed fact. How it was linked to the revision before: `first`, `same_key_replacement`, `reappeared` or `manifest_fact`. |
+| `verification_status`, `fact_ids` | What approved reviewed evidence says: `unverified`, `verified`, `conflicting` (agrees on the event but not its terms; never adjusted), `contradicted` or `known_gap`. The facts involved (JSON list). |
 | `processing_status` | `supported`, `partially_supported`, `unresolved`, `not_adjusted` (meetings, buybacks) or `unrecognized`. |
 | `action_type` | Family, e.g. `cash_dividend`, `bonus`, `split`, `rights`, `demerger`, `bonus+cash_dividend`. |
 | `symbol`, `series`, `reported_isin` | The queried NSE symbol and NSE's record fields. `reported_isin` is **not** an event-time ISIN. |
 | `issuer_id`, `issuer_name_reported` | Issuer ID is always null: a company name doesn't establish an issuer. |
 | `served_isin`, `served_instrument_id`, `served_listing_id` | Today's security-master identity of the symbol NSE served the record under. Provenance only. |
-| `original_description`, `provider`, `provider_record_id`, `source_record_sha256` | NSE's subject text; `nse`; null (NSE has no record ID); hashes of the original records. |
+| `original_description`, `provider`, `provider_record_id`, `source_record_sha256` | NSE's subject text; who asserted the action (`nse`, or `issuer`/`exchange_circular`/`depository` for a reviewed fact NSE never served; never `reviewed`); null (NSE has no record ID); the original record's hash. |
 | `ex_date`, `record_date`, `book_closure_start`, `book_closure_end` | As published; null when NSE shows `-`. |
 | `payment_date`, `effective_date` | Null: NSE's action records don't give them. |
 | `announced_at`, `timestamp_confidence` | Time of the matched record-date or book-closure notice, and how exact it is: `exchange_dissemination`, `exchange_announcement_time`, `announcement_date_only` (counted from the next India day) or `lake_first_seen` (no notice matched). |
 | `announcement_category`, `announcement_seq_id`, `announcement_url`, `announcement_sha256` | The notice and its attachment link. |
-| `first_seen_at`, `last_seen_at`, `superseded_at`, `withdrawn_at` | When this lake observed the revision. |
-| `available_at`, `availability_basis` | The earliest proven time the terms were public, used by `known_at`. See below. |
+| `first_seen_at`, `last_seen_at`, `superseded_at`, `withdrawn_at` | When this lake observed the revision (lake times, not publication times). |
+| `source_available_at`, `source_availability_basis` | When the terms were public; null and `unknown` when that can't be shown. Used by `known_at`. See below. |
+| `known_at_status` | Null without `known_at`; otherwise `known`, `source_availability_unknown`, `later_revision_time_unknown` or `withdrawal_time_unknown`. |
+| `available_at`, `availability_basis` | Kept for compatibility: `source_available_at` when it is earlier than the lake's first sight, else the first sight (`lake_first_seen`). A conservative local time; `known_at` doesn't read it. |
 | `source_url`, `response_sha256`, `parser_version`, `lineage` | Where it came from, the response hash, the parser version and a JSON list of observation dates and hashes. |
 | `derivatives_note` | Equity factors never apply to F&O contracts; see below. |
 
@@ -892,8 +896,10 @@ still only current plus one previous; a pin taken before two later observations 
 
 `entitlement_id, action_id, revision, component, entitlement_type, status, status_reason,
 dividend_kind, dividend_label, symbol, series, instrument_id, listing_id, isin, identity_basis,
-ex_date, record_date, payment_date, cash_amount, currency, old_shares, new_shares, share_ratio,
-terms, available_at, record_status, withdrawn_at`.
+ex_date, window_to, record_date, payment_date, cash_amount, currency, old_shares, new_shares,
+share_ratio, terms, provider, assertion_id, verification_status, fact_ids, source_available_at,
+known_at_status, record_status, withdrawn_at`. `window_to` is set only for an approved known gap,
+whose `ex_date` is the start of the window it blocks.
 
 - `entitlement_type`: `cash_dividend`, `bonus`, `split`, `consolidation`, `rights`, `demerger`,
   `merger`, `capital_reduction`, `delisting`, `buyback`, `meeting` or `other`.
@@ -911,19 +917,41 @@ terms, available_at, record_status, withdrawn_at`.
 
 ### Information availability
 
-An ex-date is when an event takes effect, not when anyone knew about it. `available_at` is:
+An ex-date is when an event takes effect, not when anyone knew about it. `source_available_at` is:
 
 - for a first revision, the dissemination time of a record-date or book-closure notice whose text
   names the action's record date (or book-closure start) and its purpose, if one is found and
   the subject isn't marked "revised";
-- otherwise the moment this lake first observed the revision (`lake_first_seen`), so history
-  downloaded today can't appear in an earlier `known_at` query.
+- for a revision an approved fact corroborates, the publication of the fact's documents, if
+  earlier;
+- otherwise null (`unknown`). The time this lake downloaded something is never used instead.
+
+`known_at` returns the revision that was provably public at that moment. A revision counts as
+public by then when its `source_available_at` is no later, or when this lake saw it on NSE by
+then. When the public time can't be shown, the row is kept and labelled in `known_at_status`
+rather than hidden or trusted. A correction or withdrawal the lake saw later may have been public
+before `known_at`, unless NSE was seen still serving the earlier revision at or after `known_at`.
+Factors for labelled rows are unresolved, so `get_adjusted_prices` raises
+`SourceAvailabilityUnknownError` (or flags them with `on_unresolved="flag"`).
 
 The notice proves the event had been announced by then; it doesn't prove when the exact terms
-were first published (often earlier, at a board meeting). `known_at` keeps only revisions
-available by then, the revision current at that moment, and ignores later withdrawals. Map an
-availability time to the first session you could trade with `lake.next_session(available_at)`:
-the RELIANCE 2024 bonus notice came at 20:04 India time on 16-Oct-2024, so it maps to 17-Oct.
+were first published (often earlier, at a board meeting). Map an availability time to the first
+session you could trade with `lake.next_session(source_available_at)`: the RELIANCE 2024 bonus
+notice came at 20:04 India time on 16-Oct-2024, so it maps to 17-Oct.
+
+### Reviewed facts in the ledger
+
+Approved `action` facts from the packaged evidence manifest (see `dsc-evidences/README.md`)
+take part in every ledger read; `ledger.evidence_digest` names the manifest. A fact that lists
+NSE assertion IDs in `corroborates` verifies them, and its terms fill what NSE wrote as a
+percentage. If its terms differ, or none of the assertions it names were ever observed by this
+lake, the action is `conflicting` and unresolved. A fact that
+`contradicts` an assertion makes that record `contradicted` (inactive) and stands as the action
+itself. Any other fact is an action of its own, which is how events NSE no longer serves (for
+example before 2011) get into the ledger. If NSE also serves an unlinked record of the same type
+on the same ex-date, both stay unresolved (`unlinked_overlap`) until a reviewer links them: the
+same dividend is never counted twice. An approved known gap is an unresolved row over its window.
+Leads and unapproved or revoked facts are never applied.
 
 ### Conventions and factors
 
