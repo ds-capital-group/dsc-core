@@ -33,6 +33,7 @@ from nse_equity_fixtures import (
 )
 
 from dsc_datalake import (
+    ActionCoverageError,
     AmbiguousIdentityError,
     CacheMissError,
     FetchFailedError,
@@ -586,11 +587,22 @@ def test_raw_prices_stay_unchanged_and_feed_the_existing_factor_engine(
     with pytest.raises(IncompatibleAdjustmentError, match="raw_prices_for_adjustment"):
         lake.get_adjusted_prices("ACME", WEEK[0], WEEK[-1], prices=bars, price_basis="raw")
     raw = raw_prices_for_adjustment(bars)
+    with pytest.raises(ActionCoverageError, match="exchange_ledger_only"):
+        lake.get_adjusted_prices(
+            "ACME", WEEK[0], WEEK[-1], prices=raw, price_basis="raw", convention="split_adjusted"
+        )
     adjusted = lake.get_adjusted_prices(
-        "ACME", WEEK[0], WEEK[-1], prices=raw, price_basis="raw", convention="split_adjusted"
+        "ACME",
+        WEEK[0],
+        WEEK[-1],
+        prices=raw,
+        price_basis="raw",
+        convention="split_adjusted",
+        on_unverified_coverage="flag",
     )
     assert adjusted["adj_close"].tolist() == [100.0] * 5
     assert adjusted["close"].tolist() == [200.0] * 3 + [100.0] * 2
+    assert set(adjusted["action_coverage"]) == {"exchange_ledger_only"}
     pd.testing.assert_frame_equal(bars, before)  # the query result itself is untouched
     assert bars.set_index("date").loc["2024-07-08", "quality_flags"] == "large_move"
     with pytest.raises(IncompatibleAdjustmentError):

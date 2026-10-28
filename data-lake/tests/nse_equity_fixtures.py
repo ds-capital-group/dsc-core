@@ -11,9 +11,16 @@ import pandas as pd
 from corporate_action_fixtures import FakeHttp
 from nse_calendar_fixtures import CLEARING_2024, TRADING_2024, master_json
 
-from dsc_datalake.datasets import exchange_calendar, nse_cm_bhavcopy
+from dsc_datalake.datasets import (
+    corporate_action_notices,
+    corporate_action_observation_log,
+    corporate_action_observations,
+    exchange_calendar,
+    nse_cm_bhavcopy,
+)
 from dsc_datalake.datasets.security_master import clean_isin
 from dsc_datalake.sources.nse_bhavcopy import NseBhavcopySource, bhavcopy_url
+from dsc_datalake.sources.nse_corporate_actions import NseCorporateActionSource
 from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource, master_url
 
 
@@ -151,9 +158,13 @@ class CalendarFiles:
         return value
 
 
-def equity_lake(make_lake, clock, http, calendar_files):
-    """A lake with only the real calendar and bhavcopy datasets and sources, offline."""
-    lake = make_lake()
+def equity_lake(make_lake, clock, http, calendar_files, *, listing=None, **options):
+    """A lake with only the real calendar and bhavcopy datasets and sources, offline.
+
+    `listing` ({ticker: [{"series", "isin"}]}) also adds NSE corporate actions over `http`;
+    other options (e.g. `equity_evidence`) go to the lake.
+    """
+    lake = make_lake(**options)
     calendar = NseExchangeCalendarSource(first_retry_wait_seconds=0)
     calendar._download = calendar_files
     lake.add_dataset(exchange_calendar, calendar)
@@ -161,4 +172,14 @@ def equity_lake(make_lake, clock, http, calendar_files):
         nse_cm_bhavcopy,
         NseBhavcopySource(calendar=lake._cm_session_row, clock=clock, http=http),
     )
+    if listing is not None:
+        actions = NseCorporateActionSource(
+            listing=lambda ticker: listing.get(ticker, []), clock=clock, http=http
+        )
+        for dataset in (
+            corporate_action_observations,
+            corporate_action_notices,
+            corporate_action_observation_log,
+        ):
+            lake.add_dataset(dataset, actions)
     return lake

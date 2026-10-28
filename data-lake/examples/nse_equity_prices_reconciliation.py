@@ -347,6 +347,7 @@ def main(output: str, root: str | None = None) -> None:
             prices=raw_prices_for_adjustment(bars),
             price_basis="raw",
             convention="split_adjusted",
+            on_unverified_coverage="flag",
         )
         case["split_adjusted_close"] = {
             str(r.date.date()): round(r.adj_close, 4) for r in adjusted.itertuples()

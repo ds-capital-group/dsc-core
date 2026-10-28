@@ -1,0 +1,20 @@
+# NSE CM bhavcopy publication rule: auto sign-off
+
+Owner: Devesh Shah (@devesh2003)
+Recorded: 2026-10-28
+
+NSE does not publish a timestamp for each CM bhavcopy file, and no NSE document reviewed for
+DSC-44 states when a session's file becomes public. The owner has directed that the rule
+below is signed off automatically (auto_signoff) rather than proven from an exchange document.
+
+Rule: the NSE CM bhavcopy for a session is treated as public from 00:00 India time on the day
+after the session (next_india_day_after_session), for sessions from 1994-11-03 to 2099-12-31.
+
+Why it is acceptable: NSE normally posts the file on the evening of the session, so midnight
+of the next India day is later than the usual posting time. A known_at backtest using this
+rule cannot see a bar earlier than it was public on a normal day. It can be wrong on days NSE
+posted the file late (after midnight), which this rule does not detect.
+
+This is an assumption, not evidence. Replace it by appending an evidence-backed
+publication_rule fact and a revocation of this one if an NSE document or archived
+timestamps are found.

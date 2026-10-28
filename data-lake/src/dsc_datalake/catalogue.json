@@ -283,7 +283,7 @@
         "frequency": "On-demand per symbol, at most one observation per India day; no scheduled refresh",
         "latency": null,
         "effective_at": "ex_date (else record_date, else book_closure_start) as published; never used as an announcement time",
-        "available_at": "Derived on read: matched record-date/book-closure notice dissemination time for first revisions, else the lake's first observation (lake_first_seen)",
+        "available_at": "source_available_at, derived on read: matched record-date/book-closure notice dissemination time for first revisions, or the publication of a corroborating reviewed fact; otherwise null (unknown). first_seen_at is a lake time and only an upper bound",
         "revision": "Current plus one previous committed group revision; action corrections and withdrawals are derived event facts across stored observation days",
         "snapshot": "snapshot_id/as_of supported within existing two-version retention; expired pins fail",
         "lineage": "Original JSON records with record_sha256 and response_sha256; both API responses archived base64 with URLs and SHA-256 in each receipt",
@@ -343,7 +343,7 @@
       "prohibited_uses": [
         "No completeness claim: only requested symbols are observed, NSE serves history under the current symbol only, and coverage before about 2005 or for SME/BSE/ETF/REIT listings is not established.",
         "Rights issues, demergers, mergers, capital reductions, delistings, percent-of-face-value dividends and unrecognized subjects stay unresolved without reviewed terms; adjusted series raise or flag continuity breaks there.",
-        "Do not treat available_at from lake_first_seen as provider publication time; point-in-time studies before the lake's first observation rely only on matched record-date/book-closure notices.",
+        "Rows whose source_available_at is unknown are labelled in known_at_status and block adjusted prices under known_at; point-in-time studies before the lake's first observation rely on matched notices or reviewed facts.",
         "Do not infer event-time identity from reported_isin, face_value or today's security master; use the ex-date bhavcopy ISIN where verify_identity was requested.",
         "Do not apply these equity factors to futures or options contracts.",
         "Payment dates, fractional-entitlement cash and tax treatment are unknown; portfolio cash timing is not supported.",
@@ -417,7 +417,7 @@
       "prohibited_uses": [
         "No completeness claim: only requested symbols are observed, NSE serves history under the current symbol only, and coverage before about 2005 or for SME/BSE/ETF/REIT listings is not established.",
         "Rights issues, demergers, mergers, capital reductions, delistings, percent-of-face-value dividends and unrecognized subjects stay unresolved without reviewed terms; adjusted series raise or flag continuity breaks there.",
-        "Do not treat available_at from lake_first_seen as provider publication time; point-in-time studies before the lake's first observation rely only on matched record-date/book-closure notices.",
+        "Rows whose source_available_at is unknown are labelled in known_at_status and block adjusted prices under known_at; point-in-time studies before the lake's first observation rely on matched notices or reviewed facts.",
         "Do not infer event-time identity from reported_isin, face_value or today's security master; use the ex-date bhavcopy ISIN where verify_identity was requested.",
         "Do not apply these equity factors to futures or options contracts.",
         "Payment dates, fractional-entitlement cash and tax treatment are unknown; portfolio cash timing is not supported.",
@@ -481,7 +481,7 @@
       "prohibited_uses": [
         "No completeness claim: only requested symbols are observed, NSE serves history under the current symbol only, and coverage before about 2005 or for SME/BSE/ETF/REIT listings is not established.",
         "Rights issues, demergers, mergers, capital reductions, delistings, percent-of-face-value dividends and unrecognized subjects stay unresolved without reviewed terms; adjusted series raise or flag continuity breaks there.",
-        "Do not treat available_at from lake_first_seen as provider publication time; point-in-time studies before the lake's first observation rely only on matched record-date/book-closure notices.",
+        "Rows whose source_available_at is unknown are labelled in known_at_status and block adjusted prices under known_at; point-in-time studies before the lake's first observation rely on matched notices or reviewed facts.",
         "Do not infer event-time identity from reported_isin, face_value or today's security master; use the ex-date bhavcopy ISIN where verify_identity was requested.",
         "Do not apply these equity factors to futures or options contracts.",
         "Payment dates, fractional-entitlement cash and tax treatment are unknown; portfolio cash timing is not supported.",
@@ -569,7 +569,7 @@
         "source": "yahoo_finance (existing adapter). Official unadjusted NSE bars are the separate nse_equity_daily_prices query, never this dataset relabelled",
         "source_capabilities": "Daily date ranges by symbol; prices/actions fetched together; continuity/overlap integrity checks on misses",
         "calendar": "Asia/Kolkata daily completeness cutoff 18:30, delayed for NSE symbols until the exchange_calendar CM session close plus 3 hours when reviewed evidence exists; never advanced",
-        "schema_version": 1,
+        "schema_version": 2,
         "coverage": null,
         "frequency": "daily (1d) only in initial delivery; intraday/tick data deferred",
         "latency": null,
@@ -580,9 +580,9 @@
         "lineage": null,
         "license": null,
         "cost": null,
-        "quality_status": "Schema and row checks implemented; provider reconciliation not accepted",
+        "quality_status": "Schema and row checks implemented; rows matching an approved provider_defect fingerprint are dropped on read (or marked with quarantine=\"keep\"); provider reconciliation not accepted",
         "storage": "stock_daily_prices/yahoo_finance/<escaped-symbol>/data-<month>-<id>.parquet; shared _revisions manifest and provenance receipts",
-        "consumer_api": "DataLake.get(\"stock_daily_prices\", keys=..., start=..., end=...)",
+        "consumer_api": "DataLake.get(\"stock_daily_prices\", keys=..., start=..., end=...); DataLake.get_yahoo_prices (get_stock_prices is a deprecated alias of get_equity_prices since 0.2.0); DataLake.provider_defects",
         "price_basis": "provider_adjusted (Yahoo split/bonus and some rights/demerger factors); not exchange raw",
         "kind": "raw",
         "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
@@ -675,20 +675,20 @@
           "series"
         ],
         "units": "INR per share prices; volume in shares; turnover in INR; trades as a count",
-        "coverage": "Only requested sessions. Sampled 17 query sessions 2023-07-10 to 2025-04-09 for 6 securities plus a 12-file format audit 2005-2026; 2015-present is a target, not a verified completeness claim",
+        "coverage": "Only requested sessions. Sampled 17 query sessions 2023-07-10 to 2025-04-09 for 6 securities plus a 12-file format audit 2005-2026; 2015-present is a target, not a verified completeness claim. DSC-44: RELIANCE reconciled over 11 three-session windows around every NSE-served action 2017-2025 (0 differences); accepted window empty because no coverage, census or identity alias is approved, so every adjusted row is exchange_ledger_only or unverified. Pre-2011 rows need approved aliases; 2020 rights and 2023 JFSL demerger are continuity breaks; pre-2005 dividends, the 1997 bonus and the 2006 demerger are archived leads or gaps, not applied",
         "frequency": "daily (1d) end-of-day only",
         "latency": "After the session close plus a 3-hour assumed publication lag and 18:30 India time; NSE's actual publication time is not recorded",
         "effective_at": "Session date (India)",
         "available_at": "Lake commit time of the session file revision (lake_commit); no verified NSE publication time",
         "fetched_at": "UTC receipt time; never a substitute for available_at",
         "revision": "Per-session nse_cm_bhavcopy revisions, current plus one previous",
-        "snapshot": "snapshot_nse_equity_prices pins every stored session in a range plus the CM calendar; as_of resolves each session and the calendar; expired parts raise HistoryUnavailableError",
+        "snapshot": "snapshot_nse_equity_prices pins every stored session in a range plus the CM calendar; snapshot_adjusted_equity_prices also pins corporate-action observations, the evidence facts used, rule versions, convention, anchor and caller terms; as_of resolves each session and the calendar; expired or mismatched parts raise HistoryUnavailableError",
         "lineage": "Every bar carries evidence_url, evidence_sha256 (original zip) and revision_id; receipts retain the original zip while the revision is retained",
         "license": null,
         "cost": "No displayed download charge; NSE terms restrict automated collection and simulation use",
         "quality_status": "Schema, identity and price checks; quality_flags for sentinels, out-of-range, large moves and continuity; reconciled sample has zero differences against sec_bhavdata_full and Yahoo (splits undone)",
         "storage": "No storage of its own; reads nse_cm_bhavcopy/nse_bhavcopy/<session>/ items",
-        "consumer_api": "DataLake.get_nse_equity_prices, DataLake.nse_equity_coverage, DataLake.snapshot_nse_equity_prices, raw_prices_for_adjustment",
+        "consumer_api": "DataLake.get_equity_prices (canonical: one row per query and date, optional adjustment with action_coverage), DataLake.snapshot_adjusted_equity_prices, DataLake.get_nse_equity_prices, DataLake.nse_equity_coverage, DataLake.snapshot_nse_equity_prices, raw_prices_for_adjustment",
         "price_basis": "raw (official, unadjusted NSE prices)",
         "missing_data_policy": "Closed days skipped; missing archives on open days, HTTP failures and invalid files raise and store nothing; calendar-unknown days without a file are reported unresolved; absent instruments and zero/blank prices are never filled",
         "fetch_policy": "on_demand"
@@ -701,13 +701,17 @@
         "reconciliation": "docs/evidence/dsc-31-nse-equity-prices-sample.json",
         "quality_checks": "tests/test_nse_equity_prices.py",
         "snapshot_reproduction": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections",
-        "as_of_query": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections"
+        "as_of_query": "tests/test_nse_equity_prices.py::test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections",
+        "dsc44_reconciliation": "docs/evidence/dsc-44-reliance-equity-prices.json",
+        "dsc44_contract_tests": "tests/test_equity_prices.py"
       },
       "prohibited_uses": [
         "Not a survivorship-free universe: only requested identifiers are returned, and absence from a file does not prove suspension or delisting.",
         "No point-in-time claim that the lake knew a bar before available_at (its own commit time).",
         "Not for SME, BSE, ETF, debt, derivatives or intraday use.",
-        "No commercial, redistribution, automated-collection or simulation rights are established; see the NSE terms recorded in docs/catalogue.md."
+        "No commercial, redistribution, automated-collection or simulation rights are established; see the NSE terms recorded in docs/catalogue.md.",
+        "Adjusted series are not verified anywhere until reviewed coverage, census and identity facts are approved by a named owner and approvers (dsc-evidences/README.md); exchange_ledger_only rows can miss actions NSE doesn't serve.",
+        "No known_at research on these rows until a bhavcopy publication rule is approved; the lake's download time is never a publication time."
       ]
     },
     {

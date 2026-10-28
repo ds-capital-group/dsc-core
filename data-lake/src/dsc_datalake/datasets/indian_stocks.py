@@ -26,6 +26,7 @@ from dsc_datalake.checks import (
 )
 from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
 from dsc_datalake.datasets.dividend_adjustment import adjust_for_dividends
+from dsc_datalake.datasets.provider_defects import QUARANTINE_CHOICES, quarantine
 
 STOCK_DAILY_PRICES = "stock_daily_prices"
 STOCK_CORPORATE_ACTIONS = "stock_corporate_actions"
@@ -97,14 +98,21 @@ def adjust_prices_after_read(prices: pd.DataFrame, request: ReadRequest) -> pd.D
     """Handles the `adjust` option of `lake.get("stock_daily_prices", ...)`.
 
     adjust="none" (the default) returns Yahoo's prices, which already include splits and bonus
-    issues. adjust="total_return" also adjusts for dividends.
+    issues. adjust="total_return" also adjusts for dividends. Rows matching an approved Yahoo
+    defect are dropped first, or kept and marked with quarantine="keep" (see provider_defects).
     """
     options = dict(request.options)
     adjust = options.pop("adjust", "none")
+    mode = options.pop("quarantine", "drop")
     if options:
         raise TypeError(f"{STOCK_DAILY_PRICES} doesn't take these options: {sorted(options)}")
     if adjust not in ADJUST_CHOICES:
         raise ValueError(f"adjust must be one of {ADJUST_CHOICES}, not {adjust!r}")
+    evidence = getattr(request.lake, "equity_evidence", None)
+    if evidence is not None:
+        prices = quarantine(prices, evidence, mode)
+    elif mode not in QUARANTINE_CHOICES:
+        raise ValueError(f"quarantine must be one of {QUARANTINE_CHOICES}, not {mode!r}")
     if adjust == "none" or prices.empty:
         prices.attrs["price_basis"] = PRICE_BASIS[adjust]
         return prices
@@ -121,6 +129,8 @@ def adjust_prices_after_read(prices: pd.DataFrame, request: ReadRequest) -> pd.D
     )
     adjusted = adjust_for_dividends(prices, actions)
     adjusted.attrs["price_basis"] = PRICE_BASIS[adjust]
+    if "defects" in prices.attrs:
+        adjusted.attrs["defects"] = prices.attrs["defects"]
     return adjusted
 
 
@@ -144,6 +154,7 @@ stock_daily_prices = Dataset(
     key_columns=["symbol"],
     unique_columns=["symbol", "date"],
     cache_mode=CacheMode.DATE_RANGE,
+    version=2,
     date_column="date",
     market_timezone=INDIA_TIMEZONE,
     day_complete_at=DAY_COMPLETE_AT,

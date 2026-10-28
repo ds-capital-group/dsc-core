@@ -18,10 +18,18 @@ from dsc_datalake.datasets.adjustment_factors import (
 from dsc_datalake.datasets.corporate_actions import (
     PARSER_VERSION,
     CorporateActionLedger,
+    EvidenceRef,
+    HolderEvent,
+    PortfolioEntitlementTerms,
+    PriceAdjustmentTerms,
     ReviewedTerms,
+    TaxBasisAllocation,
     build_ledger,
     parse_subject,
 )
+from dsc_datalake.datasets.equity_coverage import COVERAGE_VERSION, ActionCoverageError
+from dsc_datalake.datasets.equity_identity import IDENTITY_VERSION
+from dsc_datalake.datasets.equity_prices import MigrationError
 from dsc_datalake.datasets.exchange_calendar import (
     ExpiryAdjustment,
     NextSession,
@@ -56,6 +64,7 @@ from dsc_datalake.datasets.security_master import (
     UnknownIdentityError,
     resolve_security,
 )
+from dsc_datalake.evidence import EquityEvidence, EvidenceError, load_equity_evidence
 from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.revisions import DataIntegrityError, HistoryUnavailableError
 from dsc_datalake.settings import Settings
@@ -67,8 +76,9 @@ from dsc_datalake.sources.source import (
     TemporarySourceError,
     UnknownKeyError,
 )
+from dsc_datalake.temporal import SourceAvailabilityUnknownError
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "CONVENTIONS",
@@ -76,10 +86,23 @@ __all__ = [
     "PARSER_VERSION",
     "CorporateActionLedger",
     "ReviewedTerms",
+    "PriceAdjustmentTerms",
+    "HolderEvent",
+    "PortfolioEntitlementTerms",
+    "TaxBasisAllocation",
+    "EvidenceRef",
+    "COVERAGE_VERSION",
+    "IDENTITY_VERSION",
+    "ActionCoverageError",
+    "MigrationError",
     "IncompatibleAdjustmentError",
     "UnresolvedAdjustmentError",
     "adjust_prices",
     "build_ledger",
+    "EquityEvidence",
+    "EvidenceError",
+    "load_equity_evidence",
+    "SourceAvailabilityUnknownError",
     "compare_provider_actions",
     "event_factors",
     "holding_entitlements",

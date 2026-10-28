@@ -12,9 +12,11 @@ returns it.
 
 from __future__ import annotations
 
+import json
 import math
 import numbers
 import threading
+import warnings
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -30,8 +32,12 @@ from dsc_datalake.dataset import NAME_PATTERN, Dataset, ReadRequest, key_label
 from dsc_datalake.datasets import STOCK_DAILY_PRICES
 from dsc_datalake.datasets import add_built_in_datasets as add_built_ins
 from dsc_datalake.datasets.adjustment_factors import (
+    CONVENTIONS,
+    FACTOR_VERSION,
+    add_factor_context,
     adjust_prices,
     event_factors,
+    merge_terms,
     reference_prices,
 )
 from dsc_datalake.datasets.corporate_actions import (
@@ -39,10 +45,45 @@ from dsc_datalake.datasets.corporate_actions import (
     CORPORATE_ACTION_NOTICES,
     CORPORATE_ACTION_OBSERVATION_LOG,
     CORPORATE_ACTION_OBSERVATIONS,
+    PARSER_VERSION,
     CorporateActionLedger,
+    PriceAdjustmentTerms,
     ReviewedTerms,
     build_ledger,
     empty_ledger,
+    fact_symbol,
+)
+from dsc_datalake.datasets.equity_coverage import (
+    COVERAGE_VERSION,
+    ActionCoverageError,
+    coverage_windows,
+    factor_availability,
+    row_coverage,
+)
+from dsc_datalake.datasets.equity_identity import (
+    IDENTITY_VERSION,
+    aliases_on,
+    identity_aliases,
+    lineage_of,
+    lineage_table,
+    security_lineages,
+    session_facts,
+)
+from dsc_datalake.datasets.equity_prices import (
+    ADJUSTED_COLUMNS,
+    ADJUSTED_EQUITY_PRICES,
+    ADJUSTMENTS,
+    EQUITY_PRICES,
+    SERIES_PRIORITY,
+    MigrationError,
+    add_identity_columns,
+    add_source_times,
+    apply_known_at,
+    bridge_lineages,
+    check_identifiers,
+    flag_after_skipped,
+    select_series,
+    terms_digest,
 )
 from dsc_datalake.datasets.exchange_calendar import (
     DEFAULT_PUBLICATION_LAG,
@@ -156,8 +197,10 @@ from dsc_datalake.datasets.security_master import (
     SecurityIdentity,
     UnknownIdentityError,
     resolve_security,
+    security_id,
 )
 from dsc_datalake.date_ranges import to_date
+from dsc_datalake.evidence.manifest import EquityEvidence, EvidenceError, load_equity_evidence
 from dsc_datalake.registry import load_registry, unresolved_governance
 from dsc_datalake.revisions import HistoryUnavailableError, IncompatibleVersionError
 from dsc_datalake.settings import Settings
@@ -179,6 +222,7 @@ from dsc_datalake.sources.nse_fo_evidence import REVIEWED_THROUGH as FO_REVIEWED
 from dsc_datalake.sources.source import Source, SourceError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
+from dsc_datalake.temporal import to_utc
 
 Keys = str | dict[str, str] | Iterable[str | dict[str, str]] | None
 
@@ -194,6 +238,7 @@ class DataLake:
         storage: Storage | None = None,
         clock: Callable[[], datetime] | None = None,
         add_built_in_datasets: bool = True,
+        equity_evidence: EquityEvidence | None = None,
     ):
         """
         Args:
@@ -202,6 +247,8 @@ class DataLake:
             storage: Where to store files. Defaults to LocalStorage in `root`.
             clock: Returns the current time. Only tests need to change this.
             add_built_in_datasets: Add the Indian stock datasets that come with the lake.
+            equity_evidence: Reviewed equity evidence. Defaults to the manifest packaged with
+                the library; only tests and evidence reviewers need to change this.
         """
         settings = settings or Settings.from_environment()
         if root is not None:
@@ -211,6 +258,7 @@ class DataLake:
             settings.root, lock_timeout_seconds=settings.lock_timeout_seconds
         )
         self._clock = clock or _utc_now
+        self._equity_evidence = equity_evidence
         self._cache = Cache(self.storage, settings, self._clock, self._session_close)
         self._datasets: dict[str, tuple[Dataset, Source]] = {}
         self._warned: set[tuple] = set()
@@ -220,6 +268,13 @@ class DataLake:
 
     def __repr__(self) -> str:
         return f"DataLake({self.storage!r})"
+
+    @property
+    def equity_evidence(self) -> EquityEvidence:
+        """The reviewed equity evidence this lake applies (see docs/implementation.md)."""
+        if self._equity_evidence is None:
+            self._equity_evidence = load_equity_evidence()
+        return self._equity_evidence
 
     # ----- Datasets -----
 
@@ -341,18 +396,86 @@ class DataLake:
         end: str | date,
         *,
         adjust: str = "none",
+        quarantine: str | None = None,
+        cache: str = "normal",
+        on_error: str = "raise",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+        **options: Any,
+    ) -> pd.DataFrame:
+        """Deprecated: use `get_equity_prices` (NSE) or `get_yahoo_prices` (Yahoo, BSE).
+
+        NSE symbols are answered by `get_equity_prices`. `adjust="none"` used to mean Yahoo's
+        split- and bonus-adjusted prices, so it maps to "split_adjusted"; the convention names
+        ("split_adjusted", "special_dividend_adjusted", "total_return") pass through.
+        `close` is now the raw NSE close and the adjusted values are in `adj_close` etc.;
+        `symbol` is the bare NSE ticker ("RELIANCE", not "NSE:RELIANCE") and `query` keys the
+        rows. Warns with FutureWarning, which Python always shows. Other keyword arguments go
+        to `get_equity_prices`. BSE symbols, `quarantine` and `as_of` are Yahoo-only and raise
+        MigrationError, as do Yahoo snapshot IDs.
+        """
+        names = [symbols] if isinstance(symbols, str | dict) else list(symbols or [])
+        names = [name["symbol"] if isinstance(name, dict) else str(name) for name in names]
+        bse = sorted({name for name in names if clean_symbol(name).startswith("BSE:")})
+        if bse:
+            raise MigrationError(
+                f"get_stock_prices now serves NSE bhavcopy prices; {bse} are BSE symbols. "
+                "Use get_yahoo_prices for BSE (see Migrating to get_equity_prices in "
+                "docs/usage.md)"
+            )
+        for name, value in (("quarantine", quarantine), ("as_of", as_of)):
+            if value is not None:
+                raise MigrationError(
+                    f"{name}= is a Yahoo option; use get_yahoo_prices, or known_at/snapshot_id "
+                    "with get_equity_prices"
+                )
+        conventions = {"none": "split_adjusted"} | {name: name for name in CONVENTIONS}
+        if adjust not in conventions:
+            raise ValueError(f"adjust must be one of {tuple(conventions)}, not {adjust!r}")
+        warnings.warn(
+            "get_stock_prices is deprecated and now returns get_equity_prices(adjust="
+            f"{conventions[adjust]!r}): `close` is the raw NSE close, adjusted values are in "
+            "`adj_close`, `symbol` is the bare NSE ticker and `query` keys the rows. Call "
+            "get_equity_prices, or get_yahoo_prices for the old Yahoo data",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return self.get_equity_prices(
+            names,
+            start,
+            end,
+            adjust=conventions[adjust],
+            cache=cache,
+            on_error=on_error,
+            snapshot_id=snapshot_id,
+            **options,
+        )
+
+    def get_yahoo_prices(
+        self,
+        symbols: Keys,
+        start: str | date,
+        end: str | date,
+        *,
+        adjust: str = "none",
+        quarantine: str = "drop",
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
     ) -> pd.DataFrame:
-        """Daily prices for Indian stocks: a shortcut for `get("stock_daily_prices", ...)`.
+        """Yahoo daily prices for Indian stocks: a shortcut for `get("stock_daily_prices", ...)`.
+
+        Not the canonical NSE series (see `get_equity_prices`); use it for BSE symbols or to
+        compare with Yahoo.
 
         Args:
             symbols: e.g. ["RELIANCE", "TCS", "BSE:INFY"]. Without an exchange, NSE is used.
             start, end: First and last day wanted, both included.
             adjust: "none" gives Yahoo's prices, which already include splits and bonus issues.
                 "total_return" also adjusts for dividends.
+            quarantine: "drop" leaves out rows matching an approved Yahoo defect; "keep" keeps
+                them with `provider_defect` naming the fact. `attrs["defects"]` lists both.
             cache, on_error: As for `get`.
         """
         return self.get(
@@ -363,9 +486,26 @@ class DataLake:
             cache=cache,
             on_error=on_error,
             adjust=adjust,
+            quarantine=quarantine,
             snapshot_id=snapshot_id,
             as_of=as_of,
         )
+
+    def provider_defects(
+        self,
+        symbols: Keys,
+        start: str | date,
+        end: str | date,
+        *,
+        cache: str = "normal",
+    ) -> pd.DataFrame:
+        """Approved Yahoo defects for these symbols and dates, and whether each still applies.
+
+        One row per defect whose date is stored: `dropped` when the row still matches the
+        fingerprint, `not_reproduced` when Yahoo has since changed it (review the fact).
+        """
+        prices = self.get_yahoo_prices(symbols, start, end, quarantine="drop", cache=cache)
+        return prices.attrs["defects"]
 
     def get_security_master(
         self,
@@ -533,7 +673,7 @@ class DataLake:
         if any(not name.startswith("NSE:") for name in cleaned):
             raise ValueError("daily_completeness uses the NSE calendar; pass NSE symbols only")
         calendar = self.get_exchange_calendar(start, end, segments=segment, cache=cache)
-        bars = self.get_stock_prices(cleaned, start, end, cache=cache)
+        bars = self.get_yahoo_prices(cleaned, start, end, cache=cache)
         return daily_completeness(
             calendar,
             bars,
@@ -557,6 +697,7 @@ class DataLake:
         on_error: str = "raise",
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
+        evidence: EquityEvidence | None = None,
     ) -> CorporateActionLedger:
         """NSE corporate actions and entitlements whose ex-date falls in [start, end].
 
@@ -566,6 +707,8 @@ class DataLake:
         window is answered from what's stored. `cache="refresh"` re-observes today to pick up
         corrections deliberately. `known_at` hides what wasn't available yet; `as_of` and
         `snapshot_id` pick the lake's own retained revisions. Never fetches for those.
+        Approved reviewed facts apply (see docs/usage.md); `evidence` replaces the packaged
+        manifest, for reproducing pins.
         """
         observations, source = self._find(CORPORATE_ACTION_OBSERVATIONS)
         group = self._group(observations, source)
@@ -622,17 +765,26 @@ class DataLake:
             frames.append(stored[CORPORATE_ACTION_OBSERVATIONS])
             notices.append(stored[CORPORATE_ACTION_NOTICES])
             logs.append(stored[CORPORATE_ACTION_OBSERVATION_LOG])
+        evidence = evidence or self.equity_evidence
+        wanted = {key["symbol"] for key in keys}
+        facts = [
+            fact
+            for fact in (*evidence.facts("action"), *evidence.gaps("action"))
+            if fact_symbol(fact) in wanted
+        ]
         frames = [f for f in frames if not f.empty]
-        if not frames:
-            return empty_ledger()
+        if not frames and not facts:
+            return empty_ledger(evidence.digest)
         notice_frames = [f for f in notices if not f.empty]
         log_frames = [f for f in logs if not f.empty]
         ledger = build_ledger(
-            pd.concat(frames, ignore_index=True),
-            pd.concat(notice_frames, ignore_index=True) if notice_frames else notices[0],
+            pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(),
+            pd.concat(notice_frames, ignore_index=True) if notice_frames else pd.DataFrame(),
             pd.concat(log_frames, ignore_index=True) if log_frames else None,
             known_at=known_at,
             include_history=include_history,
+            facts=facts,
+            evidence_digest=evidence.digest,
         )
         actions = ledger.actions
         when = (
@@ -650,7 +802,7 @@ class DataLake:
                 actions.set_index(["action_id", "revision"]).index
             )
         ].reset_index(drop=True)
-        return CorporateActionLedger(actions, rows)
+        return CorporateActionLedger(actions, rows, ledger.evidence_digest)
 
     def get_bhavcopy(
         self,
@@ -840,6 +992,360 @@ class DataLake:
             sessions=sessions,
         )
 
+    # ----- Canonical equity prices -----
+
+    def get_equity_prices(
+        self,
+        identifiers: str | Iterable[str],
+        start: str | date,
+        end: str | date,
+        *,
+        adjust: str = "none",
+        by: str = "symbol",
+        series_priority: Iterable[str] = SERIES_PRIORITY,
+        anchor: str | date | None = None,
+        known_at: str | datetime | None = None,
+        reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
+        on_unresolved: str = "raise",
+        on_unverified_coverage: str = "raise",
+        cache: str = "normal",
+        on_error: str = "raise",
+        snapshot_id: str | None = None,
+    ) -> pd.DataFrame:
+        """Canonical NSE daily equity prices: one row per (query, date), optionally adjusted.
+
+        Official bhavcopy bars only (BSE symbols raise MigrationError). The series of each row
+        follows `series_priority`; `lineage_id` ties ISIN changes approved as one security.
+        `source_available_at` is when NSE published the session file under the approved
+        publication rule (unknown otherwise); `lake_committed_at` is when this lake stored it.
+        With `known_at`, bars and factors not provably public then are left out, and unknown
+        times raise SourceAvailabilityUnknownError (or are labelled with on_unresolved="flag").
+
+        `adjust` is "none" or a convention ("split_adjusted", "special_dividend_adjusted",
+        "total_return"), anchored at `anchor` (default: each query's last bar). Adjusted rows
+        carry `action_coverage`; rows not `verified` over their request horizon raise
+        ActionCoverageError unless `on_unverified_coverage="flag"`. `snapshot_id` takes a pin
+        from `snapshot_adjusted_equity_prices` (or, for adjust="none",
+        `snapshot_nse_equity_prices`). See docs/usage.md for every column.
+        """
+        if adjust not in ADJUSTMENTS:
+            raise ValueError(f"adjust must be one of {ADJUSTMENTS}, not {adjust!r}")
+        for name, value in (
+            ("on_unresolved", on_unresolved),
+            ("on_unverified_coverage", on_unverified_coverage),
+        ):
+            if value not in ("raise", "flag"):
+                raise ValueError(f"{name} must be 'raise' or 'flag'")
+        if on_error not in ("raise", "skip"):
+            raise ValueError("on_error must be 'raise' or 'skip'")
+        check_identifiers(identifiers, by)
+        priority = tuple(normalize_series(tuple(series_priority)))
+        terms = list(reviewed_terms)
+        price_pin = ca_pin = ref_pin = None
+        evidence = self.equity_evidence
+        if snapshot_id is not None:
+            price_pin, ca_pin, ref_pin, evidence = self._read_equity_pin(
+                snapshot_id, adjust=adjust, anchor=anchor, reviewed_terms=terms
+            )
+        run = self._nse_equity_run(
+            identifiers,
+            start,
+            end,
+            by=by,
+            series=priority,
+            probe_unknown_weekends=False,
+            cache="offline" if snapshot_id else cache,
+            snapshot_id=price_pin,
+            as_of=None,
+            evidence=evidence,
+        )
+        sessions = run["sessions"]
+        failed = sessions[sessions["file_status"].isin(FAILED_STATUSES)]
+        if not failed.empty and on_error == "raise":
+            raise _session_failure(failed, run["errors"])
+        presence = run["presence"]
+        no_isin = presence[presence["instrument_status"] == "isin_not_in_file"]
+        if not no_isin.empty and on_unresolved == "raise":
+            raise UnknownIdentityError(
+                f"{no_isin['date'].nunique()} session file(s) have no ISIN column (NSE files "
+                f"before 22-Jun-2011) and no approved alias names {sorted(set(no_isin['query']))}"
+                "; pass on_unresolved='flag' to keep those rows labelled unresolved"
+            )
+        lineages = security_lineages(evidence)
+        table = lineage_table(lineages)
+        bars = run["bars"]
+        if on_unresolved == "raise":
+            check_identity(bars, run["by"], table, unresolved_option="on_unresolved='flag'")
+        bars = select_series(bars, priority)
+        bars = bridge_lineages(add_identity_columns(bars, table), table)
+        bars, used = add_source_times(bars, evidence)
+        used |= run["used_facts"]
+        moment = to_utc(known_at) if known_at is not None else None
+        bars = apply_known_at(bars, moment, on_unresolved)
+        skipped = sorted(str(d.date()) for d in failed["date"])
+        bars = flag_after_skipped(bars, failed["date"])
+        ledger_symbols: list[str] = []
+        if adjust != "none":
+            parts = []
+            windows = coverage_windows(evidence, table)
+            for _, group in bars.groupby("query", sort=False):
+                adjusted, symbol, ids = self._adjust_equity_query(
+                    group.sort_values("date"),
+                    adjust=adjust,
+                    anchor=anchor,
+                    known_at=known_at,
+                    reviewed_terms=terms,
+                    on_unresolved=on_unresolved,
+                    cache="offline" if snapshot_id else cache,
+                    on_error=on_error,
+                    ca_pin=ca_pin,
+                    ref_pin=ref_pin,
+                    evidence=evidence,
+                    windows=windows,
+                    sessions=sessions,
+                    skipped=failed["date"],
+                    table=table,
+                )
+                parts.append(adjusted)
+                used |= ids
+                if symbol:
+                    ledger_symbols.append(symbol)
+            bars = (
+                pd.concat(parts, ignore_index=True)
+                if parts
+                else bars.reindex(columns=[*bars.columns, *ADJUSTED_COLUMNS])
+            )
+            for ids in bars["coverage_fact_ids"].dropna():
+                used.update(i for i in ids.split(";") if i)
+            uncovered = bars[bars["action_coverage"] != "verified"]
+            if not uncovered.empty and on_unverified_coverage == "raise":
+                raise ActionCoverageError(uncovered)
+        bars = bars.reset_index(drop=True)
+        bars.attrs.update(
+            dsc_frame=EQUITY_PRICES,
+            price_basis="raw" if adjust == "none" else "lake_adjusted",
+            adjust=adjust,
+            evidence_digest=evidence.digest,
+            evidence_facts=evidence.used(used),
+            versions=self._equity_versions(),
+            skipped_sessions=skipped,
+            ledger_symbols=sorted(set(ledger_symbols)),
+        )
+        return bars
+
+    def _adjust_equity_query(
+        self,
+        group: pd.DataFrame,
+        *,
+        adjust,
+        anchor,
+        known_at,
+        reviewed_terms,
+        on_unresolved,
+        cache,
+        on_error,
+        ca_pin,
+        ref_pin,
+        evidence,
+        windows,
+        sessions,
+        skipped,
+        table,
+    ) -> tuple[pd.DataFrame, str | None, set[str]]:
+        """Adjust one query's bars and label each row's coverage. Returns (rows, symbol, facts)."""
+        if group.empty:
+            return group.reindex(columns=[*group.columns, *ADJUSTED_COLUMNS]), None, set()
+        anchor_day = pd.Timestamp(to_date(anchor)) if anchor is not None else group["date"].max()
+        resolved = group[group["identity_status"] == "resolved"]
+        lineage = sorted(set(resolved["lineage_id"]))
+        if len(lineage) > 1:
+            raise AmbiguousIdentityError(
+                f"{group['query'].iloc[0]} spans securities {lineage} with no approved lineage "
+                "fact linking them; adjust each ISIN separately"
+            )
+        symbol = str(
+            resolved["symbol"].iloc[-1] if not resolved.empty else group["symbol"].iloc[-1]
+        )
+        last = max(group["date"].max(), anchor_day).date()
+        factors = self.get_adjustment_factors(
+            f"NSE:{symbol}",
+            group["date"].min().date(),
+            last,
+            convention=adjust,
+            known_at=known_at,
+            reviewed_terms=reviewed_terms,
+            cache=cache,
+            on_error=on_error,
+            snapshot_id=ca_pin,
+            reference_snapshot_id=ref_pin,
+            evidence=evidence,
+        )
+        used = set(factors.attrs.get("evidence_facts", {}))
+        if lineage:
+            other = factors["lineage_id"].notna() & (factors["lineage_id"] != lineage[0])
+            factors.loc[other, ["status", "status_reason"]] = ["unresolved", "identity_mismatch"]
+        prices = pd.DataFrame(
+            {
+                "symbol": f"NSE:{symbol}",
+                "date": group["date"],
+                "open": group["open"],
+                "high": group["high"],
+                "low": group["low"],
+                "close": group["close"],
+                "volume": group["volume"].astype("Float64").astype(float),
+            }
+        )
+        prices.attrs["price_basis"] = "raw"
+        adjusted = adjust_prices(
+            prices,
+            factors,
+            price_basis="raw",
+            convention=adjust,
+            anchor=anchor_day,
+            on_unresolved=on_unresolved,
+        )
+        coverage = row_coverage(
+            group,
+            anchor=anchor_day,
+            factors=factors,
+            sessions=sessions,
+            windows=windows,
+            convention=adjust,
+            lineage_id=lineage[0] if lineage else None,
+            blocked_sessions=skipped,
+        )
+        available = factor_availability(group["date"], anchor_day, factors)
+        unidentified = group["identity_status"] != "resolved"
+        out = group.assign(
+            **{c: adjusted[c].to_numpy() for c in ADJUSTED_COLUMNS[:8]},
+            **{c: coverage[c] for c in coverage.columns},
+            factor_available_at=pd.to_datetime(available, utc=True),
+            anchor_date=anchor_day,
+            convention=adjust,
+        )
+        if unidentified.any():
+            out.loc[unidentified, ADJUSTED_COLUMNS[:5]] = float("nan")
+            out.loc[unidentified, "continuity_break"] = True
+            out.loc[unidentified, ["action_coverage", "coverage_reason"]] = [
+                "unverified",
+                "identity_unresolved",
+            ]
+        return out, symbol, used
+
+    def _equity_versions(self) -> dict[str, str]:
+        return {
+            "parser": PARSER_VERSION,
+            "factors": FACTOR_VERSION,
+            "coverage": COVERAGE_VERSION,
+            "identity": IDENTITY_VERSION,
+        }
+
+    def snapshot_adjusted_equity_prices(
+        self,
+        identifiers: str | Iterable[str],
+        start: str | date,
+        end: str | date,
+        *,
+        convention: str,
+        anchor: str | date | None = None,
+        by: str = "symbol",
+        series_priority: Iterable[str] = SERIES_PRIORITY,
+        reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
+    ) -> str:
+        """Pin everything an equity price read depends on, so it can be reproduced exactly.
+
+        Never fetches: run `get_equity_prices` first. The pin bundles the NSE session files and
+        calendar, the corporate-action observations (unless `convention="none"`), the evidence
+        manifest digest with the digest of every fact used, the parser, factor, coverage and
+        identity versions, the convention, the anchor and a digest of `reviewed_terms`. Reading
+        it with `get_equity_prices(..., snapshot_id=pin)` raises HistoryUnavailableError naming
+        whatever no longer matches.
+        """
+        if convention not in ADJUSTMENTS:
+            raise ValueError(f"convention must be one of {ADJUSTMENTS}, not {convention!r}")
+        terms = list(reviewed_terms)
+        frame = self.get_equity_prices(
+            identifiers,
+            start,
+            end,
+            adjust=convention,
+            by=by,
+            series_priority=series_priority,
+            anchor=anchor,
+            reviewed_terms=terms,
+            on_unresolved="flag",
+            on_unverified_coverage="flag",
+            cache="offline",
+        )
+        last = max(to_date(end), to_date(anchor)) if anchor is not None else to_date(end)
+        price_pin = self.snapshot_nse_equity_prices(start, last)
+        ca_pin = None
+        if convention != "none" and frame.attrs["ledger_symbols"]:
+            ca_pin = self.snapshot(
+                CORPORATE_ACTION_OBSERVATIONS,
+                keys=[f"NSE:{s}" for s in frame.attrs["ledger_symbols"]],
+            )
+        return self._cache.bundle_snapshot(
+            ADJUSTED_EQUITY_PRICES,
+            {NSE_EQUITY_PRICES: price_pin, CORPORATE_ACTION_OBSERVATIONS: ca_pin},
+            start=to_date(start).isoformat(),
+            end=last.isoformat(),
+            convention=convention,
+            anchor=to_date(anchor).isoformat() if anchor is not None else None,
+            versions=frame.attrs["versions"],
+            evidence_digest=frame.attrs["evidence_digest"],
+            evidence_facts=frame.attrs["evidence_facts"],
+            terms_digest=terms_digest(terms),
+        )
+
+    def _read_equity_pin(self, snapshot_id: str, *, adjust, anchor, reviewed_terms):
+        """Check a pin against this request and library; return its parts and evidence."""
+        pin = self._cache.snapshot_info(snapshot_id)
+        kind = pin.get("kind")
+        if kind == NSE_EQUITY_PRICES:
+            if adjust != "none":
+                raise ValueError(
+                    "A snapshot_nse_equity_prices pin holds raw files only; pin adjusted reads "
+                    "with snapshot_adjusted_equity_prices"
+                )
+            return snapshot_id, None, None, self.equity_evidence
+        if kind != ADJUSTED_EQUITY_PRICES:
+            if STOCK_DAILY_PRICES in pin.get("datasets", []):
+                raise MigrationError(
+                    "This pin holds Yahoo stock_daily_prices; read it with get_yahoo_prices"
+                )
+            raise ValueError("Use a pin from snapshot_adjusted_equity_prices")
+
+        def mismatch(what: str) -> HistoryUnavailableError:
+            return HistoryUnavailableError(f"Pin {snapshot_id} can't be reproduced: {what}")
+
+        for name, version in self._equity_versions().items():
+            if pin["versions"].get(name) != version:
+                raise mismatch(
+                    f"it was made with {name} version {pin['versions'].get(name)}; this "
+                    f"library has {version}"
+                )
+        if adjust != pin["convention"]:
+            raise mismatch(f"it was made with adjust={pin['convention']!r}, not {adjust!r}")
+        wanted = to_date(anchor).isoformat() if anchor is not None else None
+        if wanted != pin["anchor"]:
+            raise mismatch(f"its anchor is {pin['anchor']}, not {wanted}")
+        if terms_digest(reviewed_terms) != pin["terms_digest"]:
+            raise mismatch("reviewed_terms differ from those it was made with")
+        evidence = self.equity_evidence
+        if pin["evidence_facts"] and evidence.digest != pin["evidence_digest"]:
+            try:
+                evidence = load_equity_evidence(pin["evidence_digest"])
+            except EvidenceError as error:
+                raise mismatch(f"evidence manifest {pin['evidence_digest']}: {error}") from error
+            for fact_id, digest in pin["evidence_facts"].items():
+                fact = evidence.all_facts.get(fact_id)
+                if fact is None or fact.digest != digest:
+                    raise mismatch(f"evidence fact {fact_id} no longer has digest {digest}")
+        prices = pin["components"][NSE_EQUITY_PRICES]
+        ref_pin = self._cache.snapshot_info(prices)["components"][NSE_CM_BHAVCOPY]
+        return prices, pin["components"].get(CORPORATE_ACTION_OBSERVATIONS), ref_pin, evidence
+
     def _nse_equity_run(
         self,
         identifiers,
@@ -853,16 +1359,28 @@ class DataLake:
         snapshot_id,
         as_of,
         strict_calendar=True,
+        evidence: EquityEvidence | None = None,
     ) -> dict:
         """Plan every day, read or fetch its session file, and match the identifiers.
 
         A weekday the calendar doesn't show closed is *required*: offline or historical reads
         that lack its file fail. A 404 for it is a failure when the calendar shows it open or
         couldn't be read, and unresolved only when the calendar says unknown (or, before 2011,
-        has nothing). Weekends without calendar proof stay unresolved.
+        has nothing). Weekends without calendar proof stay unresolved. Before 2011 an approved
+        session fact makes a day `closed_reviewed` or `open_reviewed`; approved identity
+        aliases give rows of files without ISINs their ISIN before matching.
         """
         queries = normalize_identifiers(identifiers, by)
         selected = normalize_series(series)
+        evidence = evidence or self.equity_evidence
+        sessions_reviewed = session_facts(evidence)
+        aliases = [
+            a
+            for a in identity_aliases(evidence)
+            if (a.symbol if by == "symbol" else a.isin if by == "isin" else security_id(a.isin))
+            in queries
+        ]
+        used_facts: set[str] = set()
         first, last = to_date(start), to_date(end)
         if first > last:
             raise ValueError("start must not be after end")
@@ -900,6 +1418,10 @@ class DataLake:
             row = calendar.get(day)
             if row is not None:
                 status = row["trading_status"]
+            elif day.year < CALENDAR_FIRST_YEAR and day in sessions_reviewed:
+                reviewed, fact_id = sessions_reviewed[day]
+                status = f"{reviewed}_reviewed"
+                used_facts.add(fact_id)
             elif day.year < CALENDAR_FIRST_YEAR:
                 status = "no_nse_calendar"
             elif day.year in unavailable or EXCHANGE_CALENDAR not in self._datasets:
@@ -917,7 +1439,7 @@ class DataLake:
             }
             if day > today:
                 record["file_status"] = FUTURE
-            elif status == "closed":
+            elif status in ("closed", "closed_reviewed"):
                 record["file_status"] = CLOSED
             elif day == today and not _session_final(now, status, record["session_close_utc"]):
                 record["file_status"] = NOT_YET_AVAILABLE
@@ -929,7 +1451,7 @@ class DataLake:
             key = {"session": day.isoformat()}
             status = record["calendar_status"]
             weekday = day.weekday() < 5
-            known_open = status == "open"
+            known_open = status in ("open", "open_reviewed")
             expected = known_open or (status == "calendar_unavailable" and weekday)
             required = known_open or weekday
             try:
@@ -1012,7 +1534,9 @@ class DataLake:
                 errors[str(record["date"].date())] = error
             if frame is None:
                 continue
-            rows, found = match_session(frame, queries, by, selected)
+            today_aliases = aliases_on(aliases, record["date"].date()) if aliases else []
+            rows, found = match_session(frame, queries, by, selected, today_aliases)
+            used_facts.update(rows["_alias"].dropna())
             matched.append(rows)
             presence += [dict(p, date=record["date"]) for p in found]
         sessions = pd.DataFrame(planned).reindex(columns=SESSION_COLUMNS)
@@ -1031,6 +1555,8 @@ class DataLake:
             "bars": bars,
             "errors": errors,
             "notes": notes,
+            "evidence": evidence,
+            "used_facts": used_facts,
         }
 
     def _cm_calendar(self, first: date, last: date, *, mode, pin, as_of, strict=True, segment="CM"):
@@ -2297,22 +2823,30 @@ class DataLake:
         *,
         convention: str = "total_return",
         known_at: str | datetime | None = None,
-        reviewed_terms: Iterable[ReviewedTerms] = (),
+        reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
         extraordinary_threshold: float | None = None,
         verify_identity: bool = False,
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
+        reference_snapshot_id: str | None = None,
+        evidence: EquityEvidence | None = None,
     ) -> pd.DataFrame:
         """Per-event price and volume factors for NSE symbols under one convention.
 
         Cash dividends (and reviewed rights) take their raw reference close from the ex-date
         bhavcopy, fetched on demand once per session. `verify_identity=True` also fetches the
         ex-date files for share events, so each factor carries the ISIN NSE reported that day.
-        See `adjustment_factors.event_factors` for the columns and statuses.
+        Approved price-adjustment facts from the reviewed evidence apply with `reviewed_terms`;
+        the two must agree. Each factor carries its `lineage_id` and `factor_available_at`;
+        under `known_at`, factors whose inputs weren't provably public are not applied.
+        `reference_snapshot_id` reads reference files from a bhavcopy pin and `evidence`
+        replaces the packaged manifest; both are for reproducing pins. See
+        `adjustment_factors.event_factors` for the columns and statuses.
         """
-        reviewed = list(reviewed_terms)
+        evidence = evidence or self.equity_evidence
+        reviewed = merge_terms(reviewed_terms, evidence.price_terms())
         ledger = self.get_corporate_action_ledger(
             symbols,
             start,
@@ -2322,6 +2856,7 @@ class DataLake:
             on_error=on_error,
             snapshot_id=snapshot_id,
             as_of=as_of,
+            evidence=evidence,
         )
         rows = ledger.entitlements
         dataset, _ = self._find(NSE_CM_BHAVCOPY)
@@ -2348,22 +2883,51 @@ class DataLake:
         files: dict[str, pd.DataFrame | Exception] = {}
         for session in sessions:
             try:
-                files[session.isoformat()] = self.get_bhavcopy(
-                    session, cache=policy, as_of=None if snapshot_id else as_of
-                )
+                if reference_snapshot_id is not None:
+                    files[session.isoformat()] = self.get(
+                        NSE_CM_BHAVCOPY,
+                        keys=session.isoformat(),
+                        snapshot_id=reference_snapshot_id,
+                    )
+                else:
+                    files[session.isoformat()] = self.get_bhavcopy(
+                        session, cache=policy, as_of=None if snapshot_id else as_of
+                    )
             except (FetchFailedError, CacheMissError, HistoryUnavailableError) as error:
                 if on_error == "raise":
                     raise
                 files[session.isoformat()] = error
         isins = dict(zip(ledger.actions["action_id"], ledger.actions["reported_isin"], strict=True))
         reference = reference_prices(rows, files, isins)
-        return event_factors(
+        factors = event_factors(
             rows,
             reference,
             convention=convention,
             reviewed_terms=reviewed,
             extraordinary_threshold=extraordinary_threshold,
         )
+        lineages = security_lineages(evidence)
+        published, rule_facts = {}, set()
+        for session in sessions:
+            when, _, fact_id = evidence.publication_time(NSE_CM_BHAVCOPY, session)
+            published[session] = when
+            if fact_id:
+                rule_facts.add(fact_id)
+        factors = add_factor_context(
+            factors,
+            rows,
+            lineage_table=lineage_table(lineages),
+            lineages=lineages,
+            reference_times=published,
+            moment=to_utc(known_at) if known_at is not None else None,
+        )
+        used = set(rule_facts)
+        for ids in factors["fact_ids"]:
+            used.update(json.loads(ids or "[]"))
+        used.update(f for f in factors["terms_fact_id"].dropna())
+        factors.attrs["evidence_digest"] = evidence.digest
+        factors.attrs["evidence_facts"] = evidence.used(used)
+        return factors
 
     def get_adjusted_prices(
         self,
@@ -2379,6 +2943,7 @@ class DataLake:
         reviewed_terms: Iterable[ReviewedTerms] = (),
         extraordinary_threshold: float | None = None,
         on_unresolved: str = "raise",
+        on_unverified_coverage: str = "raise",
         cache: str = "normal",
     ) -> pd.DataFrame:
         """Prices with adjusted columns next to the raw ones, using NSE ledger factors.
@@ -2387,16 +2952,20 @@ class DataLake:
         (Yahoo's own split/bonus and some rights/demerger factors): share factors are then
         recorded as already applied and only dividends are added. Caller-supplied prices must
         declare `price_basis` ("raw" for exchange prices such as the NSE bhavcopy).
-        Adjusted input is rejected.
+        Adjusted input is rejected. Rows carry `action_coverage` as in `get_equity_prices`;
+        rows not `verified` raise ActionCoverageError unless `on_unverified_coverage="flag"`.
         """
+        if on_unverified_coverage not in ("raise", "flag"):
+            raise ValueError("on_unverified_coverage must be 'raise' or 'flag'")
         if prices is None:
             if price_basis not in (None, "provider_adjusted"):
                 raise ValueError("Yahoo prices are provider_adjusted")
-            prices = self.get_stock_prices(symbols, start, end, cache=cache)
+            prices = self.get_yahoo_prices(symbols, start, end, cache=cache)
             price_basis = "provider_adjusted"
         elif price_basis is None:
             raise ValueError("Declare price_basis for caller-supplied prices, e.g. 'raw'")
-        elif prices.attrs.get("dsc_frame") != NSE_EQUITY_PRICES:  # adjust_prices names the fix
+        elif prices.attrs.get("dsc_frame") not in (NSE_EQUITY_PRICES, EQUITY_PRICES):
+            # adjust_prices names the fix for these frames
             names = [symbols] if isinstance(symbols, str | dict) else list(symbols or [])
             requested = {clean_symbol(str(name)) for name in names}
             given = set(prices["symbol"].dropna().astype(str)) if "symbol" in prices else set()
@@ -2418,7 +2987,7 @@ class DataLake:
             extraordinary_threshold=extraordinary_threshold,
             cache=cache,
         )
-        return adjust_prices(
+        adjusted = adjust_prices(
             prices,
             factors,
             price_basis=price_basis,
@@ -2426,6 +2995,47 @@ class DataLake:
             anchor=anchor,
             on_unresolved=on_unresolved,
         )
+        adjusted = self._label_coverage(adjusted, factors, convention)
+        uncovered = adjusted[adjusted["action_coverage"] != "verified"]
+        if not uncovered.empty and on_unverified_coverage == "raise":
+            raise ActionCoverageError(uncovered)
+        return adjusted
+
+    def _label_coverage(
+        self, adjusted: pd.DataFrame, factors: pd.DataFrame, convention: str
+    ) -> pd.DataFrame:
+        """Add the coverage columns to `adjust_prices` output, one symbol at a time.
+
+        The lineage comes from the prices' ISINs (or the factors'); without one no coverage
+        fact can apply. Failed sessions aren't known here, so only factors break coverage.
+        """
+        evidence = self.equity_evidence
+        table = lineage_table(security_lineages(evidence))
+        windows = coverage_windows(evidence, table)
+        sessions = pd.DataFrame({"date": pd.Series(dtype="datetime64[ns]"), "file_status": []})
+        columns = ["action_coverage", "coverage_reason", "coverage_fact_ids"]
+        if adjusted.empty:
+            return adjusted.assign(**{c: pd.Series(dtype=object) for c in columns})
+        parts = []
+        for symbol, rows in adjusted.groupby("symbol", sort=False):
+            mine = factors[factors["symbol"] == symbol]
+            isins = rows["isin"].dropna() if "isin" in rows else pd.Series(dtype=object)
+            lineages = sorted(
+                {lineage_of(i, table) for i in isins}
+                if not isins.empty
+                else set(mine["lineage_id"].dropna())
+            )
+            coverage = row_coverage(
+                rows,
+                anchor=rows["anchor_date"].iloc[0],
+                factors=mine,
+                sessions=sessions,
+                windows=windows,
+                convention=convention,
+                lineage_id=lineages[0] if len(lineages) == 1 else None,
+            )
+            parts.append(rows.assign(**{c: coverage[c] for c in columns}))
+        return pd.concat(parts).loc[adjusted.index]
 
     def snapshot(self, dataset: str, keys: Keys = None) -> str:
         """Pin currently stored keys, including their fetched-together partners. Never fetches.
@@ -2652,9 +3262,19 @@ class DataLake:
 
 
 def to_wide(
-    frame: pd.DataFrame, column: str, *, key_column: str = "symbol", date_column: str = "date"
+    frame: pd.DataFrame,
+    column: str,
+    *,
+    key_column: str | None = None,
+    date_column: str = "date",
 ) -> pd.DataFrame:
-    """One row per day and one column per key, e.g. closing prices with one column per stock."""
+    """One row per day and one column per key, e.g. closing prices with one column per stock.
+
+    The key is `query` for `get_equity_prices` frames (the symbol published each day can
+    change) and `symbol` otherwise.
+    """
+    if key_column is None:
+        key_column = "query" if frame.attrs.get("dsc_frame") == EQUITY_PRICES else "symbol"
     return frame.pivot(index=date_column, columns=key_column, values=column).sort_index()
 
 

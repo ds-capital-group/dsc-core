@@ -22,7 +22,9 @@ anchor day's prices equal raw prices, and returns do not depend on the anchor.
   security's last session before the ex-date (NSE's ex-date bhavcopy `prev_close`). P must be
   raw: it is the price the dividend was paid against, and the factor is then basis-free.
 - Rights (reviewed): f = TERP / P, TERP = (held * P + new * issue) / (held + new); volume
-  factor (held + new) / held. Explicit reviewed factor (e.g. demerger): f as given; volume 1.
+  factor 1.0, because the parent share count doesn't change on the ex-date (new shares are
+  allotted later and are a holdings event). Explicit reviewed factor (e.g. demerger): f as
+  given; volume 1.
 
 A dividend and a share event on the same ex-date are unresolved: the per-share amount's share
 base is not stated. Dividends whose total on one ex-date is at or above P are unresolved,
@@ -31,6 +33,7 @@ even when each one alone is below P.
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Iterable, Mapping
 
@@ -39,14 +42,21 @@ import pandas as pd
 from dsc_datalake.datasets.corporate_actions import (
     CAPITAL_EVENTS,
     INDIA_TIMEZONE,
+    KNOWN_AT_STATUSES,
     PARSER_VERSION,
     SHARE_EVENTS,
+    HolderEvent,
+    PortfolioEntitlementTerms,
+    PriceAdjustmentTerms,
     ReviewedTerms,
 )
+from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.security_master import listing_id, security_id
+from dsc_datalake.temporal import SourceAvailabilityUnknownError, known_by, latest
 
-FACTOR_VERSION = "factors-1"
-"""Version of the factor methodology. Independent of PARSER_VERSION and dataset versions."""
+FACTOR_VERSION = "factors-2"
+"""Version of the factor methodology. Independent of PARSER_VERSION and dataset versions.
+2: rights keep the parent share's volume factor at 1.0; price terms record their method."""
 
 CONVENTIONS = ("split_adjusted", "special_dividend_adjusted", "total_return")
 PRICE_BASES = ("raw", "provider_adjusted")
@@ -83,6 +93,15 @@ FACTOR_COLUMNS = [
     "isin",
     "identity_basis",
     "evidence_ref",
+    "terms_method",
+    "terms_fact_id",
+    "lineage_id",
+    "pre_event_instrument_id",
+    "post_event_instrument_id",
+    "action_source_available_at",
+    "reference_available_at",
+    "factor_available_at",
+    "fact_ids",
     "convention",
     "factor_version",
     "parser_version",
@@ -203,7 +222,7 @@ def event_factors(
     reference: pd.DataFrame | None = None,
     *,
     convention: str = "total_return",
-    reviewed_terms: Iterable[ReviewedTerms] = (),
+    reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
     extraordinary_threshold: float | None = None,
 ) -> pd.DataFrame:
     """One factor row per entitlement, with why it does or doesn't apply.
@@ -260,6 +279,15 @@ def event_factors(
             "isin": isin,
             "identity_basis": basis,
             "evidence_ref": None,
+            "terms_method": None,
+            "terms_fact_id": None,
+            "lineage_id": instrument,
+            "pre_event_instrument_id": instrument,
+            "post_event_instrument_id": instrument,
+            "action_source_available_at": getattr(e, "source_available_at", None),
+            "reference_available_at": None,
+            "factor_available_at": None,
+            "fact_ids": getattr(e, "fact_ids", None) or "[]",
             "convention": convention,
             "factor_version": FACTOR_VERSION,
             "parser_version": PARSER_VERSION,
@@ -275,9 +303,25 @@ def event_factors(
             row["dividend_kind"] = kind = "special"
             row["dividend_class_basis"] = f"threshold_{extraordinary_threshold:g}"
         row["in_convention"] = _in_convention(e.entitlement_type, kind, convention)
+        when = getattr(e, "known_at_status", None)
+        if (
+            isinstance(when, str)
+            and when != "known"
+            and e.record_status in ("active", "ambiguous")
+            and e.status != "not_adjusted"
+        ):
+            # Under known_at, the terms that were public at that moment can't be proven.
+            if e.entitlement_type in SHARE_EVENTS + CAPITAL_EVENTS or e.status == "unrecognized":
+                row["in_convention"] = True
+            row.update(
+                status="unresolved" if row["in_convention"] else "not_in_convention",
+                status_reason=when,
+            )
+            rows.append(row)
+            continue
         if e.record_status != "active":
             if e.record_status == "ambiguous":
-                row.update(status="unresolved", status_reason="conflicting_records")
+                row.update(status="unresolved", status_reason="same_key_assertions")
                 row["in_convention"] = e.entitlement_type != "cash_dividend" or row["in_convention"]
             elif _withdrawn_after_ex_date(e):
                 # NSE dropping an event that already took effect is an anomaly, not a cancellation.
@@ -343,6 +387,104 @@ def event_factors(
     return frame.sort_values(["symbol", "ex_date", "entitlement_id"], ignore_index=True)
 
 
+def merge_terms(
+    caller: Iterable[ReviewedTerms | PriceAdjustmentTerms],
+    built_in: Iterable[PriceAdjustmentTerms],
+) -> list[ReviewedTerms | PriceAdjustmentTerms]:
+    """Caller terms plus approved packaged terms; two different terms for one event raise."""
+    merged: dict[tuple, ReviewedTerms | PriceAdjustmentTerms] = {}
+    for terms in [*built_in, *caller]:
+        if not isinstance(terms, ReviewedTerms | PriceAdjustmentTerms):
+            raise TypeError(
+                f"{type(terms).__name__} can't adjust prices; holder events go to "
+                "holding_entitlements(..., terms=...)"
+            )
+        key = (terms.symbol, pd.Timestamp(terms.ex_date), terms.entitlement_type)
+        other = merged.get(key)
+        if other is None:
+            merged[key] = terms
+            continue
+        same = (other.price_factor, other.rights_new, other.rights_held, other.issue_price) == (
+            terms.price_factor,
+            terms.rights_new,
+            terms.rights_held,
+            terms.issue_price,
+        )
+        if not same:
+            label = getattr(other, "fact_id", None) or "another term"
+            raise ValueError(
+                f"Terms for {key[0]} {key[1].date()} {key[2]} conflict with {label}; reviewed "
+                "evidence and caller terms must agree"
+            )
+    return list(merged.values())
+
+
+def add_factor_context(
+    factors: pd.DataFrame,
+    entitlements: pd.DataFrame,
+    *,
+    lineage_table: Mapping[str, str],
+    lineages: Iterable = (),
+    reference_times: Mapping | None = None,
+    moment: pd.Timestamp | None = None,
+) -> pd.DataFrame:
+    """Lineage, factor availability and point-in-time state for each factor row.
+
+    `factor_available_at` is the latest public time of everything the factor needs: the
+    action, the reference bhavcopy (when a reference close was used) and approved terms.
+    Under `known_at`, a factor whose inputs weren't public yet is `not_known_at` (not applied
+    and not needed), and one whose input times can't be shown is unresolved.
+    """
+    if factors.empty:
+        return factors
+    frame = factors.copy()
+    reference_times = reference_times or {}
+    lineages = list(lineages)
+    known = {}
+    if "known_at_status" in entitlements:
+        known = dict(
+            zip(entitlements["entitlement_id"], entitlements["known_at_status"], strict=True)
+        )
+    for index, row in frame.iterrows():
+        isin = row["isin"]
+        if isinstance(isin, str):
+            frame.at[index, "lineage_id"] = lineage_of(isin, lineage_table)
+            ex = pd.Timestamp(row["ex_date"]).date() if pd.notna(row["ex_date"]) else None
+            for link in lineages:
+                if link.post_isin == isin and ex is not None and link.effective_at == ex:
+                    frame.at[index, "pre_event_instrument_id"] = security_id(link.pre_isin)
+                    ids = json.loads(row["fact_ids"] or "[]")
+                    frame.at[index, "fact_ids"] = json.dumps(sorted({*ids, link.fact_id}))
+        uses_reference = row["entitlement_type"] == "cash_dividend" or (
+            row["entitlement_type"] == "rights" and row["status"] == "applied"
+        )
+        needed = [row["action_source_available_at"]]
+        reference_time = None
+        if uses_reference and row["reference_status"] == "found":
+            reference_time = reference_times.get(pd.Timestamp(row["ex_date"]).date())
+            frame.at[index, "reference_available_at"] = reference_time
+            needed.append(reference_time)
+        frame.at[index, "factor_available_at"] = latest(needed)
+        if moment is None or row["status"] not in ("applied", "unresolved"):
+            continue
+        action_state = known.get(row["entitlement_id"])
+        states = [
+            "known" if action_state == "known" else action_state or "source_availability_unknown"
+        ]
+        if uses_reference and row["reference_status"] == "found":
+            states.append(known_by(reference_time, moment))
+        if "not_known_at" in states:
+            frame.at[index, "status"] = "not_known_at"
+            frame.at[index, "status_reason"] = "inputs_not_yet_public"
+            frame.at[index, "price_factor"] = None
+            frame.at[index, "in_convention"] = False
+        elif any(s != "known" for s in states) and row["status"] == "applied":
+            frame.at[index, "status"] = "unresolved"
+            frame.at[index, "status_reason"] = next(s for s in states if s != "known")
+            frame.at[index, "price_factor"] = None
+    return frame
+
+
 def _withdrawn_after_ex_date(e) -> bool:
     withdrawn = getattr(e, "withdrawn_at", None)
     if (
@@ -357,10 +499,18 @@ def _withdrawn_after_ex_date(e) -> bool:
     )
 
 
-def _apply_reviewed(row: dict, terms: ReviewedTerms, reference_close: float | None) -> None:
-    row["evidence_ref"] = (
-        f"{terms.evidence_ref} ({terms.evidence_url}, sha256 {terms.evidence_sha256})"
-    )
+def _apply_reviewed(
+    row: dict, terms: ReviewedTerms | PriceAdjustmentTerms, reference_close: float | None
+) -> None:
+    if isinstance(terms, PriceAdjustmentTerms):
+        row["evidence_ref"] = terms.describe()
+        row["terms_method"] = terms.method
+        row["terms_fact_id"] = terms.fact_id
+    else:
+        row["evidence_ref"] = (
+            f"{terms.evidence_ref} ({terms.evidence_url}, sha256 {terms.evidence_sha256})"
+        )
+        row["terms_method"] = "caller_reviewed"
     if terms.price_factor is not None:
         row.update(
             status="applied",
@@ -377,15 +527,20 @@ def _apply_reviewed(row: dict, terms: ReviewedTerms, reference_close: float | No
     if terp >= reference_close:
         row["status_reason"] = "rights_issue_price_not_below_reference"
         return
+    # The parent share count doesn't change on the ex-date: rights shares are allotted later.
     row.update(
         status="applied",
         status_reason="reviewed_terms",
         price_factor=terp / reference_close,
-        volume_factor=(held + new) / held,
+        volume_factor=1.0,
     )
 
 
 def _check_basis(prices: pd.DataFrame, price_basis: str) -> None:
+    if prices.attrs.get("dsc_frame") == "equity_prices":
+        raise IncompatibleAdjustmentError(
+            "get_equity_prices frames are adjusted with its adjust= argument, not again"
+        )
     if price_basis not in PRICE_BASES:
         raise IncompatibleAdjustmentError(
             f"price_basis must be one of {PRICE_BASES}; {price_basis!r} prices can't be "
@@ -451,6 +606,17 @@ def adjust_prices(
         use = use[~skipped_share]
     breaks = factors[(factors["status"] == "unresolved") & factors["in_convention"]]
     if not breaks.empty and on_unresolved == "raise":
+        unknown = breaks[breaks["status_reason"].isin(KNOWN_AT_STATUSES[1:])]
+        if not unknown.empty:
+            listed = ", ".join(
+                f"{r.symbol} {pd.Timestamp(r.ex_date).date()} {r.entitlement_type} "
+                f"({r.status_reason})"
+                for r in unknown.itertuples()
+            )
+            raise SourceAvailabilityUnknownError(
+                f"known_at can't prove which terms were public for: {listed}. Pass "
+                "on_unresolved='flag' to mark these as continuity breaks instead."
+            )
         raise UnresolvedAdjustmentError(breaks)
 
     adjusted = []
@@ -533,7 +699,13 @@ HOLDING_COLUMNS = [
     "payment_date",
     "status",
     "status_reason",
+    "holder_event",
+    "event_date",
+    "instrument_isin",
+    "units",
+    "fact_id",
 ]
+RIGHTS_POLICIES = ("subscribe", "lapse")
 
 
 NO_SHARE_CHANGE = ("cash_dividend", "meeting", "buyback")
@@ -549,7 +721,13 @@ def _changes_shares_unknowably(e) -> bool:
     return e.record_status == "active" and e.status != "supported"
 
 
-def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, float]) -> pd.DataFrame:
+def holding_entitlements(
+    entitlements: pd.DataFrame,
+    holdings: Mapping[str, float],
+    *,
+    terms: Iterable[PortfolioEntitlementTerms] = (),
+    rights_policy: str | None = None,
+) -> pd.DataFrame:
     """Cash and share entitlements for a holder who keeps `holdings` (shares per symbol).
 
     Shares are those held at the close of the last session before each ex-date, carried from
@@ -565,7 +743,43 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
     symbol are unresolved, with null shares and cash, instead of carrying the old count.
     A dividend on the same ex-date as a share event is unresolved too: its share base isn't
     stated.
+
+    Reviewed `terms` (e.g. `equity_evidence.portfolio_terms()`) settle a demerger, and a rights
+    issue once `rights_policy` says what the holder did: "subscribe" (take up every
+    entitlement and pay every call) or "lapse" (let them lapse). The parent count doesn't
+    change on the ex-date; each holder event follows as its own row with `holder_event`,
+    `event_date`, `instrument_isin` and `units` (payments are negative `cash_amount`). A
+    conversion into the parent ISIN adds to the parent count for ex-dates after its date (not
+    on it: entitlements go to shares held at the previous close). From allotment until a
+    conversion (for ever, if the terms give none) a parent share event makes the count
+    unknown: it would also change the partly paid units. The new instruments' own actions are
+    in their own ledgers. Each symbol's rows are
+    in date order (`event_date`, else `ex_date`).
     """
+    if rights_policy not in (None, *RIGHTS_POLICIES):
+        raise ValueError(f"rights_policy must be None or one of {RIGHTS_POLICIES}")
+    reviewed: dict[tuple, PortfolioEntitlementTerms] = {}
+    for t in terms:
+        if not isinstance(t, PortfolioEntitlementTerms):
+            raise TypeError(
+                f"terms takes PortfolioEntitlementTerms, not {type(t).__name__}: price terms "
+                "never change holdings"
+            )
+        symbol = t.symbol.upper() if ":" in t.symbol else f"NSE:{t.symbol.upper()}"
+        key = (symbol, pd.Timestamp(t.ex_date), t.entitlement_type)
+        other = reviewed.setdefault(key, t)
+        if (other.isin, other.events) != (t.isin, t.events):
+            raise ValueError(
+                f"Holder events for {symbol} {t.ex_date} {t.entitlement_type} conflict with "
+                f"{other.fact_id or 'another term'}"
+            )
+
+    def settled(e) -> PortfolioEntitlementTerms | None:
+        t = reviewed.get((e.symbol, pd.Timestamp(e.ex_date), e.entitlement_type))
+        if t is None or e.record_status != "active":
+            return None
+        return t if t.entitlement_type == "demerger" or rights_policy else None
+
     rows = []
     usable = entitlements["ex_date"].notna() & (
         entitlements["record_status"].isin(["active", "ambiguous"])
@@ -581,12 +795,14 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
             for e in mine.itertuples()
             if e.entitlement_type not in NO_SHARE_CHANGE
             and (e.status == "supported" or _changes_shares_unknowably(e))
+            and settled(e) is None
         }
-        held: float | None = float(shares)
-        unknown_after = None
+        state = {"held": float(shares), "unknown_after": None, "pending": [], "partly_paid": set()}
         for e in mine.itertuples():
+            _convert(rows, state, upto=pd.Timestamp(e.ex_date).date())
             if e.record_status != "active" and not _changes_shares_unknowably(e):
                 continue  # e.g. an ambiguous dividend: no share effect, nothing to pay
+            held = state["held"]
             row = {
                 "symbol": symbol,
                 "ex_date": e.ex_date,
@@ -604,16 +820,28 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
                 "status": e.status,
                 "status_reason": e.status_reason,
             }
+            t = settled(e)
             if held is None:
                 row.update(
-                    status="unresolved", status_reason=f"share_count_unknown_after_{unknown_after}"
+                    status="unresolved",
+                    status_reason=f"share_count_unknown_after_{state['unknown_after']}",
                 )
-            elif _changes_shares_unknowably(e):
+            elif t is not None:
+                rows.append(row)
+                _holder_events(rows, row, state, t, rights_policy)
+                continue
+            elif _changes_shares_unknowably(e) or (
+                state["partly_paid"]
+                and e.status == "supported"
+                and e.entitlement_type in SHARE_EVENTS
+            ):
                 reason = e.status_reason
                 if e.record_status == "ambiguous":
-                    reason = "conflicting_records"
+                    reason = "same_key_assertions"
                 elif e.record_status == "withdrawn":
                     reason = "withdrawn_after_ex_date"
+                elif not _changes_shares_unknowably(e):
+                    reason = "share_event_while_partly_paid_outstanding"
                 row.update(
                     status="unresolved" if e.status != "unrecognized" else "unrecognized",
                     status_reason=reason,
@@ -621,8 +849,8 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
                     share_delta=None,
                     fractional_shares=None,
                 )
-                held = None
-                unknown_after = pd.Timestamp(e.ex_date).date().isoformat()
+                state["held"] = None
+                state["unknown_after"] = pd.Timestamp(e.ex_date).date().isoformat()
             elif e.status == "supported" and e.entitlement_type in SHARE_EVENTS:
                 exact = held * e.new_shares / e.old_shares
                 whole = math.floor(exact + 1e-9)
@@ -630,7 +858,7 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
                 row["fractional_shares"] = round(exact - whole, 9)
                 if row["fractional_shares"] > 0:
                     row["status_reason"] = "fractional_entitlement_cash_unknown"
-                held = float(whole)
+                state["held"] = float(whole)
             elif e.status == "supported" and e.entitlement_type == "cash_dividend":
                 if e.ex_date in share_days:
                     row.update(status="unresolved", status_reason="same_day_cash_and_share_event")
@@ -639,7 +867,98 @@ def holding_entitlements(entitlements: pd.DataFrame, holdings: Mapping[str, floa
                     if pd.isna(e.payment_date):
                         row["status_reason"] = "payment_date_unknown"
             rows.append(row)
-    return pd.DataFrame(rows, columns=HOLDING_COLUMNS)
+        _convert(rows, state, upto=None)
+    frame = pd.DataFrame(rows, columns=HOLDING_COLUMNS)
+    if frame.empty:
+        return frame
+    rank = frame["symbol"].map({symbol: i for i, symbol in enumerate(holdings)})
+    when = pd.to_datetime(frame["event_date"]).fillna(pd.to_datetime(frame["ex_date"]))
+    order = pd.DataFrame({"rank": rank, "when": when}).sort_values(["rank", "when"], kind="stable")
+    return frame.loc[order.index].reset_index(drop=True)
+
+
+def _holder_events(
+    rows: list, parent: dict, state: dict, t: PortfolioEntitlementTerms, policy: str | None
+) -> None:
+    """Rows for the reviewed holder events of one rights issue or demerger."""
+    held = state["held"]
+    parent.update(status="supported", status_reason="portfolio_terms", instrument_isin=t.isin)
+    parent["fact_id"] = t.fact_id
+
+    def event_row(event: HolderEvent, units: float, cash: float | None = None, **extra) -> dict:
+        row = parent | {
+            "holder_event": event.kind,
+            "event_date": pd.Timestamp(event.on),
+            "instrument_isin": event.instrument_isin,
+            "units": float(units),
+            "status_reason": None,
+        }
+        if cash is not None:
+            row.update(cash_amount=cash, currency="INR")
+        return row | extra
+
+    def ratio_units(event: HolderEvent) -> tuple[int, float]:
+        exact = held * event.new / event.held
+        whole = math.floor(exact + 1e-9)
+        return whole, round(exact - whole, 9)
+
+    if t.entitlement_type == "demerger":
+        for event in t.events:
+            units, fraction = ratio_units(event)
+            rows.append(event_row(event, units, fractional_shares=fraction))
+        return
+    receipt = t.first("rights_entitlement_receipt")
+    units, fraction = ratio_units(receipt)
+    rows.append(event_row(receipt, units, fractional_shares=fraction))
+    if policy == "lapse":
+        lapse = t.first("lapse")
+        if lapse is None:
+            parent.update(status="unresolved", status_reason="lapse_date_unknown")
+        else:
+            rows.append(event_row(lapse, -units))
+        return
+    subscription, allotment = t.first("subscription"), t.first("allotment")
+    if subscription is None or allotment is None:
+        parent.update(status="unresolved", status_reason="subscription_terms_missing")
+        state["held"] = None
+        state["unknown_after"] = pd.Timestamp(t.ex_date).date().isoformat()
+        return
+    rows.append(event_row(subscription, units, cash=-units * subscription.amount))
+    for event in t.events:
+        if event.kind == "allotment":
+            rows.append(event_row(event, units))
+            state["partly_paid"].add(event.instrument_isin)
+        elif event.kind == "call":
+            rows.append(event_row(event, units, cash=-units * event.amount))
+        elif event.kind == "conversion":
+            row = event_row(event, units, status_reason=f"converts_to_{event.converts_to}")
+            into_parent = units if event.converts_to == t.isin else 0.0
+            state["pending"].append((event.on, into_parent, row, event.instrument_isin))
+
+
+def _convert(rows: list, state: dict, *, upto) -> None:
+    """Emit conversions dated before `upto` (all when None), adding to the count.
+
+    Strictly before: an entitlement goes to shares held at the close before its ex-date, so
+    units converted on the ex-date itself don't receive it.
+    """
+    due = [p for p in state["pending"] if upto is None or p[0] < upto]
+    state["pending"] = [p for p in state["pending"] if p not in due]
+    for _, into_parent, row, partly_paid in due:
+        state["partly_paid"].discard(partly_paid)
+        held = state["held"]
+        if held is None:
+            row.update(
+                status="unresolved",
+                status_reason=f"share_count_unknown_after_{state['unknown_after']}",
+                shares_before=None,
+                shares_after=None,
+                share_delta=None,
+            )
+        else:
+            row.update(shares_before=held, shares_after=held + into_parent, share_delta=into_parent)
+            state["held"] = held + into_parent
+        rows.append(row)
 
 
 COMPARISON_COLUMNS = [

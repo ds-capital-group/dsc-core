@@ -419,12 +419,24 @@ What goes wrong without each guard in `sources/nse_corporate_actions.py`:
   Change parsing in `build_ledger` (bump `PARSER_VERSION`) instead.
 
 Rows hold the original record text and hashes. `build_ledger` parses on read, so a parser fix
-(`PARSER_VERSION`) re-reads old observations, which NSE can never serve again. The action key
-is symbol, series, effective date and family; per symbol, observations are walked in time
-order: a changed set of record hashes is a new revision, an observation without the action
-withdraws it, two hashes in one observation make it ambiguous. Notice matching needs the
-record date (or book-closure start) written in a record-date/book-closure notice, plus the
-action's purpose word, unless only one action shares that date.
+(`PARSER_VERSION`) re-reads old observations, which NSE can never serve again. It runs in
+three stages so that nothing is merged before its identity is decided:
+
+1. `build_assertions`: one assertion per distinct record hash, with a candidate key of symbol,
+   series, effective date and family.
+2. `link_assertions`: per key, observations are walked in time order. A record seen again
+   continues its chain; one lost record plus one new record in the same observation is a
+   correction (`same_key_replacement`); a key with no records withdraws its chains; anything
+   else starts a new chain. Chains served alongside another record of the same key are
+   `co_present`. With one chain, the action ID is the key's (so IDs from `nse-subject-1`
+   survive); with several, the first record's hash is added.
+3. `canonicalize`: builds revisions, applies approved facts (`corroborates` and
+   `contradicts` name assertion IDs), adds facts that stand alone, selects at `known_at` and
+   flags unlinked overlaps.
+
+Notice matching needs the record date (or book-closure start) written in a
+record-date/book-closure notice, plus the action's purpose word, unless only one action shares
+that date.
 
 The log has one row per observation even when NSE lists nothing. Without it an empty answer
 leaves no row: earlier actions would stay `active`, offline reads couldn't tell "observed,
@@ -751,6 +763,92 @@ in `datasets/fo_rolls.py`.
   get a new `contract_id`; without the amendment link they look like a held contract that
   vanished.
 
+## The equity temporal model
+
+`temporal.py` names the timestamps every derived equity row keeps apart. None stands in for
+another:
+
+| Column | Meaning | Used by |
+| --- | --- | --- |
+| `effective_at` (`ex_date`, `date`) | When the event or session happened | the adjustment itself |
+| `source_available_at`, `source_availability_basis` | When it became public; null means unknown | `known_at` |
+| `lake_committed_at` (`available_at` on bars) | When this lake stored the input | `as_of`, `snapshot_id` |
+| `reviewed_at`, `approved_at` | Evidence governance | nothing time-related |
+| `factor_available_at` | Latest `source_available_at` of everything a factor needs | `known_at` on factors |
+
+`known_at` never reads a lake time: an unknown public time raises
+`SourceAvailabilityUnknownError` (or flags the row), because substituting the download time
+would make an old backtest depend on when this installation happened to fetch. NSE doesn't
+publish a time per bhavcopy, so a session file's public time comes only from an approved
+`publication_rule` fact (`EquityEvidence.publication_time`); outside its window it is unknown.
+The current rule (`nse_cm_bhavcopy_publication_auto_signoff`, next India day after the session,
+1994-11-03 to 2099-12-31) is an owner's auto sign-off, not exchange evidence; see
+`dsc-evidences/README.md`.
+A reviewed fact is public from its documents' publication (`published_at`, or 00:00 India time
+on the day after `published_on`), never from when someone reviewed or approved it.
+
+## Reviewed evidence
+
+`evidence/manifest.py` parses the archive in `dsc-evidences/` (repository root; see its
+README for roles and workflow). A manifest has four append-only lists: documents (retrieval
+metadata and SHA-256; the bytes are in Git LFS), facts (kind, state, payload and citations
+with exact excerpts), approvals (bound to a fact's digest) and revocations.
+
+- **States.** `lead` is diagnostic only. An approved `known_gap` blocks coverage. An approved
+  `fact` may take effect. Anything unapproved or revoked is inert and only reported.
+  `EquityEvidence.facts(kind)` returns only facts that may take effect, so callers can't
+  accidentally apply a lead.
+- **Why approvals are separate records.** A fact is never edited; an approval names the
+  digest it approved. An approval stored on the fact would let a later edit inherit it.
+- **Packaging.** `python -m dsc_datalake.evidence.repo package` writes a redacted copy into
+  `evidence/equity/<digest>.json` and points `index.json` at it. Old digests are never
+  removed (CI checks this), so a pin can always load the manifest it was made with. Excerpts
+  of facts that aren't `public` are replaced by their hash, and approvals are re-pointed to
+  the redacted digest; `source_manifest_digest` links back to the archive's own copy.
+- **Validation is structural.** ISIN check digits, date order, cited documents, excerpt
+  hashes, overlapping aliases, URL hygiene, and method rules for price terms. It cannot tell
+  whether a fact is true; that is what review and approval are for.
+
+## Canonical equity prices: identity, lineage, coverage and pins
+
+`get_equity_prices` is built on read from the same session files as `get_nse_equity_prices`;
+`datasets/equity_prices.py` holds its pure steps and `DataLake` wires them together.
+
+- **Aliases before matching.** Files before 22-Jun-2011 have no ISIN, so
+  `equity_identity.identity_aliases` turns approved `identity_alias` facts into dated
+  `(symbol, series) -> ISIN` intervals, and `match_session` fills the ISIN of matching rows
+  *before* the identity checks run (`identity_basis="approved_alias"`, `identity_fact_id`).
+  An alias never implies a session: a pre-2011 day without a holiday master stays
+  `no_nse_calendar` unless an approved `session` fact makes it `open_reviewed` or
+  `closed_reviewed` (a closed one isn't fetched). Two aliases claiming one ISIN on one day,
+  or two session facts that disagree, raise `AmbiguousIdentityError`.
+- **Lineage.** `security_lineage` facts join ISINs (union-find); a `lineage_id` is a UUID5 of
+  the sorted member ISINs, so it is stable whichever fact is read first, and an ISIN in no
+  fact is its own lineage (its `instrument_id`). A symbol whose ISIN changes is one security
+  only within one lineage; otherwise `check_identity` still raises. Factors carry
+  `lineage_id`, and the price call marks a factor of another lineage `identity_mismatch`.
+- **One row per (query, date).** Series priority picks the row; two candidates of the same
+  priority raise rather than pick one silently.
+- **Request-horizon coverage.** A row dated `d` adjusted to anchor `A` depends on every event
+  in `(d, A]`, so coverage is judged per row, not per series (`equity_coverage.row_coverage`).
+  `verified` needs an approved `action_coverage` window over `[d, A]` for the row's lineage,
+  citing an approved `action_census` that covers the convention's families and years, and no
+  unresolved factor or failed/unresolved session in `(d, A]`. No coverage fact gives
+  `exchange_ledger_only`; anything short gives `unverified`. `NSE_LEDGER_FLOOR` is only
+  informational: the NSE feed reaching back is not proof it is complete.
+- **Factor context.** `get_adjustment_factors` merges approved `price_adjustment_terms` with
+  caller terms (`merge_terms` raises on disagreement), then `add_factor_context` sets
+  `lineage_id`, pre/post-event instruments, `reference_available_at` (the publication rule
+  for the reference session) and `factor_available_at`. Under `known_at` a factor whose
+  inputs weren't public yet is `not_known_at` and not applied.
+- **Composite pins.** `snapshot_adjusted_equity_prices` bundles the session-file pin (with
+  calendar), the corporate-action observation pin, the evidence manifest digest and the digest
+  of each fact used, the parser/factor/coverage/identity versions, the convention, the anchor
+  and a digest of caller terms. Reading it checks each of these and raises
+  `HistoryUnavailableError` naming the first mismatch. Facts are checked only when the pin
+  used some, so an evidence change that touched nothing the read depended on can't expire a
+  raw pin. Reference closes come from the pinned session files.
+
 ## Corporate-action factors are computed when reading
 
 Factors are derived from stored evidence on each call, never stored, for the same reason as
@@ -970,10 +1068,14 @@ you make a choice a future reader might otherwise undo.
     every read would be a hidden daily refresh. Corrections need a later window or
     `cache="refresh"`. Rejected: per-ex-date-range caching, which misses events announced
     outside the window and can't see a correction to an old ex-date.
-29. **Availability comes from record-date notices or the lake's first sight, never an ex-date.**
-    A notice proves the event was announced, not when terms were first known, so "revised"
-    subjects and later revisions fall back to `lake_first_seen`. Board-meeting notices are not
-    matched: their text doesn't name a record date, and guessing would leak future knowledge.
+29. **Availability comes from record-date notices or reviewed documents, never an ex-date or
+    a download.** A notice proves the event was announced, not when terms were first known, so
+    "revised" subjects and later revisions have an unknown public time. Board-meeting notices
+    are not matched: their text doesn't name a record date, and guessing would leak future
+    knowledge. Until `nse-subject-2` the lake's first observation stood in for an unknown time,
+    which made a backtest's answer depend on when this installation happened to download.
+    Seeing a record on NSE still proves it was public by then, so `known_at` uses it only as
+    that upper bound.
 30. **Rights, demergers and mergers need reviewed terms.** NSE's subject gives a ratio and
     premium at best, not partly-paid status or discovered prices. The lake ships no reviewed
     terms; `ReviewedTerms` requires a hashed document so a factor can always be traced.
@@ -1170,6 +1272,62 @@ you make a choice a future reader might otherwise undo.
     earlier start returned `underlying_not_listed` breaks for the same sessions (QA). Only
     an underlying no valid file lists from the warm-up start to `end` is unknown. Rows that
     returned before are unchanged, so `ROLL_VERSION` stays `"2"`.
+85. **`get_equity_prices` is a new call; the default isn't switched here.** Changing what
+    `get_stock_prices` returns would silently change existing research. The new contract
+    ships first; the switch is a separate, versioned step.
+86. **Coverage is per row over its request horizon.** A series-level "covered" flag would call
+    a 2005 row verified because 2020 was reviewed. Each row names why it isn't verified.
+87. **Approved aliases resolve rows; they never prove sessions.** An alias says what a ticker
+    was, not that NSE traded that day; sessions need their own facts.
+88. **Lineage IDs come from member ISINs.** A sequence number would change with fact order;
+    a UUID5 of sorted members doesn't.
+89. **Pins check every input they depend on.** Data, evidence facts, rule versions,
+    convention, anchor and caller terms all change adjusted output; a pin that silently
+    re-read any of them today would not be a pin.
+90. **Yahoo defects are fingerprinted, not dated.** A quarantine keyed only on symbol and date
+    would keep dropping a row after Yahoo fixed it. Matching the bad values means a correction
+    turns the quarantine off by itself and is reported for re-review. The version bump to 2
+    makes every installation refetch once, so no row stored before the rule escapes it.
+91. **Reconciliation recomputes, it does not reread.** The DSC-44 report rebuilds every dividend
+    and bonus factor from the ex-date file and checks the cumulative product, instead of
+    comparing `get_equity_prices` with itself. The accepted window it reports comes only from
+    approved coverage, census and identity facts, so it stays empty until those are approved,
+    however well the arithmetic matches.
+92. **The deprecated `get_stock_prices` keeps the adjusted meaning, and refuses loudly.** Its
+    old `adjust="none"` was Yahoo's split-adjusted series, so the alias asks for
+    `split_adjusted` rather than handing old callers raw closes under the same name; the
+    coverage gate then raises instead of returning unverified adjustments. Yahoo-only inputs
+    (BSE symbols, `quarantine`, `as_of`, Yahoo pins) raise `MigrationError` naming
+    `get_yahoo_prices` instead of being ignored. The package moves to 0.2.0 because the
+    default changed. This step is not meant to merge before the evidence approvals exist:
+    until then every adjusted call through the alias raises by default.
+93. **Every adjusted read is gated, not only the new one (QA).** `get_adjusted_prices` with
+    Yahoo or caller-supplied prices now labels `action_coverage` with the same rules and
+    raises by default. Gating only `get_equity_prices` left the ticket's own reproduction
+    (2,347 early RELIANCE rows marked total_return with no actions) unchanged. The pure
+    `adjust_prices` has no evidence and stays unlabelled; it is a building block.
+94. **The coverage horizon runs between the row and the anchor in either order.** With an
+    early `anchor`, later rows depend on factors and coverage after the anchor; checking only
+    `(d, A]` called them verified across an unresolved rights issue. `COVERAGE_VERSION` is
+    `coverage-2`, so older adjusted pins no longer reproduce, as they shouldn't.
+95. **`verify` fails on a missing document only when something effective cites it.** Leads
+    can be recorded before their bytes reach LFS without breaking CI, but they are listed as
+    pending and can't be approved: the first approval citing a missing document fails.
+96. **The alias warns with FutureWarning.** `DeprecationWarning` is hidden outside
+    `__main__`, and the alias changes `close`, `symbol` and the row key, so the warning has to
+    reach library callers.
+97. **Holder events are dated rows, never a share-count factor.** A rights issue doesn't
+    change the parent count on its ex-date; what the holder ends up with depends on what they
+    did, so `holding_entitlements` needs an explicit `rights_policy` as well as reviewed
+    `PortfolioEntitlementTerms`. Each receipt, payment, allotment and conversion is its own
+    row naming its instrument, so cash and new instruments are visible instead of folded into
+    one ratio. Anything the terms can't prove (missing subscription dates, a bonus while partly
+    paid shares are outstanding) blocks the count rather than estimating it. Price terms and
+    holder terms are separate types, and each side refuses the other's.
+98. **Partly paid units are outstanding from allotment, and a conversion counts from the next
+    ex-date (QA).** Without a conversion event the units never stop being outstanding, so a
+    later bonus blocks the count instead of being applied to the parent alone. Units converted
+    on an ex-date weren't held at the previous close, so they don't get that entitlement.
 
 ## Planned next
 

@@ -1,0 +1,5 @@
+# Evidence document bytes are stored in Git LFS, one file per SHA-256 (dsc-evidences/README.md).
+dsc-evidences/documents/** filter=lfs diff=lfs merge=lfs -text
+dsc-evidences/documents/.gitkeep !filter !diff !merge text
+# The bhavcopy publication auto sign-off note is a small in-house text file.
+dsc-evidences/documents/a1bb8038d0b41c648d2d65e5bd54ed0433de0348f1eb964858ee52c077486d93 !filter !diff !merge text

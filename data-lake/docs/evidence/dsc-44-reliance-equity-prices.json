@@ -1,0 +1,1432 @@
+{
+  "generated_at": "2026-10-28T18:36:50.701494+00:00",
+  "symbol": "NSE:RELIANCE",
+  "evidence_kind": "official NSE CM bhavcopy sessions and NSE corporate-action records, read through get_equity_prices; checks are arithmetic and source consistency",
+  "versions": {
+    "parser": "nse-subject-2",
+    "factors": "factors-2",
+    "coverage": "coverage-2",
+    "identity": "equity-identity-1"
+  },
+  "evidence_manifest": {
+    "digest": "24b36acdcaf50ba796466ba8ed04d051b576e11965eac8ece5f30610d78181e5",
+    "records": {
+      "ril_dividend_1996-05-24": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_1997-05-16": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_1998-05-06": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_1999-05-07": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_2000-04-06": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_2001-04-26": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_2002-10-23": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_2003-05-23": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_dividend_2004-05-20": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_bonus_1997": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_demerger_2006": {
+        "kind": "action",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_demerger_2006_price_terms": {
+        "kind": "price_adjustment_terms",
+        "state": "known_gap",
+        "effect": "inert"
+      },
+      "nse_cm_closed_2005_07_28": {
+        "kind": "session",
+        "state": "fact",
+        "effect": "inert"
+      },
+      "ril_rights_2020_terms": {
+        "kind": "price_adjustment_terms",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "ril_jfsl_demerger_2023": {
+        "kind": "price_adjustment_terms",
+        "state": "lead",
+        "effect": "inert"
+      },
+      "nse_cm_bhavcopy_publication_auto_signoff": {
+        "kind": "publication_rule",
+        "state": "fact",
+        "effect": "fact"
+      }
+    }
+  },
+  "accepted_window": null,
+  "accepted_window_reason": "No approved action_coverage, action_census or identity_alias record exists, so no row is verified; every adjusted row is exchange_ledger_only or unverified.",
+  "windows": [
+    {
+      "label": "bonus 1:1",
+      "from": "2017-09-06",
+      "to": "2017-09-08",
+      "sessions": [
+        "2017-09-06",
+        "2017-09-07",
+        "2017-09-08"
+      ],
+      "raw": [
+        {
+          "date": "2017-09-06",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1645.4,
+          "prev_close": 1632.6,
+          "evidence_sha256": "b1b21c5c63e8df850dfcbe48fc33f81464ce242e493003462f6b491eb56394bb"
+        },
+        {
+          "date": "2017-09-07",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 818.1,
+          "prev_close": 1645.4,
+          "evidence_sha256": "90de686d2082617a8e1892460df5dd5ce5f3013c303fb156677ffaacee339316"
+        },
+        {
+          "date": "2017-09-08",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 816.9,
+          "prev_close": 818.1,
+          "evidence_sha256": "0406b75a63c53b2462ba32a1bfbe71aff36c4f5c258a621672fb7e7062c70ee3"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            822.7,
+            818.1,
+            816.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2017-09-07",
+              "type": "bonus",
+              "price_factor": 0.5
+            }
+          ],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            822.7,
+            818.1,
+            816.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2017-09-07",
+              "type": "bonus",
+              "price_factor": 0.5
+            }
+          ],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            822.7,
+            818.1,
+            816.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2017-09-07",
+              "type": "bonus",
+              "price_factor": 0.5
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "dividend",
+      "from": "2019-08-01",
+      "to": "2019-08-05",
+      "sessions": [
+        "2019-08-01",
+        "2019-08-02",
+        "2019-08-05"
+      ],
+      "raw": [
+        {
+          "date": "2019-08-01",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1180.25,
+          "prev_close": 1166.25,
+          "evidence_sha256": "4a6df1449a8f29e346405bda1cf32e752affb742228d3523d0cd8396ebbd190c"
+        },
+        {
+          "date": "2019-08-02",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1184.35,
+          "prev_close": 1180.25,
+          "evidence_sha256": "81448c94d0fca6352e7ca337aa218070b40170ee98275059e751c1c7107f8d53"
+        },
+        {
+          "date": "2019-08-05",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1143.35,
+          "prev_close": 1184.35,
+          "evidence_sha256": "e3b8fcab5fa3ebe327d0cec7aa33d22ddb78337fb419448fe8e13ab60221d2d6"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            1180.25,
+            1184.35,
+            1143.35
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            1180.25,
+            1184.35,
+            1143.35
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            1173.75,
+            1184.35,
+            1143.35
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2019-08-02",
+              "type": "cash_dividend",
+              "price_factor": 0.9944926922262233
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "rights 1:15 (partly paid)",
+      "from": "2020-05-12",
+      "to": "2020-05-14",
+      "sessions": [
+        "2020-05-12",
+        "2020-05-13",
+        "2020-05-14"
+      ],
+      "raw": [
+        {
+          "date": "2020-05-12",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1479.25,
+          "prev_close": 1576.8,
+          "evidence_sha256": "78c24010e0f6510a2426cfbbcc663bb868cc37003b128c3126f9c64fda9aae16"
+        },
+        {
+          "date": "2020-05-13",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1496.45,
+          "prev_close": 1479.25,
+          "evidence_sha256": "36589b0e763079ccb3599443b37c51ba361d6e97b0c59e6264f73444f4daae44"
+        },
+        {
+          "date": "2020-05-14",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1435.95,
+          "prev_close": 1496.45,
+          "evidence_sha256": "66cb0bdbee5a861287cbddbdd4ab2a58a2164cef088e4f563ef53a83d25d8654"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            1479.25,
+            1496.45,
+            1435.95
+          ],
+          "continuity_break": [
+            false,
+            true,
+            false
+          ],
+          "action_coverage": [
+            "unverified",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "unresolved_factor:2020-05-13",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": [
+            {
+              "ex_date": "2020-05-13",
+              "type": "rights",
+              "reason": "needs_reviewed_terms"
+            }
+          ]
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            1479.25,
+            1496.45,
+            1435.95
+          ],
+          "continuity_break": [
+            false,
+            true,
+            false
+          ],
+          "action_coverage": [
+            "unverified",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "unresolved_factor:2020-05-13",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": [
+            {
+              "ex_date": "2020-05-13",
+              "type": "rights",
+              "reason": "needs_reviewed_terms"
+            }
+          ]
+        },
+        "total_return": {
+          "adj_close": [
+            1479.25,
+            1496.45,
+            1435.95
+          ],
+          "continuity_break": [
+            false,
+            true,
+            false
+          ],
+          "action_coverage": [
+            "unverified",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "unresolved_factor:2020-05-13",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": [
+            {
+              "ex_date": "2020-05-13",
+              "type": "rights",
+              "reason": "needs_reviewed_terms"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "dividend",
+      "from": "2020-07-01",
+      "to": "2020-07-03",
+      "sessions": [
+        "2020-07-01",
+        "2020-07-02",
+        "2020-07-03"
+      ],
+      "raw": [
+        {
+          "date": "2020-07-01",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1737.6,
+          "prev_close": 1704.1,
+          "evidence_sha256": "c9c219c6a0df442ca23f157c96e0700af0d2e71b87cf29a4488d2c2379b8f80e"
+        },
+        {
+          "date": "2020-07-02",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1760.35,
+          "prev_close": 1737.6,
+          "evidence_sha256": "135b8fe038e290c96ddfed87e8b2a1bb911058238912b8264fd44238d8ead48f"
+        },
+        {
+          "date": "2020-07-03",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1787.9,
+          "prev_close": 1760.35,
+          "evidence_sha256": "379c7addf9e992d6ab8b6842bad86d8726d02c9f6343e3ea364031c3436e0034"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            1737.6,
+            1760.35,
+            1787.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            1737.6,
+            1760.35,
+            1787.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            1731.1,
+            1760.35,
+            1787.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2020-07-02",
+              "type": "cash_dividend",
+              "price_factor": 0.9962592081031307
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "dividend",
+      "from": "2021-06-10",
+      "to": "2021-06-14",
+      "sessions": [
+        "2021-06-10",
+        "2021-06-11",
+        "2021-06-14"
+      ],
+      "raw": [
+        {
+          "date": "2021-06-10",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2183.0,
+          "prev_close": 2175.0,
+          "evidence_sha256": "2842e57961fdccd12cd3d722f44204199d63280a4be0ebe1dd6a2c553b80535f"
+        },
+        {
+          "date": "2021-06-11",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2213.15,
+          "prev_close": 2183.0,
+          "evidence_sha256": "906d47cf21cf9f637040a1d80451ded2317d454f9bc368b5e5eb653d438cde75"
+        },
+        {
+          "date": "2021-06-14",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2244.9,
+          "prev_close": 2213.15,
+          "evidence_sha256": "3cec326982f40cb8becc0a18dcd42731395838d64d686290920e55a23e31c9a3"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            2183.0,
+            2213.15,
+            2244.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            2183.0,
+            2213.15,
+            2244.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            2176.0,
+            2213.15,
+            2244.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2021-06-11",
+              "type": "cash_dividend",
+              "price_factor": 0.9967934035730646
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "dividend",
+      "from": "2022-08-17",
+      "to": "2022-08-19",
+      "sessions": [
+        "2022-08-17",
+        "2022-08-18",
+        "2022-08-19"
+      ],
+      "raw": [
+        {
+          "date": "2022-08-17",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2665.15,
+          "prev_close": 2651.3,
+          "evidence_sha256": "04db337abae8b648a95445fc88e7dd41b6760ec063cf0236fd71829a70ec76e9"
+        },
+        {
+          "date": "2022-08-18",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2661.3,
+          "prev_close": 2665.15,
+          "evidence_sha256": "20f8c0b3b49c6c59ec245b5367f1b111a7051434bcefa684166cc78ac3d3c7d8"
+        },
+        {
+          "date": "2022-08-19",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2613.85,
+          "prev_close": 2661.3,
+          "evidence_sha256": "d97cd80e68c393d76d2aa458bef8e07d44cb7e24f8f3a4ba5cc6ecc1ba7e6938"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            2665.15,
+            2661.3,
+            2613.85
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            2665.15,
+            2661.3,
+            2613.85
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            2657.15,
+            2661.3,
+            2613.85
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2022-08-18",
+              "type": "cash_dividend",
+              "price_factor": 0.9969982927790181
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "JFSL demerger",
+      "from": "2023-07-19",
+      "to": "2023-07-21",
+      "sessions": [
+        "2023-07-19",
+        "2023-07-20",
+        "2023-07-21"
+      ],
+      "raw": [
+        {
+          "date": "2023-07-19",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2841.85,
+          "prev_close": 2820.45,
+          "evidence_sha256": "8d51be99af5217d92c710c87a96539f19bd6de015cce499c44f5c4159c01aeaf"
+        },
+        {
+          "date": "2023-07-20",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2619.85,
+          "prev_close": 2841.85,
+          "evidence_sha256": "17599cfb64e33f60c53feb58055caf9406aaf2cc8c71d2298a9f3e871692969b"
+        },
+        {
+          "date": "2023-07-21",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2538.75,
+          "prev_close": 2619.85,
+          "evidence_sha256": "aac88ccbbd5bb41c3d9bd8bb880b8f4adf644083e94882af17393e4678d2d1dc"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            2841.85,
+            2619.85,
+            2538.75
+          ],
+          "continuity_break": [
+            false,
+            true,
+            false
+          ],
+          "action_coverage": [
+            "unverified",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "unresolved_factor:2023-07-20",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": [
+            {
+              "ex_date": "2023-07-20",
+              "type": "demerger",
+              "reason": "needs_reviewed_terms"
+            }
+          ]
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            2841.85,
+            2619.85,
+            2538.75
+          ],
+          "continuity_break": [
+            false,
+            true,
+            false
+          ],
+          "action_coverage": [
+            "unverified",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "unresolved_factor:2023-07-20",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": [
+            {
+              "ex_date": "2023-07-20",
+              "type": "demerger",
+              "reason": "needs_reviewed_terms"
+            }
+          ]
+        },
+        "total_return": {
+          "adj_close": [
+            2841.85,
+            2619.85,
+            2538.75
+          ],
+          "continuity_break": [
+            false,
+            true,
+            false
+          ],
+          "action_coverage": [
+            "unverified",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "unresolved_factor:2023-07-20",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": [
+            {
+              "ex_date": "2023-07-20",
+              "type": "demerger",
+              "reason": "needs_reviewed_terms"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "dividend",
+      "from": "2023-08-18",
+      "to": "2023-08-22",
+      "sessions": [
+        "2023-08-18",
+        "2023-08-21",
+        "2023-08-22"
+      ],
+      "raw": [
+        {
+          "date": "2023-08-18",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2556.8,
+          "prev_close": 2538.0,
+          "evidence_sha256": "e2c712a447729d4bf8804a8545871aadbf10f7c4eb33ba81a0221ad2442388fd"
+        },
+        {
+          "date": "2023-08-21",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2520.0,
+          "prev_close": 2556.8,
+          "evidence_sha256": "b80b08cd1c322f185b3e45e3001fcf61bd438299f379e7b9679eb215663b713a"
+        },
+        {
+          "date": "2023-08-22",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2519.4,
+          "prev_close": 2520.0,
+          "evidence_sha256": "cde916a3aa46d02d4a64a3ecd929b52a00abb2d632f3e56685db57499c1fb662"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            2556.8,
+            2520.0,
+            2519.4
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            2556.8,
+            2520.0,
+            2519.4
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            2547.8,
+            2520.0,
+            2519.4
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2023-08-21",
+              "type": "cash_dividend",
+              "price_factor": 0.9964799749687109
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "dividend",
+      "from": "2024-08-16",
+      "to": "2024-08-20",
+      "sessions": [
+        "2024-08-16",
+        "2024-08-19",
+        "2024-08-20"
+      ],
+      "raw": [
+        {
+          "date": "2024-08-16",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2956.4,
+          "prev_close": 2923.7,
+          "evidence_sha256": "f9a66a429c2100410827687df8514c157093557de3e07a183ccfebb8134fe84a"
+        },
+        {
+          "date": "2024-08-19",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2976.8,
+          "prev_close": 2956.4,
+          "evidence_sha256": "f4d760d28163e9af3c8a917ded7c6fe23b05039e045f81fe005f089be9d5979e"
+        },
+        {
+          "date": "2024-08-20",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2991.9,
+          "prev_close": 2976.8,
+          "evidence_sha256": "e7dadd5db6e4669d5f501c7979e8c1b2a0dcaeed64e1d2f689621965a2b1feb5"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            2956.4,
+            2976.8,
+            2991.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            2956.4,
+            2976.8,
+            2991.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            2946.4,
+            2976.8,
+            2991.9
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2024-08-19",
+              "type": "cash_dividend",
+              "price_factor": 0.9966175077797321
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "bonus 1:1",
+      "from": "2024-10-25",
+      "to": "2024-10-29",
+      "sessions": [
+        "2024-10-25",
+        "2024-10-28",
+        "2024-10-29"
+      ],
+      "raw": [
+        {
+          "date": "2024-10-25",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 2655.7,
+          "prev_close": 2679.6,
+          "evidence_sha256": "1bffc104f8ab173eac972d0ef4a14dd609eb3e54138dac547817d8a6659b7e6c"
+        },
+        {
+          "date": "2024-10-28",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1334.35,
+          "prev_close": 2655.7,
+          "evidence_sha256": "d7864c97d02bdbbcf25c7d33cdaa3bf1575808ebaa3d5b64a25b9cff05320c37"
+        },
+        {
+          "date": "2024-10-29",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1340.0,
+          "prev_close": 1334.35,
+          "evidence_sha256": "c3ad7971fc38c210c8dcbb26ee754b2ea894e1885d1db9ca07bdea9943e7ef7f"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            1327.85,
+            1334.35,
+            1340.0
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2024-10-28",
+              "type": "bonus",
+              "price_factor": 0.5
+            }
+          ],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            1327.85,
+            1334.35,
+            1340.0
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2024-10-28",
+              "type": "bonus",
+              "price_factor": 0.5
+            }
+          ],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            1327.85,
+            1334.35,
+            1340.0
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2024-10-28",
+              "type": "bonus",
+              "price_factor": 0.5
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    },
+    {
+      "label": "dividend",
+      "from": "2025-08-13",
+      "to": "2025-08-18",
+      "sessions": [
+        "2025-08-13",
+        "2025-08-14",
+        "2025-08-18"
+      ],
+      "raw": [
+        {
+          "date": "2025-08-13",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1382.6,
+          "prev_close": 1380.4,
+          "evidence_sha256": "5b2a005ee3028bf418ade16d18ef9f13adb5a0b48dc47ed2c170b3e28f179e31"
+        },
+        {
+          "date": "2025-08-14",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1373.8,
+          "prev_close": 1382.6,
+          "evidence_sha256": "ec5057b55adafdf30bdc1fa575793c37a63e62723866f70e732f13d3dc62b689"
+        },
+        {
+          "date": "2025-08-18",
+          "series": "EQ",
+          "isin": "INE002A01018",
+          "close": 1381.7,
+          "prev_close": 1373.8,
+          "evidence_sha256": "50fef8cf7ea0f72b1ffc976a82b2e551f9eeae72793131ff13a1559d5ea4ac6b"
+        }
+      ],
+      "conventions": {
+        "split_adjusted": {
+          "adj_close": [
+            1382.6,
+            1373.8,
+            1381.7
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "special_dividend_adjusted": {
+          "adj_close": [
+            1382.6,
+            1373.8,
+            1381.7
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [],
+          "unresolved": []
+        },
+        "total_return": {
+          "adj_close": [
+            1377.1,
+            1373.8,
+            1381.7
+          ],
+          "continuity_break": [
+            false,
+            false,
+            false
+          ],
+          "action_coverage": [
+            "exchange_ledger_only",
+            "exchange_ledger_only",
+            "exchange_ledger_only"
+          ],
+          "coverage_reason": [
+            "no_action_coverage",
+            "no_action_coverage",
+            "no_action_coverage"
+          ],
+          "applied": [
+            {
+              "ex_date": "2025-08-14",
+              "type": "cash_dividend",
+              "price_factor": 0.9960219875596702
+            }
+          ],
+          "unresolved": []
+        }
+      }
+    }
+  ],
+  "differences": [],
+  "failures": [],
+  "limitations": [
+    "Event windows only (three sessions around each NSE-served action); not a check of every trading day.",
+    "The 2020 rights issue and 2023 JFSL demerger have no approved price terms, so they are continuity breaks by design.",
+    "Pre-2005 dividends, the 1997 bonus and the 2006 demerger are absent from the NSE feed; they are archived as leads or known gaps, not applied.",
+    "Bhavcopy publication times are unknown until a publication rule is approved, so known_at reads raise for these rows."
+  ]
+}

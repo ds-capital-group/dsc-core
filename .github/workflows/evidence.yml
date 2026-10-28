@@ -1,0 +1,56 @@
+name: evidence
+
+on:
+  pull_request:
+    paths:
+      - "dsc-evidences/**"
+      - "data-lake/src/dsc_datalake/evidence/**"
+      - ".github/workflows/evidence.yml"
+  push:
+    branches: [main]
+    paths:
+      - "dsc-evidences/**"
+      - "data-lake/src/dsc_datalake/evidence/**"
+
+permissions:
+  contents: read
+
+jobs:
+  append-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          lfs: true
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: data-lake/uv.lock
+      - run: uv sync --locked
+        working-directory: data-lake
+      - name: Existing manifest records are never edited or removed
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if git cat-file -e "$base:dsc-evidences/manifests/equity.json" 2>/dev/null; then
+            git show "$base:dsc-evidences/manifests/equity.json" > "$RUNNER_TEMP/base.json"
+          else
+            echo '{"schema_version":1,"documents":[],"facts":[],"approvals":[],"revocations":[]}' > "$RUNNER_TEMP/base.json"
+          fi
+          cd data-lake
+          uv run python -m dsc_datalake.evidence.repo check-append-only "$RUNNER_TEMP/base.json" ../dsc-evidences/manifests/equity.json
+      - name: Packaged manifests are append-only too
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          changed=$(git diff --name-status "$base" HEAD -- data-lake/src/dsc_datalake/evidence/equity \
+            | grep -v '^A' | grep -v 'index.json$' || true)
+          if [ -n "$changed" ]; then echo "Packaged manifests changed or removed:"; echo "$changed"; exit 1; fi
+      - name: Every document's bytes match its hash
+        working-directory: data-lake
+        run: uv run python -m dsc_datalake.evidence.repo verify ../dsc-evidences
+      - name: The library ships the current manifest
+        working-directory: data-lake
+        run: |
+          uv run python -m dsc_datalake.evidence.repo package ../dsc-evidences "$RUNNER_TEMP/equity" > "$RUNNER_TEMP/digest"
+          test "$(cat "$RUNNER_TEMP/digest")" = "$(python3 -c 'import json;print(json.load(open("src/dsc_datalake/evidence/equity/index.json"))["current"])')"

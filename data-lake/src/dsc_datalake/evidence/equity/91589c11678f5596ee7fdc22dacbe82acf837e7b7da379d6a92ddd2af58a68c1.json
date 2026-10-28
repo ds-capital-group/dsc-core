@@ -1,0 +1,548 @@
+{
+  "approvals": [],
+  "documents": [
+    {
+      "archive_path": "documents/bc26dfca003e7e222b175dd9ddecaafb9b8cfaa4a11884ee238d761e61d35431",
+      "byte_size": 39264,
+      "content_type": "application/pdf",
+      "document_id": "ril_dividend_history_since_1989",
+      "http_status": 200,
+      "published_basis": "unknown",
+      "published_on": null,
+      "publisher": "Reliance Industries Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:36.988036+00:00",
+      "sha256": "bc26dfca003e7e222b175dd9ddecaafb9b8cfaa4a11884ee238d761e61d35431",
+      "title": "Reliance Industries Limited: Dividend History since 1989-90",
+      "url": "https://www.ril.com/sites/default/files/2024-05/RIL-dividend-history-since-1990_0.pdf"
+    },
+    {
+      "archive_path": "documents/f088055ee57565ec7433bb856cef5dececeb518f90ee8be17b197af7c680476c",
+      "byte_size": 1453180,
+      "content_type": "application/pdf",
+      "document_id": "ril_annual_report_1997_98",
+      "http_status": 200,
+      "published_basis": "unknown",
+      "published_on": null,
+      "publisher": "Reliance Industries Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:37.202979+00:00",
+      "sha256": "f088055ee57565ec7433bb856cef5dececeb518f90ee8be17b197af7c680476c",
+      "title": "Reliance Industries Limited Annual Report 1997-98",
+      "url": "https://www.ril.com/sites/default/files/2022-12/1997-1998.pdf"
+    },
+    {
+      "archive_path": "documents/699c409661dd18e306828aaed75454a5016da53c162fa62fd0d77b91afbece73",
+      "byte_size": 125902,
+      "content_type": "application/pdf",
+      "document_id": "ril_media_release_2024_09_05_bonus",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2024-09-05",
+      "publisher": "Reliance Industries Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:37.344103+00:00",
+      "sha256": "699c409661dd18e306828aaed75454a5016da53c162fa62fd0d77b91afbece73",
+      "title": "RIL Board Approves 1:1 Bonus Issue (media release)",
+      "url": "https://www.ril.com/sites/default/files/2024-09/Media-Release-RIL-Board-Approves-1-1-Bonus-Issue-Largest-Bonus-Issue-In-Indian-Equity-Markets-06022023.pdf"
+    },
+    {
+      "archive_path": "documents/c46ac824ba00bc39d70f66fcaece42dc1af4e32dd91c2a9038fc443618ec2908",
+      "byte_size": 8858713,
+      "content_type": "application/pdf",
+      "document_id": "ril_agm_notice_fy2024_25",
+      "http_status": 200,
+      "published_basis": "unknown",
+      "published_on": null,
+      "publisher": "Reliance Industries Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:37.909787+00:00",
+      "sha256": "c46ac824ba00bc39d70f66fcaece42dc1af4e32dd91c2a9038fc443618ec2908",
+      "title": "Reliance Industries Limited: Notice of the 48th Annual General Meeting (FY 2024-25)",
+      "url": "https://www.ril.com/sites/default/files/2025-08/AGM_Notice_FY_2024-25.pdf"
+    },
+    {
+      "archive_path": "documents/2c9080813978f2377f944298e4498332ae1b032edb1e0224b2c86f03a557b915",
+      "byte_size": 986633,
+      "content_type": "application/pdf",
+      "document_id": "ril_media_release_2026_04_24_q4",
+      "http_status": 200,
+      "published_basis": "url_and_title",
+      "published_on": "2026-04-24",
+      "publisher": "Reliance Industries Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:38.055473+00:00",
+      "sha256": "2c9080813978f2377f944298e4498332ae1b032edb1e0224b2c86f03a557b915",
+      "title": "RIL Q4 FY2025-26 financial and operational performance (media release)",
+      "url": "https://www.ril.com/sites/default/files/2026-04/24042026_Media_Release_RIL_Q4_FY2025-26_Financial_and_Operational_Performance.pdf"
+    },
+    {
+      "archive_path": "documents/1d8fed637e788f3eb75840d04704f67652468c7f3b53d4a4c9dce95000a30264",
+      "byte_size": 52355,
+      "content_type": "application/pdf",
+      "document_id": "nse_press_release_2005_07_27",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2005-07-27",
+      "publisher": "National Stock Exchange of India Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:38.501466+00:00",
+      "sha256": "1d8fed637e788f3eb75840d04704f67652468c7f3b53d4a4c9dce95000a30264",
+      "title": "NSE press release archives, Jul 27, 2005: Trading holiday and postponement of July expiry",
+      "url": "https://nsearchives.nseindia.com/content/press/27072005.pdf"
+    },
+    {
+      "archive_path": "documents/376af5cd7c4d9fcbe4f7f04370f51c4030bd971b64652bdcc5e95314151e84e2",
+      "byte_size": 44873,
+      "content_type": "text/html",
+      "document_id": "nse_circular_cmtr7014",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2005-12-29",
+      "publisher": "National Stock Exchange of India Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:38.804796+00:00",
+      "sha256": "376af5cd7c4d9fcbe4f7f04370f51c4030bd971b64652bdcc5e95314151e84e2",
+      "title": "NSE circular NSE/CMO/0274/2005: Special session for trading in Reliance on January 18, 2006",
+      "url": "https://archives.nseindia.com/content/circulars/cmtr7014.htm"
+    },
+    {
+      "archive_path": "documents/47e95d2a34e69dc63dd938417aa5429b5b54f48382edef8efddb2a3dbc14f073",
+      "byte_size": 21624023,
+      "content_type": "application/pdf",
+      "document_id": "ril_annual_report_2020_21",
+      "http_status": 200,
+      "published_basis": "unknown",
+      "published_on": null,
+      "publisher": "Reliance Industries Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:39.963302+00:00",
+      "sha256": "47e95d2a34e69dc63dd938417aa5429b5b54f48382edef8efddb2a3dbc14f073",
+      "title": "Reliance Industries Limited Integrated Annual Report 2020-21",
+      "url": "https://www.ril.com/ar2020-21/pdf/reliance-annual-report-21.pdf"
+    },
+    {
+      "archive_path": "documents/d8e3739d2e06f09b83a192e00cefda0113b5da778483e31018cb35429e72eafe",
+      "byte_size": 15471517,
+      "content_type": "application/pdf",
+      "document_id": "ril_annual_report_2023_24",
+      "http_status": 200,
+      "published_basis": "unknown",
+      "published_on": null,
+      "publisher": "Reliance Industries Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-26T05:26:40.804182+00:00",
+      "sha256": "d8e3739d2e06f09b83a192e00cefda0113b5da778483e31018cb35429e72eafe",
+      "title": "Reliance Industries Limited Integrated Annual Report 2023-24",
+      "url": "https://www.ril.com/ar2023-24/pdf/RIL_IAR_2024.pdf"
+    }
+  ],
+  "facts": [
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "ddc8a2164f0690bee5fe67ab9c441ecbf70c35608405e2a2b4608ee2a46ab1e6",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_1996-05-24",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 6.0,
+        "currency": "INR",
+        "ex_date": "1996-05-24",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "354875819014e3d20893945e1d65808e391372331255cacb57afe7029065559a",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_1997-05-16",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 6.5,
+        "currency": "INR",
+        "ex_date": "1997-05-16",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "23b2f4d7a656ab72c1351a51ceb1ed5a2c0dc614a4a280a66a27f5fedb05df64",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_1998-05-06",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 3.5,
+        "currency": "INR",
+        "ex_date": "1998-05-06",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "68ffe5c9f830848193f3e6efc1a6fc7dd2d203b4d66065016288b3dca0cc4b55",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_1999-05-07",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 3.75,
+        "currency": "INR",
+        "ex_date": "1999-05-07",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "66519d50778e84e47222e9e0348218925748dd7e4ce2d8a9001bccd0b2ca2b3c",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_2000-04-06",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 4.0,
+        "currency": "INR",
+        "ex_date": "2000-04-06",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "238ab04818d0fd69caeb09fe6e5797a69097ffd31db0d210046eb2b0f46d4f92",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_2001-04-26",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 4.25,
+        "currency": "INR",
+        "ex_date": "2001-04-26",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "491e1a6a11b5dc08287e157dbddd126676c476322c749e30834bcfe971912048",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_2002-10-23",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 4.75,
+        "currency": "INR",
+        "ex_date": "2002-10-23",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "68645e4224886b93053bef0754cbacec0fa0aaa979138ae234bf5424ec76ffa6",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_2003-05-23",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 5.0,
+        "currency": "INR",
+        "ex_date": "2003-05-23",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_dividend_history_since_1989",
+          "excerpt": null,
+          "excerpt_sha256": "fc705866262367fcda583a259b695e97868e468d3d58191e2d49535c14de0122",
+          "locator": "p. 1, dividend table"
+        }
+      ],
+      "fact_id": "ril_dividend_2004-05-20",
+      "kind": "action",
+      "payload": {
+        "cash_amount": 5.25,
+        "currency": "INR",
+        "ex_date": "2004-05-20",
+        "ex_date_basis": "Yahoo dividend date; the cited table gives the financial year and amount, not the ex-date",
+        "family": "cash_dividend",
+        "isin": "INE002A01018",
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Amount read from the issuer's dividend table (pypdf text, whitespace normalised). Missing from the NSE ledger. Needs an exchange or issuer record of the ex-date before it can become a fact.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_annual_report_1997_98",
+          "excerpt": null,
+          "excerpt_sha256": "49fefa91071f74f0fa03007995687fda3146bd7fa70c8534396aacbfcf64750b",
+          "locator": "p. 19 (printed 22), Directors' Report, Bonus Shares"
+        }
+      ],
+      "fact_id": "ril_bonus_1997",
+      "kind": "action",
+      "payload": {
+        "ex_date": "1997-11-05",
+        "ex_date_basis": "NSE EQ close moved from 354.15 to 182.65 on 1997-11-05 (QA lake bhavcopy); the report gives the record date only",
+        "family": "bonus",
+        "isin": "INE002A01018",
+        "new_shares": 2,
+        "old_shares": 1,
+        "provider": "issuer",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Ratio and record date from the issuer's annual report. The ex-date is inferred from NSE prices and must be confirmed from an exchange record.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "nse_circular_cmtr7014",
+          "excerpt": null,
+          "excerpt_sha256": "2342cf1f5ba14a355c2b44d1707e7067aad115253623cb4240a94b9718f4b0b5",
+          "locator": "Circular NSE/CMO/0274/2005, paragraphs 1-2"
+        }
+      ],
+      "fact_id": "ril_demerger_2006",
+      "kind": "action",
+      "payload": {
+        "ex_date": "2006-01-18",
+        "ex_date_basis": "start of the no-delivery period with a price-discovery session, per the circular",
+        "family": "demerger",
+        "isin": "INE002A01018",
+        "provider": "exchange_circular",
+        "series": "EQ",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Demerger into four entities; missing from the NSE corporate-action feed.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "nse_circular_cmtr7014",
+          "excerpt": null,
+          "excerpt_sha256": "f93294431ccd1048e3be96a5c43184c1078d2e5e0055289a8030297ce19d7ba9",
+          "locator": "Circular NSE/CMO/0274/2005, special session points"
+        }
+      ],
+      "fact_id": "ril_demerger_2006_price_terms",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "demerger",
+        "ex_date": "2006-01-18",
+        "gap": "The circular sets a special session whose VWAP adjusts the indices, but the VWAP isn't in the archive, so no price factor can be derived",
+        "method": "exchange_price_discovery",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Method evidence exists; the value doesn't. Stays a gap until the special-session VWAP (or an NSE index adjustment notice) is archived.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "known_gap"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "nse_press_release_2005_07_27",
+          "excerpt": null,
+          "excerpt_sha256": "69a3687cdb72721bf542a547d2ae6f2522cfa0ea182e5c75ecdd7d088b9f35ea",
+          "locator": "p. 1, Trading holiday and Postponement of July expiry"
+        }
+      ],
+      "fact_id": "nse_cm_closed_2005_07_28",
+      "kind": "session",
+      "payload": {
+        "date": "2005-07-28",
+        "segment": "CM",
+        "status": "closed"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Read the press release; unambiguous. Ready for approval.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_annual_report_2020_21",
+          "excerpt": null,
+          "excerpt_sha256": "a62230e71f1c0544fe5e88f78000e184827d66475363ca3ded2f31720dd78453",
+          "locator": "p. 104, Board's Report, Rights issue of Equity Shares"
+        }
+      ],
+      "fact_id": "ril_rights_2020_terms",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2020-05-13",
+        "issue_price": 1257,
+        "method": "terp",
+        "note": "Partly paid: 25% on application, two calls of 314.25 and 628.50 made in 2021; TERP at the full issue price needs methodology evidence",
+        "rights_held": 15,
+        "rights_new": 1,
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Terms read from the annual report (the backtick is the PDF's rupee glyph). No methodology document for the price method is archived, so it stays a lead.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "ril_annual_report_2023_24",
+          "excerpt": null,
+          "excerpt_sha256": "e0baef188aa2a7eca28888405e7adcfae39df6b66a1e6af6b40d30521a7c2e53",
+          "locator": "p. 49, Board's Report, Financial Services Demerger Scheme"
+        }
+      ],
+      "fact_id": "ril_jfsl_demerger_2023",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "demerger",
+        "ex_date": "2023-07-20",
+        "method": "exchange_price_discovery",
+        "note": "NSE ran a special pre-open price-discovery session on the record date; its notice and result aren't archived yet",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "not_assessed",
+      "review_method": "Entitlement ratio and record date from the annual report (C is the PDF's rupee glyph). The price factor needs NSE's special-session notice and result.",
+      "reviewed_at": "2026-10-26T15:00:00+00:00",
+      "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
+      "state": "lead"
+    }
+  ],
+  "revocations": [],
+  "schema_version": 1,
+  "source_manifest_digest": "39732d5a77b7672a021b0132ef13458a1a0932ade66039619f28a751c87aec50"
+}

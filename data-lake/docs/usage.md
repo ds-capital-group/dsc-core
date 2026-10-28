@@ -87,16 +87,62 @@ after 18:30 India time, and for NSE symbols not before the session's close plus 
 ends today stops at yesterday. Asking only for days in the future gives an empty table, not an
 error.
 
-### `lake.get_stock_prices(symbols, start, end, *, adjust="none", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+### `lake.get_equity_prices(identifiers, start, end, *, adjust="none", ...)`
 
-A shortcut for `lake.get("stock_daily_prices", ...)`.
+The default way to get Indian equity prices: official NSE bhavcopy bars, raw or adjusted. See
+[Canonical NSE equity prices](#canonical-nse-equity-prices-get_equity_prices).
 
 ```python
-prices = lake.get_stock_prices(["RELIANCE", "TCS"], start="2020-01-01", end="2024-12-31")
-tr = lake.get_stock_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
+prices = lake.get_equity_prices(["RELIANCE", "TCS"], start="2020-01-01", end="2024-12-31")
+tr = lake.get_equity_prices(["TCS"], "2020-01-01", "2024-12-31", adjust="total_return")
 ```
 
-### `to_wide(frame, column, *, key_column="symbol", date_column="date")`
+### Migrating to `get_equity_prices`
+
+From version 0.2.0 `get_stock_prices` is a deprecated alias. It warns with
+`FutureWarning`, which Python shows even when the call is made from a library module, and
+answers NSE symbols with `get_equity_prices`; the old Yahoo behaviour is
+`get_yahoo_prices`. `lake.get("stock_daily_prices", ...)` still reads Yahoo.
+
+| Before (0.1) | Now |
+|---|---|
+| `get_stock_prices(symbols, ...)` (Yahoo, split- and bonus-adjusted) | `get_equity_prices(symbols, ..., adjust="split_adjusted")`; the alias maps `adjust="none"` to this |
+| `get_stock_prices(..., adjust="total_return")` | `get_equity_prices(..., adjust="total_return")`; the alias also accepts `"split_adjusted"` and `"special_dividend_adjusted"` |
+| `close` was Yahoo's adjusted close | `close` is the raw NSE close; adjusted values are `adj_open` ... `adj_close`, `adj_volume` |
+| `symbol` keyed the rows, as `"NSE:RELIANCE"` | `query` keys them (`to_wide` follows it). `symbol` is now the bare ticker NSE printed that day (`"RELIANCE"`), so a filter like `df.symbol == "NSE:RELIANCE"` matches nothing: filter on `query` |
+| `BSE:` symbols | `MigrationError`; use `get_yahoo_prices` |
+| `quarantine=`, `as_of=` | `MigrationError`; Yahoo-only, use `get_yahoo_prices` (`known_at`/`snapshot_id` for NSE) |
+| a `snapshot("stock_daily_prices", ...)` pin | `MigrationError` from the new API; read it with `get_yahoo_prices` |
+| adjusted rows always returned | rows without `verified` action coverage raise `ActionCoverageError` unless `on_unverified_coverage="flag"` |
+
+The alias passes other keyword arguments to `get_equity_prices`. Until the reviewed coverage,
+census and identity facts are approved no row is `verified` (see the DSC-44 evidence), so
+existing callers must either pass `on_unverified_coverage="flag"` and read `action_coverage`,
+or stay on `get_yahoo_prices`.
+
+### `lake.get_yahoo_prices(symbols, start, end, *, adjust="none", quarantine="drop", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+
+A shortcut for `lake.get("stock_daily_prices", ...)`: Yahoo prices, for BSE symbols or for
+comparison. Not the canonical NSE series.
+
+```python
+prices = lake.get_yahoo_prices(["RELIANCE", "BSE:TCS"], start="2020-01-01", end="2024-12-31")
+tr = lake.get_yahoo_prices(["TCS"], start="2020-01-01", end="2024-12-31", adjust="total_return")
+defects = lake.provider_defects(["RELIANCE"], "1996-01-01", "2024-12-31")
+```
+
+**Reviewed Yahoo defects.** An approved `provider_defect` fact in the reviewed evidence names a
+Yahoo row known to be wrong by symbol, date and a fingerprint of the bad values (with the
+Yahoo payload hash and the hash of the evidence showing the right value). While the stored row
+still matches the fingerprint it is dropped, or kept with `provider_defect` set to the fact ID
+when `quarantine="keep"`. Once Yahoo corrects the row it no longer matches: it is kept, the read
+logs `defect_not_reproduced` and the defect is listed as `not_reproduced` so the fact can be
+reviewed again. `attrs["defects"]` (and `lake.provider_defects(...)`) lists every defect a read
+touched with its `status` (`dropped`, `kept`, `not_reproduced`). Unapproved records change
+nothing. `stock_daily_prices` is at dataset version 2, so rows stored by older versions are
+fetched again once.
+
+### `to_wide(frame, column, *, key_column=None, date_column="date")`
 
 Turns the long table into one row per day and one column per key:
 
@@ -105,6 +151,8 @@ from dsc_datalake import to_wide
 
 closes = to_wide(prices, "close")
 ```
+
+The key defaults to `query` for `get_equity_prices` frames and `symbol` otherwise.
 
 ## Managing what's stored
 
@@ -127,16 +175,16 @@ lake.list_datasets()  # every dataset, its source and cache mode
 
 ```python
 # Normal fetching remains just in time.
-lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31")
+lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31")
 
 # A pin captures currently stored keys and their fetched-together partners without a download.
 pin = lake.snapshot("stock_daily_prices", keys="TCS")
 info = lake.snapshot_info(pin)
-prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
+prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
 
 versions = lake.history("stock_daily_prices", keys="TCS")
 recorded_at = versions.iloc[0]["published_at"]
-same_prices = lake.get_stock_prices("TCS", "2024-01-01", "2024-12-31", as_of=recorded_at)
+same_prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", as_of=recorded_at)
 receipts = lake.receipts("stock_daily_prices", keys="TCS")
 lake.prune("stock_daily_prices", keys="TCS")  # retry interrupted retention cleanup
 ```
@@ -236,6 +284,93 @@ switch to a licensed source before trading real money.
 
 **Official exchange prices** are a separate call, `get_nse_equity_prices` below. The Yahoo
 datasets are never relabelled as raw exchange data, and their cached data is unaffected.
+
+## Canonical NSE equity prices (`get_equity_prices`)
+
+```python
+raw = lake.get_equity_prices(["RELIANCE", "TCS"], "2024-10-21", "2024-10-31")
+adjusted = lake.get_equity_prices(
+    "RELIANCE",
+    "2024-10-21",
+    "2024-10-31",
+    adjust="split_adjusted",
+    on_unverified_coverage="flag",  # label rows without approved coverage instead of raising
+)
+pin = lake.snapshot_adjusted_equity_prices(
+    "RELIANCE", "2024-10-21", "2024-10-31", convention="split_adjusted"
+)
+same = lake.get_equity_prices(
+    "RELIANCE",
+    "2024-10-21",
+    "2024-10-31",
+    adjust="split_adjusted",
+    on_unverified_coverage="flag",
+    snapshot_id=pin,
+)
+```
+
+`get_equity_prices(identifiers, start, end, *, adjust="none", by="symbol",
+series_priority=("EQ", "BE", "BZ"), anchor=None, known_at=None, reviewed_terms=(),
+on_unresolved="raise", on_unverified_coverage="raise", cache="normal", on_error="raise",
+snapshot_id=None)` is the canonical equity price contract. It reads the official NSE session
+files described in the next section, and adds:
+
+- **One row per (query, date).** The series is the first of `series_priority` traded that
+  day; `series_selected_by` says why (`only_series`, `series_priority`, `approved_alias`).
+  Two rows of the same priority on one date raise `AmbiguousIdentityError`.
+- **NSE only.** `BSE:` symbols, or NSE and BSE mixed in one call, raise `MigrationError`;
+  use `get_yahoo_prices` for BSE.
+- **Identity.** Before 22-Jun-2011 a row gets its ISIN only from an approved identity alias
+  in the reviewed evidence (`identity_basis="approved_alias"`, `identity_fact_id`). Without
+  one, the rows raise `UnknownIdentityError` (or come back unresolved with
+  `on_unresolved="flag"`). `lineage_id` ties ISINs an approved lineage fact joins (e.g. a
+  face-value split that changed the ISIN); a symbol whose ISIN changed without one raises.
+  `pre_event_instrument_id` and `post_event_instrument_id` are the bar's own instrument.
+- **Times.** `source_available_at` is when NSE published the session file under the
+  approved publication rule, with `source_availability_basis`; outside it, it is null and
+  the basis is `unknown`. `lake_committed_at` is when this lake stored the file. With
+  `known_at`, rows not yet public are left out; unknown times raise
+  `SourceAvailabilityUnknownError` unless `on_unresolved="flag"` (then `known_at_status`
+  labels them). The lake's download time is never used as a publication time.
+- **Adjustment.** `adjust` is `"none"` or a convention. Adjusted calls add `adj_open` to
+  `adj_volume`, `price_factor`, `volume_factor`, `continuity_break`, `factor_available_at`,
+  `anchor_date` and `convention`, using NSE ledger factors plus approved reviewed terms and
+  your `reviewed_terms` (which must agree with the approved ones, or the call raises).
+  `anchor` defaults to each query's last bar.
+- **Coverage.** Each adjusted row has `action_coverage`: `verified` when approved coverage
+  and census facts cover every event between the row's date and the anchor (in either
+  order: a row may be dated after an earlier `anchor`) and nothing in that window is
+  unresolved; `exchange_ledger_only` when there is no coverage fact (the NSE feed is all
+  there is); `unverified` otherwise, with `coverage_reason` (e.g.
+  `anchor_after_verified_through`, `row_after_verified_through`, `unresolved_factor:<date>`,
+  `unverified_session:<date>`)
+  and `coverage_fact_ids`. Rows that aren't verified raise `ActionCoverageError` unless
+  `on_unverified_coverage="flag"`.
+- **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
+  with its digest), `versions` (parser, factors, coverage, identity), `skipped_sessions`
+  (with `on_error="skip"`; each query's next bar gets `after_unverified_session` in
+  `quality_flags`) and `ledger_symbols`. `to_wide(frame, "close")` pivots on `query`.
+  The frame can't be passed to `get_adjusted_prices` or `adjust_prices` again.
+
+`snapshot_adjusted_equity_prices(identifiers, start, end, *, convention, anchor=None,
+by="symbol", series_priority=..., reviewed_terms=())` never fetches: run the read first. It
+pins the session files and calendar, the corporate-action observations, the evidence facts
+used and their manifest, the four rule versions, the convention, the anchor and your terms.
+Reading with `snapshot_id=pin` uses only pinned data and raises `HistoryUnavailableError`
+naming whatever no longer matches (a different `adjust`, `anchor` or `reviewed_terms`, a
+library with other rule versions, a fact whose digest changed). A `snapshot_nse_equity_prices`
+pin also works for `adjust="none"`.
+
+**What was checked.** The [DSC-44 reconciliation](evidence/dsc-44-reliance-equity-prices.json)
+reads RELIANCE through `get_equity_prices` over three sessions around each of the 11
+corporate actions NSE serves from 2017 to 2025 (two 1:1 bonuses, eight dividends, the 2020
+rights issue and the 2023 JFSL demerger), under every convention. Raw closes stayed untouched,
+every cumulative factor and every dividend and bonus factor matched an independent
+recomputation from the ex-date file, and the rights issue and demerger came back as continuity
+breaks: 0 differences. No row is `verified`, because no coverage, census or identity record
+in the reviewed evidence is approved yet; the accepted window is empty until it is.
+`examples/equity_prices_reconciliation.py` re-creates the file (`--offline` against a lake that
+already holds the sessions).
 
 ## Official NSE daily equity prices
 
@@ -462,11 +597,14 @@ adjusted = lake.get_adjusted_prices(
     prices=raw_prices_for_adjustment(reliance),
     price_basis="raw",
     convention="split_adjusted",
+    on_unverified_coverage="flag",  # read action_coverage: nothing is verified yet
 )  # close stays 2655.70 on 25-Oct-2024; adj_close is 1327.85 for the 1:1 bonus
 ```
 
-`raw_prices_for_adjustment` needs one identifier with one row per date (pick one series; empty
-bars give an empty frame), and
+`get_equity_prices(..., adjust=...)` does all of this in one call, with coverage labels and
+composite pins. `raw_prices_for_adjustment` (optionally with `lineage_table=` from approved
+lineage facts, to accept an ISIN change within one lineage) needs one identifier with one row
+per date (pick one series; empty bars give an empty frame), and
 every row must be one proven security: `identity_status="resolved"` and a single
 `instrument_id`. Bars of a reused ticker or a changed ISIN (from `identity="unresolved"`)
 raise `AmbiguousIdentityError`, and bars without a valid ISIN (before 22-Jun-2011) raise
@@ -611,9 +749,10 @@ Don't retry with today's date and assume it applies to the past.
 example `"EQ"`) or look at the rows with `get_security_master(day)`. The resolver never picks
 one for you.
 
-**Joining to prices is manual.** `get_stock_prices` still uses Yahoo tickers. To price a
-resolved security, pass `f"{identity.exchange}:{identity.symbol}"` for the same date. A renamed
-stock may have its whole Yahoo history under the new ticker, so check the dates you get back.
+**Joining to prices is manual.** To price a resolved NSE security, pass its ISIN to
+`get_equity_prices(..., by="isin")`. `get_yahoo_prices` uses Yahoo tickers: pass
+`f"{identity.exchange}:{identity.symbol}"` for the same date, and since a renamed stock may have
+its whole Yahoo history under the new ticker, check the dates you get back.
 
 **Don't use it as a universe.** A day's list contains securities listed on that day. It doesn't
 show which stocks existed in the past, and a symbol missing from a later list hasn't
@@ -800,12 +939,12 @@ known = lake.get_corporate_action_ledger("HDFCBANK", known_at="2025-07-01T00:00+
 
 # Per-event factors under one convention, with NSE's raw reference close for dividends.
 factors = lake.get_adjustment_factors(
-    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
 )
 
 # Adjusted columns next to untouched raw ones. Without `prices`, Yahoo prices are used.
 adjusted = lake.get_adjusted_prices(
-    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return"
+    "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
 )
 
 # Cash and shares a holder received; value them with raw prices only.
@@ -871,20 +1010,24 @@ still only current plus one previous; a pin taken before two later observations 
 
 | Column | Meaning |
 | --- | --- |
-| `action_id` | Stable ID from provider, listing symbol, series, effective date and action family. Same on every machine and observation. A symbol rename gives new IDs. |
-| `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so) or `ambiguous` (two different records for one action). |
+| `action_id` | Stable ID from provider, listing symbol, series, effective date and action family (plus the first record's hash when NSE served two different records for one key). Same on every machine and observation. A symbol rename gives new IDs. Actions from reviewed facts get an ID from the fact. |
+| `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so), `ambiguous` (NSE served another record for the same symbol, date and family alongside it, and no reviewed fact settles which is right) or `contradicted` (an approved fact says this record is wrong). |
+| `assertion_id`, `link_basis` | The assertion this revision is: `ast_<record hash>` for an NSE record, the fact ID for a reviewed fact. How it was linked to the revision before: `first`, `same_key_replacement`, `reappeared` or `manifest_fact`. |
+| `verification_status`, `fact_ids` | What approved reviewed evidence says: `unverified`, `verified`, `conflicting` (agrees on the event but not its terms; never adjusted), `contradicted` or `known_gap`. The facts involved (JSON list). |
 | `processing_status` | `supported`, `partially_supported`, `unresolved`, `not_adjusted` (meetings, buybacks) or `unrecognized`. |
 | `action_type` | Family, e.g. `cash_dividend`, `bonus`, `split`, `rights`, `demerger`, `bonus+cash_dividend`. |
 | `symbol`, `series`, `reported_isin` | The queried NSE symbol and NSE's record fields. `reported_isin` is **not** an event-time ISIN. |
 | `issuer_id`, `issuer_name_reported` | Issuer ID is always null: a company name doesn't establish an issuer. |
 | `served_isin`, `served_instrument_id`, `served_listing_id` | Today's security-master identity of the symbol NSE served the record under. Provenance only. |
-| `original_description`, `provider`, `provider_record_id`, `source_record_sha256` | NSE's subject text; `nse`; null (NSE has no record ID); hashes of the original records. |
+| `original_description`, `provider`, `provider_record_id`, `source_record_sha256` | NSE's subject text; who asserted the action (`nse`, or `issuer`/`exchange_circular`/`depository` for a reviewed fact NSE never served; never `reviewed`); null (NSE has no record ID); the original record's hash. |
 | `ex_date`, `record_date`, `book_closure_start`, `book_closure_end` | As published; null when NSE shows `-`. |
 | `payment_date`, `effective_date` | Null: NSE's action records don't give them. |
 | `announced_at`, `timestamp_confidence` | Time of the matched record-date or book-closure notice, and how exact it is: `exchange_dissemination`, `exchange_announcement_time`, `announcement_date_only` (counted from the next India day) or `lake_first_seen` (no notice matched). |
 | `announcement_category`, `announcement_seq_id`, `announcement_url`, `announcement_sha256` | The notice and its attachment link. |
-| `first_seen_at`, `last_seen_at`, `superseded_at`, `withdrawn_at` | When this lake observed the revision. |
-| `available_at`, `availability_basis` | The earliest proven time the terms were public, used by `known_at`. See below. |
+| `first_seen_at`, `last_seen_at`, `superseded_at`, `withdrawn_at` | When this lake observed the revision (lake times, not publication times). |
+| `source_available_at`, `source_availability_basis` | When the terms were public; null and `unknown` when that can't be shown. Used by `known_at`. See below. |
+| `known_at_status` | Null without `known_at`; otherwise `known`, `source_availability_unknown`, `later_revision_time_unknown` or `withdrawal_time_unknown`. |
+| `available_at`, `availability_basis` | Kept for compatibility: `source_available_at` when it is earlier than the lake's first sight, else the first sight (`lake_first_seen`). A conservative local time; `known_at` doesn't read it. |
 | `source_url`, `response_sha256`, `parser_version`, `lineage` | Where it came from, the response hash, the parser version and a JSON list of observation dates and hashes. |
 | `derivatives_note` | Equity factors never apply to F&O contracts; see below. |
 
@@ -892,8 +1035,10 @@ still only current plus one previous; a pin taken before two later observations 
 
 `entitlement_id, action_id, revision, component, entitlement_type, status, status_reason,
 dividend_kind, dividend_label, symbol, series, instrument_id, listing_id, isin, identity_basis,
-ex_date, record_date, payment_date, cash_amount, currency, old_shares, new_shares, share_ratio,
-terms, available_at, record_status, withdrawn_at`.
+ex_date, window_to, record_date, payment_date, cash_amount, currency, old_shares, new_shares,
+share_ratio, terms, provider, assertion_id, verification_status, fact_ids, source_available_at,
+known_at_status, record_status, withdrawn_at`. `window_to` is set only for an approved known gap,
+whose `ex_date` is the start of the window it blocks.
 
 - `entitlement_type`: `cash_dividend`, `bonus`, `split`, `consolidation`, `rights`, `demerger`,
   `merger`, `capital_reduction`, `delisting`, `buyback`, `meeting` or `other`.
@@ -911,19 +1056,41 @@ terms, available_at, record_status, withdrawn_at`.
 
 ### Information availability
 
-An ex-date is when an event takes effect, not when anyone knew about it. `available_at` is:
+An ex-date is when an event takes effect, not when anyone knew about it. `source_available_at` is:
 
 - for a first revision, the dissemination time of a record-date or book-closure notice whose text
   names the action's record date (or book-closure start) and its purpose, if one is found and
   the subject isn't marked "revised";
-- otherwise the moment this lake first observed the revision (`lake_first_seen`), so history
-  downloaded today can't appear in an earlier `known_at` query.
+- for a revision an approved fact corroborates, the publication of the fact's documents, if
+  earlier;
+- otherwise null (`unknown`). The time this lake downloaded something is never used instead.
+
+`known_at` returns the revision that was provably public at that moment. A revision counts as
+public by then when its `source_available_at` is no later, or when this lake saw it on NSE by
+then. When the public time can't be shown, the row is kept and labelled in `known_at_status`
+rather than hidden or trusted. A correction or withdrawal the lake saw later may have been public
+before `known_at`, unless NSE was seen still serving the earlier revision at or after `known_at`.
+Factors for labelled rows are unresolved, so `get_adjusted_prices` raises
+`SourceAvailabilityUnknownError` (or flags them with `on_unresolved="flag"`).
 
 The notice proves the event had been announced by then; it doesn't prove when the exact terms
-were first published (often earlier, at a board meeting). `known_at` keeps only revisions
-available by then, the revision current at that moment, and ignores later withdrawals. Map an
-availability time to the first session you could trade with `lake.next_session(available_at)`:
-the RELIANCE 2024 bonus notice came at 20:04 India time on 16-Oct-2024, so it maps to 17-Oct.
+were first published (often earlier, at a board meeting). Map an availability time to the first
+session you could trade with `lake.next_session(source_available_at)`: the RELIANCE 2024 bonus
+notice came at 20:04 India time on 16-Oct-2024, so it maps to 17-Oct.
+
+### Reviewed facts in the ledger
+
+Approved `action` facts from the packaged evidence manifest (see `dsc-evidences/README.md`)
+take part in every ledger read; `ledger.evidence_digest` names the manifest. A fact that lists
+NSE assertion IDs in `corroborates` verifies them, and its terms fill what NSE wrote as a
+percentage. If its terms differ, or none of the assertions it names were ever observed by this
+lake, the action is `conflicting` and unresolved. A fact that
+`contradicts` an assertion makes that record `contradicted` (inactive) and stands as the action
+itself. Any other fact is an action of its own, which is how events NSE no longer serves (for
+example before 2011) get into the ledger. If NSE also serves an unlinked record of the same type
+on the same ex-date, both stay unresolved (`unlinked_overlap`) until a reviewer links them: the
+same dividend is never counted twice. An approved known gap is an unresolved row over its window.
+Leads and unapproved or revoked facts are never applied.
 
 ### Conventions and factors
 
@@ -934,7 +1101,12 @@ entitlement: `symbol, ex_date, action_id, entitlement_id, entitlement_type, divi
 dividend_class_basis, cash_amount, share_ratio, reference_close, reference_status, reference_url,
 reference_sha256, price_factor, volume_factor, in_convention, status, status_reason,
 instrument_id, listing_id, isin, identity_basis, evidence_ref, convention, factor_version,
-parser_version`. `status` is `applied`, `not_in_convention`, `not_adjusted`, `unresolved` or
+parser_version, terms_method, terms_fact_id, lineage_id, pre_event_instrument_id,
+post_event_instrument_id, action_source_available_at, reference_available_at,
+factor_available_at, fact_ids`. Approved `price_adjustment_terms` facts apply together with
+`reviewed_terms`; a caller term that disagrees with an approved one raises `ValueError` naming
+the fact. `reference_snapshot_id` reads reference closes from a session-file pin and
+`evidence` replaces the packaged manifest (both are what composite pins use). `status` is `applied`, `not_in_convention`, `not_adjusted`, `unresolved` or
 `inactive` (withdrawn, cancelled or superseded).
 
 | Convention | Adjusts for | A dividend shows up as |
@@ -966,11 +1138,16 @@ parser_version`. `status` is `applied`, `not_in_convention`, `not_adjusted`, `un
 
 `get_adjusted_prices(symbols, start, end, *, convention="total_return", prices=None,
 price_basis=None, anchor=None, known_at=None, reviewed_terms=(), extraordinary_threshold=None,
-on_unresolved="raise", cache="normal")` and the pure `adjust_prices(prices, factors, *,
-price_basis, convention, anchor=None, on_unresolved="raise")` keep `open, high, low, close,
-volume` unchanged and add `adj_open, adj_high, adj_low, adj_close, adj_volume, price_factor,
-volume_factor, continuity_break, price_basis, adjustment_convention, anchor_date,
-factor_version`.
+on_unresolved="raise", on_unverified_coverage="raise", cache="normal")` and the pure
+`adjust_prices(prices, factors, *, price_basis, convention, anchor=None, on_unresolved="raise")`
+keep `open, high, low, close, volume` unchanged and add `adj_open, adj_high, adj_low, adj_close,
+adj_volume, price_factor, volume_factor, continuity_break, price_basis, adjustment_convention,
+anchor_date, factor_version`. `get_adjusted_prices` also adds `action_coverage`,
+`coverage_reason` and `coverage_fact_ids` under the same rules as `get_equity_prices`, for
+Yahoo and caller-supplied prices alike. Rows that aren't `verified` raise
+`ActionCoverageError` unless `on_unverified_coverage="flag"`. The pure `adjust_prices` has
+no evidence and adds no coverage. Without approved coverage facts nothing is `verified`, so
+the early-history call `get_adjusted_prices("RELIANCE", "1996-01-01", "2004-12-31")` raises.
 
 | `price_basis` | Means | What is applied |
 | --- | --- | --- |
@@ -1004,7 +1181,8 @@ Use exactly one of these per calculation:
 - **Portfolio accounting** with raw prices plus `holding_entitlements(entitlements, holdings)`:
   rows `symbol, ex_date, record_date, action_id, entitlement_id, entitlement_type,
   shares_before, shares_after, share_delta, fractional_shares, cash_amount, currency,
-  payment_date, status, status_reason`. Holdings are shares held at the close before each
+  payment_date, status, status_reason, holder_event, event_date, instrument_isin, units,
+  fact_id`. Holdings are shares held at the close before each
   ex-date, carried forward without trades. The same dividend gives a 0.50% return here
   (`(98.5 + 2) / 100 - 1`) because the cash isn't reinvested.
   After an event that may change the share count without proven terms (rights, mergers,
@@ -1012,6 +1190,53 @@ Use exactly one of these per calculation:
   withdrawn after its ex-date), the count is unknown: that row and every later row for the
   symbol are `unresolved` (`share_count_unknown_after_<date>`) with null shares and cash. A
   dividend on the same ex-date as a share event is `unresolved` too.
+
+**Rights issues and demergers in holdings.** `holding_entitlements(entitlements, holdings, *,
+terms=(), rights_policy=None)` settles them only from reviewed `PortfolioEntitlementTerms`:
+dated `HolderEvent`s, each naming its instrument's ISIN. Approved
+`portfolio_entitlement_terms` facts come from `lake.equity_evidence.portfolio_terms()`; a
+lead or unapproved record gives none. A demerger needs `demerger_allotment` events. A rights
+issue also needs `rights_policy`: `"subscribe"` (take up every entitlement and pay every
+call) or `"lapse"`. Renouncing (selling entitlements) isn't modelled, because the sale price
+isn't known.
+
+```python
+from dsc_datalake import HolderEvent, PortfolioEntitlementTerms
+
+terms = PortfolioEntitlementTerms(
+    "RELIANCE",
+    "INE002A01018",
+    "2020-05-14",
+    "rights",
+    events=(
+        HolderEvent("rights_entitlement_receipt", "2020-05-15", "INE002A20018", new=1, held=15),
+        HolderEvent("subscription", "2020-06-03", "INE002A20018", amount=314.25),
+        HolderEvent("allotment", "2020-06-10", "IN9002A01024"),
+        HolderEvent("call", "2021-05-27", "IN9002A01024", amount=314.25),
+        HolderEvent("call", "2021-11-12", "IN9002A01024", amount=628.5),
+        HolderEvent("conversion", "2021-11-29", "IN9002A01024", converts_to="INE002A01018"),
+    ),
+    evidence=(EvidenceRef("letter of offer, p. 1", url, sha256),),
+)
+held = holding_entitlements(
+    ledger.entitlements, {"NSE:RELIANCE": 150}, terms=[terms], rights_policy="subscribe"
+)
+```
+
+(The dates and amounts above illustrate the shape; they are not reviewed facts.)
+
+Each holder event is its own row after the ex-date row, with `holder_event`, `event_date`,
+`instrument_isin`, `units` and `fact_id`. Subscription and call payments are negative
+`cash_amount`. The parent count doesn't change on the ex-date. A conversion into the parent
+ISIN adds its units for ex-dates after the conversion date. A dividend whose ex-date is the
+conversion date is paid on the old count, because entitlement follows the shares held at the
+previous close. Rows come in date order. From allotment until a conversion, a parent share
+event (e.g. a bonus) makes the count unknown (`share_event_while_partly_paid_outstanding`),
+because it would also change the partly paid units. Terms with no conversion event leave the
+partly paid units outstanding indefinitely. Incomplete terms block the count instead
+of guessing (`subscription_terms_missing`, `lapse_date_unknown`). The new instruments' own
+dividends and actions are in their own ledgers. Price factors never use these terms:
+`get_adjustment_factors` refuses them, and `holding_entitlements` refuses price terms.
 
 Valuing entitlement shares or cash at split-adjusted or total-return prices counts the same
 benefit twice. Fractional bonus/split shares are reported in `fractional_shares` and not
@@ -1763,6 +1988,10 @@ All of these can be imported from `dsc_datalake`.
 | `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment or next-session lookup depends on. |
 | `IncompatibleAdjustmentError` | The prices' basis can't take the requested adjustment without double-counting (already adjusted, mislabelled, provider total return, derivatives, or reviewed capital factors on provider-adjusted prices). A `ValueError`. |
 | `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
+| `ActionCoverageError` | `get_equity_prices` adjusted rows lack verified action coverage over their date-to-anchor window; `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
+| `SourceAvailabilityUnknownError` | Under `known_at`, a row or factor depends on something whose public time isn't proven (no approved publication rule or notice). Use `on_unresolved="flag"` to label it. |
+| `EvidenceError` | A reviewed-evidence manifest is malformed, or a pinned manifest digest isn't packaged with this library. A `ValueError`. |
+| `MigrationError` | A request the canonical NSE call doesn't serve (BSE symbols, mixed exchanges, a Yahoo pin), with what to use instead. A `ValueError`. |
 | `UnresolvedContractTermsError` | `fo_notional`, `fo_tick_value`, `fo_premium_value` or `requires_delivery` needs a contract term the dated evidence doesn't prove. A `ValueError`. |
 | `CacheMissError` | With `cache="offline"`, something asked for isn't stored. |
 | `SourceError` | The base class of source failures, found inside `FetchFailedError.failures`. |

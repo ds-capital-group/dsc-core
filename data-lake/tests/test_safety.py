@@ -361,6 +361,62 @@ def test_known_at_never_sees_corrections_received_later():
     )
     known = ledger_from(*observations, known_at=second - timedelta(seconds=1))
     assert known.entitlements["cash_amount"].tolist() == [2.0]
+    # ...but the correction may have been public before the lake saw it: never claimed known.
+    assert known.entitlements["known_at_status"].tolist() == ["later_revision_time_unknown"]
+
+
+def test_download_time_is_never_used_as_publication_time():
+    from datetime import timedelta
+
+    from corporate_action_fixtures import india, ledger_from, prices, record
+
+    from dsc_datalake import adjust_prices, event_factors
+    from dsc_datalake.temporal import SourceAvailabilityUnknownError
+
+    seen = india(2025, 1, 10, 9)
+    ledger = ledger_from((seen, [record("Bonus 1:1", "08-Jan-2025")], ()))
+    assert ledger.actions["source_available_at"].isna().all()
+    early = ledger_from(
+        (seen, [record("Bonus 1:1", "08-Jan-2025")], ()), known_at=seen - timedelta(days=5)
+    )
+    factors = event_factors(early.entitlements, convention="split_adjusted")
+    raw = prices("NSE:ACME", [("2025-01-07", 200.0, 1), ("2025-01-08", 100.0, 1)])
+    with pytest.raises(SourceAvailabilityUnknownError):
+        adjust_prices(raw, factors, price_basis="raw", convention="split_adjusted")
+
+
+def test_unproven_or_unlinked_evidence_never_becomes_a_factor():
+    from corporate_action_fixtures import india, ledger_from, observe, record
+    from evidence_fixtures import evidence, fact
+
+    from dsc_datalake import build_ledger, event_factors
+
+    day = india(2025, 1, 6, 9)
+    bonus = [record("Bonus 1:1", "20-Jan-2025"), record("Bonus 2:1", "20-Jan-2025")]
+    together = ledger_from((day, bonus, ()))
+    factors = event_factors(together.entitlements, convention="split_adjusted")
+    assert factors["price_factor"].isna().all()  # neither, and never both
+
+    payload = {
+        "provider": "issuer",
+        "symbol": "ACME",
+        "series": "EQ",
+        "family": "bonus",
+        "ex_date": "2025-01-20",
+        "old_shares": 1,
+        "new_shares": 2,
+    }
+    observed, notices = observe([bonus[0]], at=day)
+    for found in (
+        evidence(fact("lead", "action", payload, state="lead")),
+        evidence(fact("pending", "action", payload), approve=False),
+        evidence(fact("unlinked", "action", payload)),
+    ):
+        ledger = build_ledger(observed, notices, facts=found.facts("action"))
+        factors = event_factors(ledger.entitlements, convention="split_adjusted")
+        assert factors["status"].tolist().count("applied") <= 1
+        if found.facts("action"):
+            assert factors["price_factor"].isna().all()
 
 
 def test_official_nse_bars_are_never_filled_fabricated_or_relabelled(make_lake, clock):
@@ -379,6 +435,94 @@ def test_official_nse_bars_are_never_filled_fabricated_or_relabelled(make_lake, 
     assert pd.isna(bars.loc[bars["query"] == "BETA", "last"].iloc[0])  # NSE's 0 is not a price
     assert set(lake.summary("nse_cm_bhavcopy")["key"]) == {"2024-07-03", "2024-07-05"}
     assert set(bars["price_basis"]) == {"raw"} and bars.attrs["price_basis"] == "raw"
+
+
+def test_adjusted_equity_rows_are_never_verified_or_bridged_without_approved_evidence(
+    make_lake, clock
+):
+    import json
+
+    from corporate_action_fixtures import FakeHttp, record
+    from evidence_fixtures import evidence, fact
+    from nse_equity_fixtures import ACME, BETA, CalendarFiles, bar, equity_lake, serve_session
+
+    from dsc_datalake import AmbiguousIdentityError
+    from dsc_datalake.datasets.equity_coverage import ActionCoverageError
+    from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
+
+    http = FakeHttp()
+    week = ["2024-07-03", "2024-07-04", "2024-07-05"]
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = json.dumps(
+        [record("Bonus 1:1", "04-Jul-2024", isin=ACME)]
+    ).encode()
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    for day in week:
+        serve_session(http, day, [bar("ACME", 100.0)])
+    # A coverage fact that is only a lead (unapproved) proves nothing.
+    lead = fact(
+        "cover",
+        "action_coverage",
+        {
+            "isin": ACME,
+            "verified_from": "2024-01-01",
+            "verified_through": "2024-12-31",
+            "families": ["bonus", "split", "consolidation", "rights", "demerger"],
+            "census": "census",
+        },
+        state="lead",
+    )
+    listing = {"ACME": [{"series": "EQ", "isin": ACME}]}
+    lake = equity_lake(
+        make_lake, clock, http, CalendarFiles(), listing=listing, equity_evidence=evidence(lead)
+    )
+    with pytest.raises(ActionCoverageError):
+        lake.get_equity_prices("ACME", week[0], week[-1], adjust="split_adjusted")
+    flagged = lake.get_equity_prices(
+        "ACME", week[0], week[-1], adjust="split_adjusted", on_unverified_coverage="flag"
+    )
+    assert "verified" not in set(flagged["action_coverage"])
+    # A changed ISIN without an approved lineage fact is a different security.
+    serve_session(http, "2024-07-08", [bar("ACME", 100.0, isin=BETA)])
+    with pytest.raises(AmbiguousIdentityError):
+        lake.get_equity_prices("ACME", week[0], "2024-07-08")
+
+
+def test_a_provider_defect_never_drops_a_row_it_does_not_match():
+    import pandas as pd
+    from evidence_fixtures import evidence, fact
+
+    from dsc_datalake.datasets.provider_defects import quarantine
+
+    prices = pd.DataFrame(
+        {
+            "symbol": ["NSE:TCS", "NSE:TCS", "NSE:INFY"],
+            "date": pd.to_datetime(["2025-01-02", "2025-01-03", "2025-01-03"]),
+            "open": [1.0, 2.0, 2.0],
+            "high": [1.0, 2.0, 2.0],
+            "low": [1.0, 2.0, 2.0],
+            "close": [1.0, 2.0, 2.0],
+            "volume": [10, 10, 10],
+        }
+    )
+    defect = fact(
+        "d",
+        "provider_defect",
+        {
+            "source": "yahoo",
+            "symbol": "TCS",
+            "date": "2025-01-03",
+            "fingerprint": {"close": 2.0000001},
+            "payload_sha256": "b" * 64,
+            "resolution": "open",
+        },
+    )
+    out = quarantine(prices, evidence(defect))
+    assert (
+        out[["symbol", "date"]].values.tolist()
+        == prices.drop(index=1)[["symbol", "date"]].values.tolist()
+    )  # only TCS on 3-Jan; INFY the same day is untouched
+    moved = defect | {"payload": defect["payload"] | {"fingerprint": {"close": 2.5}}}
+    assert len(quarantine(prices, evidence(moved))) == 3
 
 
 def test_fo_terms_are_never_filled_from_another_dates_file(make_lake, clock):
@@ -591,3 +735,85 @@ def test_a_theoretical_position_is_never_presented_as_tradable():
     frame = build_continuous_futures(_roll_inputs(_roll_legs(), days), units=10)
     assert frame["contracts_not_whole"].all() and (frame["contracts_held"] == 0.4).all()
     assert (frame["units"] == 10).all()  # exposure is kept, never rounded to a contract
+
+
+def test_the_deprecated_get_stock_prices_never_serves_yahoo_or_raw_closes(make_lake, monkeypatch):
+    lake = make_lake()
+    calls = []
+    monkeypatch.setattr(lake, "get_yahoo_prices", lambda *a, **k: pytest.fail("served Yahoo"))
+    monkeypatch.setattr(lake, "get_equity_prices", lambda *a, **k: calls.append(k["adjust"]))
+    for adjust in ("none", "total_return"):
+        with pytest.warns(FutureWarning):
+            lake.get_stock_prices("TCS", "2025-01-01", "2025-01-03", adjust=adjust)
+    assert calls == ["split_adjusted", "total_return"]  # "none" was Yahoo's split-adjusted
+
+
+def test_no_adjusted_read_returns_rows_without_a_coverage_label(make_lake, clock):
+    import json
+
+    from corporate_action_fixtures import FakeHttp, record
+    from nse_equity_fixtures import ACME, CalendarFiles, bar, equity_lake, serve_session
+
+    from dsc_datalake import ActionCoverageError
+    from dsc_datalake.datasets.nse_equity_prices import raw_prices_for_adjustment
+    from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
+
+    http = FakeHttp()
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = json.dumps(
+        [record("Bonus 1:1", "08-Jul-2024", isin=ACME)]
+    ).encode()
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    week = ["2024-07-03", "2024-07-04", "2024-07-05", "2024-07-08", "2024-07-09"]
+    for day in week:
+        close = 200.0 if day < "2024-07-08" else 100.0
+        serve_session(http, day, [bar("ACME", close, prev=close)])
+    lake = equity_lake(
+        make_lake, clock, http, CalendarFiles(), listing={"ACME": [{"series": "EQ", "isin": ACME}]}
+    )
+    raw = raw_prices_for_adjustment(lake.get_nse_equity_prices("ACME", week[0], week[-1]))
+    reads = (
+        lambda **o: lake.get_equity_prices("ACME", week[0], week[-1], adjust="total_return", **o),
+        lambda **o: lake.get_adjusted_prices(
+            "ACME", week[0], week[-1], prices=raw, price_basis="raw", **o
+        ),
+    )
+    for read in reads:
+        with pytest.raises(ActionCoverageError):
+            read()
+        assert read(on_unverified_coverage="flag")["action_coverage"].notna().all()
+
+
+def test_holdings_across_a_rights_issue_need_approved_terms_and_a_policy():
+    from corporate_action_fixtures import india, ledger_from, record
+    from evidence_fixtures import evidence, fact
+
+    from dsc_datalake import holding_entitlements
+
+    payload = {
+        "symbol": "ACME",
+        "isin": "INE002A01018",
+        "ex_date": "2025-01-08",
+        "entitlement_type": "rights",
+        "events": [
+            {
+                "kind": "rights_entitlement_receipt",
+                "date": "2025-01-09",
+                "instrument_isin": "INE002A20018",
+                "new": 1,
+                "held": 4,
+            },
+            {"kind": "lapse", "date": "2025-01-25", "instrument_isin": "INE002A20018"},
+        ],
+    }
+    ledger = ledger_from((india(2025, 3, 31, 9), [record("Rights 1:4", "08-Jan-2025")], ()))
+    approved = evidence(fact("r", "portfolio_entitlement_terms", payload)).portfolio_terms()
+    lead = evidence(fact("r", "portfolio_entitlement_terms", payload, state="lead"))
+    for terms, policy in ((lead.portfolio_terms(), "lapse"), (approved, None)):
+        held = holding_entitlements(
+            ledger.entitlements, {"NSE:ACME": 8}, terms=terms, rights_policy=policy
+        )
+        assert set(held["status"]) == {"unresolved"} and held["shares_after"].isna().all()
+    held = holding_entitlements(
+        ledger.entitlements, {"NSE:ACME": 8}, terms=approved, rights_policy="lapse"
+    )
+    assert held["holder_event"].dropna().tolist() == ["rights_entitlement_receipt", "lapse"]

@@ -1,0 +1,285 @@
+"""Evidence manifests: validation, approval states, times, append-only archive and packaging."""
+
+import json
+from datetime import date
+
+import pandas as pd
+import pytest
+from evidence_fixtures import (
+    alias,
+    approval,
+    citation,
+    document,
+    evidence,
+    fact,
+    manifest,
+    publication_rule,
+)
+from nse_equity_fixtures import ACME, BETA
+
+from dsc_datalake.evidence.manifest import (
+    EvidenceError,
+    digest_of,
+    load_equity_evidence,
+    packaged_digests,
+    parse_manifest,
+)
+from dsc_datalake.evidence.repo import (
+    check_append_only,
+    clean_url,
+    ingest_document,
+    package,
+    read_manifest,
+    redact,
+    verify_archive,
+    write_manifest,
+)
+from dsc_datalake.temporal import next_india_day
+
+ACTION = {
+    "provider": "issuer",
+    "symbol": "ACME",
+    "series": "EQ",
+    "family": "cash_dividend",
+    "ex_date": "1996-05-24",
+    "cash_amount": 6.0,
+}
+
+
+def test_canonical_digest_ignores_formatting_and_key_order():
+    data = manifest(fact("f1", "action", ACTION))
+    shuffled = json.loads(json.dumps(data, indent=4, sort_keys=False))
+    assert digest_of(shuffled) == digest_of(data)
+    assert parse_manifest(data, digest=digest_of(data)).digest == digest_of(data)
+    with pytest.raises(EvidenceError, match="does not match"):
+        parse_manifest(data, digest="0" * 64)
+
+
+def test_approval_states_are_distinct():
+    lead = fact("lead", "action", ACTION, state="lead")
+    unapproved = fact("pending", "action", ACTION)
+    gap = fact(
+        "gap",
+        "action",
+        {**ACTION, "family": "bonus", "window_from": "1997-10-27", "window_to": "1997-11-05"},
+        state="known_gap",
+    )
+    approved = fact("ok", "action", ACTION)
+    found = evidence(
+        lead,
+        unapproved,
+        gap,
+        approved,
+        approvals=[approval(lead), approval(gap), approval(approved)],
+    )
+    assert [f.fact_id for f in found.facts("action")] == ["ok"]
+    assert [f.fact_id for f in found.gaps()] == ["gap"]
+    reasons = {f.fact_id: f.inert_reason for f in found.inert()}
+    assert reasons == {"lead": "lead", "pending": "pending_approval"}
+
+
+def test_an_approval_is_bound_to_the_exact_fact_content():
+    original = fact("f1", "action", ACTION)
+    stale = approval(original)
+    edited = fact("f1", "action", {**ACTION, "cash_amount": 7.0})
+    with pytest.raises(EvidenceError, match="fact_digest does not match"):
+        parse_manifest(manifest(edited, approvals=[stale]))
+    with pytest.raises(EvidenceError, match="approved before it was reviewed"):
+        parse_manifest(
+            manifest(original, approvals=[approval(original, approved_at="2026-10-25T00:00Z")])
+        )
+
+
+def test_a_revoked_fact_is_inert():
+    target = fact("f1", "action", ACTION)
+    revocation = {
+        "revocation_id": "rev1",
+        "revokes": "f1",
+        "reason": "wrong ex-date",
+        "approved_by": "evidence-approver",
+        "approved_at": "2026-10-27T00:00:00+00:00",
+    }
+    found = evidence(target, revocations=[revocation])
+    assert found.facts("action") == ()
+    assert found.inert()[0].inert_reason == "revoked_by:rev1"
+
+
+def test_public_availability_follows_publication_not_review():
+    old = fact("f1", "action", ACTION, documents=("circular_1996",))
+    found = evidence(old, documents=[document("circular_1996", published_on="1996-05-10")])
+    item = found.facts("action")[0]
+    # Reviewed and approved in 2026, but public since the day after the 1996 circular.
+    assert item.source_available_at == next_india_day(date(1996, 5, 10))
+    assert item.source_availability_basis == "document_date_next_india_day"
+    exact = evidence(
+        fact("f2", "action", ACTION, documents=("notice",)),
+        documents=[document("notice", published_at="1996-05-10T09:30:00+05:30")],
+    )
+    assert exact.facts("action")[0].source_available_at == pd.Timestamp("1996-05-10T04:00Z")
+    unknown = evidence(
+        fact("f3", "action", ACTION, documents=("undated",)),
+        documents=[document("undated", published_on=None)],
+    )
+    assert unknown.facts("action")[0].source_available_at is None
+    assert unknown.facts("action")[0].source_availability_basis == "unknown"
+
+
+def test_the_bhavcopy_publication_rule_applies_only_inside_its_window():
+    found = evidence(publication_rule("2011-01-01", "2026-10-19"))
+    inside, basis, fact_id = found.publication_time("nse_cm_bhavcopy", date(2024, 7, 3))
+    assert inside == next_india_day(date(2024, 7, 3)) and fact_id == "pub_rule"
+    assert basis == "publication_rule:pub_rule"
+    outside = found.publication_time("nse_cm_bhavcopy", date(1997, 10, 27))
+    assert outside == (None, "unknown", None)
+    pending = evidence(publication_rule(), approve=False)
+    assert pending.publication_time("nse_cm_bhavcopy", date(2024, 7, 3))[0] is None
+
+
+@pytest.mark.parametrize(
+    "payload, message",
+    [
+        ({"method": "issuer_cost_apportionment", "price_factor": 0.75}, "tax allocation"),
+        (
+            {"method": "terp", "rights_new": 1, "rights_held": 15, "issue_price": 1257},
+            "methodology",
+        ),
+        ({"method": "guess", "price_factor": 0.75}, "method must be one of"),
+    ],
+)
+def test_price_terms_need_a_market_method_and_methodology_evidence(payload, message):
+    base = {"symbol": "ACME", "ex_date": "2006-01-18", "entitlement_type": "demerger"}
+    with pytest.raises(EvidenceError, match=message):
+        parse_manifest(manifest(fact("t", "price_adjustment_terms", {**base, **payload})))
+    good = {
+        **base,
+        "method": "exchange_published_adjustment",
+        "price_factor": 0.75,
+        "methodology_citations": [citation("fo_circular")],
+    }
+    assert evidence(fact("t", "price_adjustment_terms", good)).facts("price_adjustment_terms")
+
+
+def test_structural_validation_catches_bad_records():
+    with pytest.raises(EvidenceError, match="excerpt_sha256 does not match"):
+        bad = fact("f1", "action", ACTION)
+        bad["citations"][0]["excerpt"] = "different"
+        parse_manifest(manifest(bad))
+    with pytest.raises(EvidenceError, match="unknown document"):
+        parse_manifest(manifest(fact("f1", "action", ACTION), documents=[]))
+    with pytest.raises(EvidenceError, match="check digit|ISIN"):
+        parse_manifest(manifest(alias("a", "INE002A01019", "ACME", "EQ", "1996-01-01", "2000")))
+    with pytest.raises(EvidenceError, match="two ISINs"):
+        parse_manifest(
+            manifest(
+                alias("a1", ACME, "ACME", "EQ", "1996-01-01", "2000-12-31"),
+                alias("a2", BETA, "ACME", "EQ", "2000-06-01", "2005-12-31"),
+            )
+        )
+    with pytest.raises(EvidenceError, match="query or fragment"):
+        parse_manifest(manifest(documents=[document("d", url="https://x.com/a?token=1")]))
+
+
+def test_append_only_rejects_edits_and_removals_but_allows_appends():
+    first = manifest(fact("f1", "action", ACTION), approve=False)
+    appended = manifest(fact("f1", "action", ACTION), fact("f2", "action", ACTION))
+    assert check_append_only(first, appended) == []
+    edited = manifest(fact("f1", "action", {**ACTION, "cash_amount": 9.0}), approve=False)
+    removed = manifest(approve=False)
+    assert any("was edited" in p for p in check_append_only(first, edited))
+    assert any("was removed" in p for p in check_append_only(first, removed))
+
+
+def test_archive_ingest_verify_and_package(tmp_path):
+    archive = tmp_path / "dsc-evidences"
+    record = ingest_document(
+        archive,
+        b"%PDF-1.4 circular",
+        document_id="circular",
+        url="https://user:pw@nsearchives.nseindia.com/c.pdf?x=1#frag",
+        title="Circular",
+        publisher="NSE",
+        content_type="application/pdf",
+        published_on="2006-01-17",
+        redistribution="internal_only",
+    )
+    assert record["url"] == "https://nsearchives.nseindia.com/c.pdf"
+    secret = fact("f1", "action", ACTION, documents=("circular",), redistribution="internal_only")
+    data = manifest(secret, documents=[record])
+    write_manifest(archive, data)
+    assert verify_archive(archive) == []
+    with pytest.raises(EvidenceError, match="was edited"):
+        changed = read_manifest(archive)
+        changed["facts"][0]["payload"]["cash_amount"] = 1.0
+        changed["approvals"] = []
+        write_manifest(archive, changed)
+
+    shipped = redact(data)
+    assert shipped["facts"][0]["citations"][0]["excerpt"] is None
+    assert shipped["source_manifest_digest"] == digest_of(data)
+    assert parse_manifest(shipped).facts("action")  # approval follows the redacted digest
+    out = tmp_path / "equity"
+    first = package(archive, out)
+    assert json.loads((out / "index.json").read_text())["current"] == first
+
+    (archive / record["archive_path"]).write_bytes(b"tampered")
+    assert "don't match" in verify_archive(archive)[0]
+
+
+def test_a_missing_document_fails_verify_once_an_effective_fact_cites_it(tmp_path):
+    archive = tmp_path / "archive"
+    record = ingest_document(
+        archive,
+        b"%PDF-1.4 notice",
+        document_id="notice",
+        url="https://nsearchives.nseindia.com/n.pdf",
+        title="Notice",
+        publisher="NSE",
+        content_type="application/pdf",
+        published_on="2006-01-17",
+    )
+    (archive / record["archive_path"]).unlink()
+    lead = fact("f1", "action", ACTION, documents=("notice",), state="lead")
+    write_manifest(archive, manifest(lead, documents=[record]))
+    pending = []
+    assert verify_archive(archive, pending) == []
+    assert "notice" in pending[0] and "archive before approval" in pending[0]
+    approved = tmp_path / "approved"
+    write_manifest(
+        approved, manifest(fact("f1", "action", ACTION, documents=("notice",)), documents=[record])
+    )
+    assert "is missing" in verify_archive(approved)[0]
+
+
+def test_the_packaged_manifest_loads_and_matches_the_archive():
+    found = load_equity_evidence()
+    assert found.digest in packaged_digests()
+    for digest in packaged_digests():
+        assert load_equity_evidence(digest).digest == digest
+    with pytest.raises(EvidenceError, match="No packaged"):
+        load_equity_evidence("f" * 64)
+
+
+def test_packaged_reliance_records_stay_inert_until_approved():
+    import json
+    from pathlib import Path
+
+    archive = Path(__file__).parents[2] / "dsc-evidences" / "manifests" / "equity.json"
+    found = load_equity_evidence()
+    assert found.source_manifest_digest == digest_of(json.loads(archive.read_text()))
+    assert {f.fact_id for f in found.inert()} >= {"ril_bonus_1997", "nse_cm_closed_2005_07_28"}
+    assert not any(found.facts(kind) for kind in ("action", "session", "identity_alias"))
+    assert not found.gaps()
+
+
+def test_the_packaged_bhavcopy_publication_rule_is_an_auto_signoff():
+    found = load_equity_evidence()
+    (rule,) = found.facts("publication_rule")
+    assert rule.approval.approved_by == "auto_signoff"
+    assert rule.approval.owner == "Devesh Shah"
+    when, basis, _ = found.publication_time("nse_cm_bhavcopy", date(2024, 7, 3))
+    assert when == pd.Timestamp("2024-07-04", tz="Asia/Kolkata")
+    assert basis == f"publication_rule:{rule.fact_id}"
+
+
+def test_clean_url_keeps_ports_and_drops_secrets():
+    assert clean_url("https://a:b@host:8443/p?q=1") == "https://host:8443/p"

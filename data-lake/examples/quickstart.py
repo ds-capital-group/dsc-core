@@ -1,4 +1,4 @@
-"""Quick start: fetch a few NSE stocks twice and watch the cache at work.
+"""Quick start: fetch a few stocks from Yahoo twice and watch the cache at work.
 
 Run it from the data-lake folder:
 
@@ -25,7 +25,7 @@ END = "2024-12-31"
 def get_prices(lake: DataLake) -> tuple[pd.DataFrame, float]:
     """Get the prices and say how long it took."""
     started = time.perf_counter()
-    prices = lake.get_stock_prices(SYMBOLS, start=START, end=END, adjust="total_return")
+    prices = lake.get_yahoo_prices(SYMBOLS, start=START, end=END, adjust="total_return")
     return prices, time.perf_counter() - started
 
 
