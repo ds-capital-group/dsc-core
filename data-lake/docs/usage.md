@@ -16,21 +16,113 @@ uv add --editable ../data-lake
 
 To work on the library itself, run `uv sync` in `data-lake/`.
 
+For notebooks, use the same venv as a Jupyter kernel instead of installing the library and its
+dependencies into Jupyter's own environment. `ipykernel` is a dev dependency, so after `uv sync`:
+
+```bash
+uv run python -m ipykernel install --user --name dsc-data-lake --display-name "Python (dsc data-lake)"
+```
+
+Pick "Python (dsc data-lake)" in Jupyter (Kernel > Change Kernel). It runs `data-lake/.venv`,
+so it always has what `uv sync` installed, and it reads `data-lake/.env` from any notebook
+folder. After `uv sync` changes dependencies, restart the kernel; the kernel itself needs
+registering only once.
+
 ## Making a lake
 
 ```python
 from dsc_datalake import DataLake, Settings
 
-lake = DataLake()  # data in DSC_DATALAKE_ROOT, or ~/lake-data
-lake = DataLake(root="/data/lake")  # data in a folder you choose
+lake = DataLake()  # Azure if .env has Azure settings, else DSC_DATALAKE_ROOT or ~/lake-data
+lake = DataLake(root="/data/lake")  # data in a folder you choose, even when Azure is set up
 lake = DataLake(settings=Settings(max_parallel_fetches=8))
 ```
 
 | Environment variable | Default | What it does |
 | --- | --- | --- |
-| `DSC_DATALAKE_ROOT` | `~/lake-data` | Folder where all data is stored |
+| `DSC_DATALAKE_ROOT` | `~/lake-data` | Folder where all data is stored (without Azure settings) |
 | `DSC_DATALAKE_MAX_PARALLEL_FETCHES` | `4` | How many keys are fetched at the same time |
 | `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait while another process fetches the same item |
+| `DSC_DATALAKE_ENV_FILE` | see below | The only `.env` file to read; empty reads none |
+| `DSC_DATALAKE_AZURE_*` | unset | Azure Blob Storage; see [below](#storing-the-lake-in-azure-blob-storage) |
+
+Settings come from the environment and from `.env` files. Unless `DSC_DATALAKE_ENV_FILE` names
+one, the lake reads `data-lake/.env` (when it runs from this repo's source folder, as an
+editable install), then the nearest `.env` from the working folder upwards. So a notebook in
+`dsc-core/tmp/` or anywhere else in the repo gets the same settings as code run from
+`data-lake/`. A value in the closer file wins over `data-lake/.env`, and a real environment
+variable wins over both. Only `DSC_DATALAKE_*` names are read, and `os.environ` isn't changed.
+`storage_selected` names the files read. `data-lake/.env.example` lists every setting; `.env`
+is ignored by git.
+
+### Storing the lake in Azure Blob Storage
+
+Install the extra (`uv sync --extra azure`, or `dsc-datalake[azure]` from another project), create
+a container, and put its settings in `.env`:
+
+```bash
+DSC_DATALAKE_AZURE_CONTAINER=dsc-lake
+DSC_DATALAKE_AZURE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...
+# or, instead of the connection string, the account URL and a key or a SAS token:
+# DSC_DATALAKE_AZURE_ACCOUNT_URL=https://<account>.blob.core.windows.net
+# DSC_DATALAKE_AZURE_SAS_TOKEN=sv=...   (read, add, create, write, delete and list)
+# DSC_DATALAKE_AZURE_PREFIX=research    (optional folder, so lakes can share a container)
+```
+
+Then `DataLake()` reads and fills the container, and logs `storage_selected` saying so. Which
+storage a lake uses:
+
+| You give | The lake uses |
+| --- | --- |
+| `storage=...` | That storage (Azure settings aren't even read) |
+| `root=...` | That folder, whatever the Azure settings say (they aren't even read) |
+| Complete Azure settings | The container (checked by listing it once, at start) |
+| No `DSC_DATALAKE_AZURE_*` setting at all | `DSC_DATALAKE_ROOT`, or `~/lake-data` |
+| Some Azure settings but not all, or wrong ones | Nothing: `StorageConfigError` |
+
+The lake never falls back to the folder when Azure settings are present but unusable (a missing
+container, a refused key, an unreachable account, the SDK not installed): writing there would
+quietly start a second copy of the lake. It also never creates the container, so a typo in its
+name fails instead of starting an empty lake. A SAS token needs read, add, create, write, delete
+and list permissions on the container. Accounts with a hierarchical namespace (Data Lake
+Storage Gen2) work too.
+
+The lake keeps the same files and folders in the container (under the prefix) as on disk, and
+everything else behaves the same: several programs and machines can share one container, and
+two asking for the same missing item cause one fetch. Locks are blob leases that free
+themselves within a minute if a program dies holding one.
+
+Each stored file is a network request, so reads are slower than from disk. Measured from India
+against the `dscdatalake` account, as the median of five runs:
+
+| Read | Local disk | Blob |
+| --- | --- | --- |
+| A cached, offline one-month NIFTY `get_fo_prices` (23 sessions of small test files, 88 rows) | 0.58-0.81 s | 2.0-2.1 s |
+| A small cached `get` (one key, one month of `daily_values`) | - | 0.13 s |
+
+Real F&O session files are the whole market: about 3.5 MB per session since 2024, so a real
+month reads roughly 80 MB from Blob. That is an estimate, not a measurement; expect the gap to
+grow with the file sizes and your bandwidth.
+
+To move an existing folder into a container (stop other programs writing to the folder first):
+
+```python
+from dsc_datalake import DataLake, copy_storage
+
+local, cloud = DataLake("~/lake-data"), DataLake()  # the second one from the Azure settings
+copy_storage(local.storage, cloud.storage)  # returns the number of files copied
+```
+
+`copy_storage` works between any two storages, skips lock and leftover temporary files, and
+writes the group head pointers last, so a reader never sees a version whose files haven't
+arrived. Reads check every data file's SHA-256 against its manifest, so an offline read
+(`cache="offline"`) from the copy is the check that it's complete.
+
+The target must be empty: if it already holds lake files, `copy_storage` raises
+`FileExistsError`, because copying would replace its head pointers with the source's and so roll
+back anything newer stored there. `overwrite=True` copies anyway and replaces every file with the
+same path; use it only when the source is known to be the newer lake.
+`examples/azure_blob_storage.py` does this and compares read times.
 
 A new lake knows Yahoo daily prices/actions, the NSE equity security-master observations, the
 NSE exchange calendar, NSE corporate-action evidence and NSE bhavcopy files, which also serve
@@ -1999,6 +2091,10 @@ All of these can be imported from `dsc_datalake`.
 | `UnknownKeyError` | The source doesn't know the key, e.g. a mistyped symbol. |
 | `DataCheckError` | The fetched data failed a check, so it wasn't stored. The bad rows are saved under `_rejected/` in the data folder. |
 | `ValueError` / `KeyError` / `TypeError` | The call itself is wrong: an unknown dataset, a bad symbol, missing dates, an unknown option. |
+| `StorageConfigError` | Making a lake: the storage settings are incomplete or wrong (including a malformed connection string), the `.env` file named by `DSC_DATALAKE_ENV_FILE` doesn't exist, or the Azure container can't be used (missing, refused credentials, unreachable, SDK not installed). The message names the setting. A `ValueError`; nothing is written anywhere. |
+| `FileExistsError` | `copy_storage` into a storage that already holds lake files, without `overwrite=True`. |
+| `AzureStorageError` | Azure refused or failed a storage request while the lake was working. An `OSError`, like a disk error with local storage. |
+| `LockLostError` | An `AzureStorageError`: a held lock's lease couldn't be renewed, so another program may have written the same item at the same time. Raised when the work under the lock finishes; check that item. |
 
 A failed fetch publishes no new coverage for that key. Receipt metadata and rejected rows can
 remain for diagnosis. In a multi-key call, successful keys are still
@@ -2018,9 +2114,9 @@ logging.basicConfig(level=logging.INFO)
 | Level | Events |
 | --- | --- |
 | DEBUG | `cache_hit` |
-| INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed` |
+| INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed`, `storage_selected`, `storage_copied` |
 | WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts` |
-| ERROR | `data_rejected` |
+| ERROR | `data_rejected`, `storage_lock_lost` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
 `seconds` or `missing` for some events), for anyone who wants to send logs on as JSON.
@@ -2054,6 +2150,15 @@ unresolved. Price-only calls request no masters, so only session files count the
 message names the report to read: `fo_contract_coverage` for contract calls,
 `fo_price_coverage` for price and roll calls.
 
+`storage_selected` is logged once per lake and names the storage, why it was chosen
+(`storage given`, `root given`, `Azure settings` or `no Azure settings`) and the `.env` files
+read (also in its `env_files` field). If a lake unexpectedly uses the local folder, this line
+says which files it saw. `storage_copied`
+reports a `copy_storage`. `storage_lock_lost` means an Azure lock's lease couldn't be renewed
+while held; `LockLostError` follows when that work finishes. The Azure SDK's own per-request
+INFO logs are turned down to WARNING unless you set the level of
+`azure.core.pipeline.policies.http_logging_policy` yourself.
+
 `fo_roll_provisional` (from the roll calls) lists rows whose roll window reaches days the
 lake's calendar doesn't have yet; they can change once those days are stored.
 `fo_fractional_contracts` (from `get_continuous_futures`) lists sessions where the constant
@@ -2080,7 +2185,8 @@ lake's calendar doesn't have yet; they can change once those days are stored.
 Key folders escape every character except `A-Z`, `0-9` and `-`, so `NSE:M&M` is stored in
 `NSE%3AM%26M`. You can delete the data folder at any time; it will be filled again on the next
 request. Don't edit files inside it by hand. If you use the lake from Windows, keep the data
-folder outside OneDrive.
+folder outside OneDrive. In Azure the same paths are blob names in the container, under
+`DSC_DATALAKE_AZURE_PREFIX` if set; `_locks/` holds one small blob per lock.
 
 ## Adding your own dataset
 
@@ -2138,4 +2244,10 @@ lake won't ask for those days again.
   2024 fall back to the expiry rule. See [the rolls section](#nse-futures-roll-maps-and-continuous-series).
 - The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2019-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
+- Azure storage signs in with a connection string, account key or SAS token only (no managed
+  identity or `az login` yet), and has no local read cache, so every stored file read is a
+  request. A lock whose lease can't be renewed for about 40 seconds (a long network outage) is
+  reported with `LockLostError` after the work finishes, not stopped in the middle. Putting
+  NSE files in shared cloud storage falls under the open
+  [permitted-use decision](catalogue.md#ownership-and-permitted-use).
 - v1 stores data only on this computer.

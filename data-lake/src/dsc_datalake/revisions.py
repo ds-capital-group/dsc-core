@@ -13,6 +13,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.parquet as pq
 
 from dsc_datalake.cache_entry import CacheEntry
 from dsc_datalake.dataset import Dataset
@@ -215,12 +216,14 @@ class RevisionStore:
         for name in entry.files:
             path = f"{folder}/{name}"
             expected = entry.file_hashes.get(name)
-            if (
-                expected is not None
-                and hashlib.sha256(self.storage.read_bytes(path)).hexdigest() != expected
-            ):
+            if expected is None:
+                tables.append(self.storage.read_table(path))
+                continue
+            # One read serves the hash check and the table, so remote storage downloads once.
+            data = self.storage.read_bytes(path)
+            if hashlib.sha256(data).hexdigest() != expected:
                 raise DataIntegrityError(f"Content hash mismatch: {path}")
-            tables.append(self.storage.read_table(path))
+            tables.append(pq.read_table(pa.BufferReader(data)))
         table = pa.concat_tables(tables) if tables else dataset.stored_schema.empty_table()
         return dataset.to_frame(table)
 

@@ -24,6 +24,45 @@ class FakeClock:
         self.now += timedelta(**amount)
 
 
+def pytest_configure(config):
+    """Hide the developer's `.env` and Azure variables before any fixture of any scope runs, so
+    no test can read them or touch real storage. `test_azure_live.py` gets them from
+    `storage_backends.REAL_STORAGE_SETTINGS`, saved here first."""
+    import os
+
+    import storage_backends
+
+    from dsc_datalake import settings
+
+    storage_backends.REAL_STORAGE_SETTINGS.update(
+        environment={k: v for k, v in os.environ.items() if k.startswith("DSC_DATALAKE_AZURE_")},
+        env_files=settings.env_files(),
+    )
+    config._dsc_saved_environment = {
+        k: v for k, v in os.environ.items() if k.startswith("DSC_DATALAKE_")
+    }
+    for name in config._dsc_saved_environment:
+        if name.startswith("DSC_DATALAKE_AZURE_"):
+            del os.environ[name]
+    os.environ["DSC_DATALAKE_ENV_FILE"] = ""
+    config._dsc_project_folder = settings.PROJECT_FOLDER
+    settings.PROJECT_FOLDER = None
+
+
+def pytest_unconfigure(config):
+    import os
+
+    from dsc_datalake import settings
+
+    saved = getattr(config, "_dsc_saved_environment", None)
+    if saved is None:
+        return
+    for name in [n for n in os.environ if n.startswith("DSC_DATALAKE_")]:
+        del os.environ[name]
+    os.environ.update(saved)
+    settings.PROJECT_FOLDER = config._dsc_project_folder
+
+
 @pytest.fixture
 def clock() -> FakeClock:
     # Friday 10 January 2025, 8 pm in India: the trading day is complete.

@@ -1,7 +1,9 @@
 """Storage: what every place that holds the lake's files must be able to do.
 
-The lake only talks to storage through this interface, so adding S3 later means writing one
-new class (S3Storage) implementing atomic JSON, binary and table writes, plus shared locks.
+The lake only talks to storage through this interface. LocalStorage and AzureBlobStorage
+implement it; another backend (S3, say) is one new class with atomic JSON, binary and table
+writes plus shared locks, checked by tests/test_storage_contract.py. Missing files raise
+FileNotFoundError and other failures OSError, because the cache relies on both.
 
 Paths are relative to the storage's root and always use "/" between parts, for example
 "stock_daily_prices/yahoo_finance/NSE%3ARELIANCE/_cache_entry.json".

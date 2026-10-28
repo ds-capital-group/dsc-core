@@ -20,6 +20,7 @@ flowchart TD
     Cache --> Storage["Storage interface (storage/storage.py)"]
     Cache --> Source["Source interface (sources/source.py)"]
     Storage --> Local["LocalStorage"]
+    Storage --> Azure["AzureBlobStorage (optional)"]
     Source --> Yahoo["YahooFinanceSource"]
     Registry --> Stocks["datasets/indian_stocks.py"]
     Stocks --> Dividends["datasets/dividend_adjustment.py"]
@@ -48,7 +49,8 @@ flowchart TD
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
-| `storage/` | The `Storage` interface, `LocalStorage`, and key-to-folder-name escaping. |
+| `storage/` | The `Storage` interface, `LocalStorage`, `AzureBlobStorage` (`azure_blob_storage.py`, optional extra), `copy_storage` (`copy.py`) and key-to-folder-name escaping. |
+| `settings.py` | `Settings`, `AzureSettings`, `StorageConfigError` and reading `.env` plus the environment. |
 | `sources/` | The `Source` interface, the error types, retries, and `YahooFinanceSource`. |
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
 | `datasets/security_master.py` | Dated equity identity schema, ISIN/UUID checks and explicit interval resolver. |
@@ -881,19 +883,74 @@ reads, with no second fetch.
 
 ## Storage
 
-The cache only talks to the `Storage` interface. Paths are relative and use `/`. Adding S3 means
-writing one class with the same methods; nothing else should change. Things a new backend must
-keep true:
+The cache only talks to the `Storage` interface. Paths are relative and use `/`. There are two
+backends, `LocalStorage` and `AzureBlobStorage`; adding S3 means writing one class with the same
+methods and running `tests/test_storage_contract.py` against it. Things a backend must keep true:
 
 - `write_bytes`, `write_table` and `write_json` must never let a reader see a half-written file, and
   `write_json` must replace in one step (the commit point above).
-- `read_json` returns `None` for a missing file; `delete_*` never fail on missing things.
-- `lock(name)` must work across every process that shares the storage. `LocalStorage` uses
-  `filelock` files under `_locks/`, which also works across threads in one process.
+- `read_json` returns `None` for a missing file; `read_bytes`/`read_table` raise
+  `FileNotFoundError` (the cache turns that into `DataIntegrityError` or a retry); `delete_*`
+  never fail on missing things.
+- Other failures are `OSError`s. Retention cleanup catches `OSError` after a commit and defers
+  it, so a backend raising something else would report a committed write as failed.
+- `list_files`/`list_folders` give direct children only, sorted.
+- `lock(name)` must work across every process that shares the storage, and across threads in
+  one process. No code takes the same lock twice in one thread, and neither backend supports
+  that: a second `FileLock` object on the same file, like a second lease, waits.
 
 `LocalStorage._full_path` refuses paths that escape the root. `_replace_file` retries
 `os.replace` a few times because Windows refuses it for a moment while a virus scanner has the
 file open.
+
+`DataLake.__init__` picks the backend: `storage=` wins, then `root=` (which also clears
+`settings.azure`), then `Settings.azure`, then `settings.root`. With `storage=` or `root=` it
+calls `Settings.from_environment(azure=False)`, so broken Azure settings can't block a lake
+whose storage is already chosen. `settings.env_files()` lists the files to read:
+`DSC_DATALAKE_ENV_FILE` alone if set, else `PROJECT_FOLDER/.env` and then `find_dotenv(usecwd=True)`
+(deduplicated). `PROJECT_FOLDER` is `data-lake/`, found from `settings.py`'s own path and
+recognised by its `pyproject.toml`; it is None for an installed wheel. `read_environment`
+reads them with `dotenv_values`, later files winning, and overlays `os.environ`, without
+changing `os.environ`. `Settings.env_files` records them for `storage_selected`.
+`AzureSettings.from_values` returns None only when no `DSC_DATALAKE_AZURE_*` value is set;
+anything partial raises, as does a connection string without `AccountName` and a key or SAS
+(key names in any case, as the SDK reads them; `UseDevelopmentStorage=true` means Azurite),
+and so does `AzureBlobStorage.check` (one list call) for a missing container, refused or
+malformed credentials, or an unreachable account. Secrets are `repr=False` fields.
+
+### Azure Blob Storage
+
+`AzureBlobStorage` (optional `azure` extra, imported only when used) maps the contract like this:
+
+- **Atomic writes.** One `upload_blob(overwrite=True)` per file. Blob uploads are
+  all-or-nothing (large ones commit their block list in one step), so the head-pointer commit
+  works without a rename. `write_table` serialises to bytes first.
+- **Errors.** `_azure_errors` turns `ResourceNotFoundError` into `FileNotFoundError` and every
+  other `AzureError` into `AzureStorageError(OSError)`, so the cache's handling is unchanged.
+- **Listing.** `walk_blobs` with a `/` delimiter. With a hierarchical namespace (Data Lake
+  Storage Gen2) folders are blobs themselves, marked `hdi_isfolder=true`; they're listed as
+  folders, as an empty folder is on disk, never as files. A folder can't be deleted before its
+  contents there, so `delete_folder` deletes deepest first, then the folder's own marker.
+- **Locks.** A lease on `_locks/<name>.lock` (created on first use). Leases last at most 60 s;
+  a daemon thread renews every 20 s. A lease Azure says is gone (404/409/412) is lost at once;
+  other errors are retried until the lease could have expired. A lost lease logs
+  `storage_lock_lost` and raises `LockLostError` on exit; the work under the lock can't be
+  interrupted safely, so this reports rather than prevents. Waiting polls every ~0.5 s with
+  jitter and raises `filelock.Timeout`, as `LocalStorage` does.
+- **Retries and logs.** The SDK's retry is shortened (`_RETRY`: 4 tries, 3 s to 17 s back-off)
+  so a wrong account fails in seconds, not minutes. Its per-request INFO logger is set to
+  WARNING unless the caller set a level.
+
+`revisions.read` downloads each data file once and parses the hashed bytes, rather than
+`read_bytes` for the hash and `read_table` again; on Blob that halves read traffic. Staging still
+reads a new file back to hash it, because `test_safety.py` interrupts `write_table` itself.
+
+`copy_storage` (in `storage/copy.py`) walks the source with `list_files`/`list_folders`, skips
+`_locks/` and `.*.tmp`, copies everything else in a thread pool, then every `_head.json`.
+Heads last means a reader of the target never resolves a manifest whose files are missing; the
+hashes in the manifests then prove the copy on the first read. It first refuses a target with
+any lake file (`FileExistsError`) unless `overwrite=True`: the copied heads would replace the
+target's, so a target holding newer versions would silently roll back.
 
 ### Folder names
 
@@ -964,6 +1021,21 @@ and the folder README.
   45-day warm-up for every test was ~10 s each). Tests that count downloads or delete a file
   get their own lake. `test_fo_rolls_live.py` is the opt-in live check and
   `examples/nse_fo_rolls_reconciliation.py` wrote `docs/evidence/dsc-33-fo-rolls-sample.json`.
+- `test_storage_contract.py` runs the Storage contract against `LocalStorage` and
+  `AzureBlobStorage`; `test_azure_blob_storage.py` covers sign-in, checks, prefixes, leases
+  (renewal, a crashed holder, a lost lease), whole lakes, `copy_storage` and F&O bars on Blob.
+  Both use Azurite and are skipped unless `DSC_DATALAKE_TEST_AZURITE` is `1` (Azurite on
+  `127.0.0.1:10000`, e.g. `npx azurite-blob --inMemoryPersistence --skipApiVersionCheck`) or a
+  connection string; each test gets its own container. A real account's connection string
+  works there too (it creates and deletes `t<random>` containers). CI starts Azurite with npx.
+  `storage_backends.py` has the helpers; lock tests use a child process that gets its settings
+  through an environment variable, never argv. `conftest.pytest_configure` blanks
+  `DSC_DATALAKE_ENV_FILE`, removes `DSC_DATALAKE_AZURE_*` and sets `settings.PROJECT_FOLDER` to
+  None before collection, so no fixture of any scope (module-scoped ones run before
+  function-scoped autouse fixtures) can read a developer's `.env`; `pytest_unconfigure`
+  restores them. It saves the real values in `storage_backends.REAL_STORAGE_SETTINGS` first,
+  and only `test_azure_live.py` (`-m live`) uses them, under `<prefix>/_dsc_test/<random>/`,
+  deleted afterwards.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -1328,10 +1400,43 @@ you make a choice a future reader might otherwise undo.
     ex-date (QA).** Without a conversion event the units never stop being outstanding, so a
     later bonus blocks the count instead of being applied to the parent alone. Units converted
     on an ex-date weren't held at the previous close, so they don't get that entitlement.
+99. **Azure Blob Storage, not Azure Files (DSC-46).** A mounted file share would have let
+    `LocalStorage` run unchanged, but `filelock` isn't dependable across machines on SMB/NFS,
+    rename atomicity depends on client caching, every small JSON read becomes a chatty
+    round trip, and SMB's port 445 is often blocked. A blob upload is atomic, a lease is a
+    cross-machine lock, and Parquet in Blob is readable by other tools.
+100. **Unusable Azure settings never fall back to disk.** Only the complete absence of
+    `DSC_DATALAKE_AZURE_*` values selects the folder. A silent fallback after a typo, an
+    expired SAS or an outage would write a second, diverging lake and hide it. For the same
+    reason the lake never creates a container.
+101. **Leases of 60 s renewed in the background, not infinite leases.** An infinite lease held
+    by a crashed process stays until someone breaks it by hand; a renewed 60 s lease frees
+    itself within a minute. The cost is that a holder cut off for longer can lose the lock while
+    working; that is reported (`LockLostError`) rather than prevented, because aborting a commit
+    half-way is worse.
+102. **`.env` is read without changing `os.environ`.** Loading it into the process would leak
+    secrets to child processes and other libraries, and make tests depend on import order.
+    Real variables win so a deployment can override a checked-out file.
+103. **Hierarchical-namespace folder markers count as folders.** On Data Lake Storage Gen2 a
+    folder is a blob that stays after its files are deleted. Listing it as a folder matches an
+    empty folder on disk; listing it as a file would put a fake file in every listing.
+104. **`data-lake/.env` is read from any working folder (QA).** Searching only upwards from
+    the working folder meant a notebook in `dsc-core/tmp/` found no `.env` and quietly used
+    `~/lake-data` while code in `data-lake/` used Azure: the two diverging lakes decision 100
+    exists to prevent. The nearest file is still read after it, so a closer `.env` can
+    override single values, and `storage_selected` names the files so a surprise is visible.
+105. **`copy_storage` refuses a non-empty target (QA).** Head pointers are copied like any
+    other file, so copying an older lake over a newer one replaced the newer heads without a
+    word. Merging versions isn't something a file copy can decide; `overwrite=True` is the
+    explicit way to say the source wins.
+106. **The test guard runs in `pytest_configure`, not an autouse fixture (QA).** Module-scoped
+    fixtures are set up before function-scoped autouse ones, so they read the real `.env`;
+    one calling plain `DataLake()` would have written to the real container.
 
 ## Planned next
 
-S3 storage behind `Storage`; an API layer; more datasets (mutual fund NAVs and scheme list,
+S3 storage behind `Storage` (reuse `test_storage_contract.py`); managed-identity sign-in and a
+local read cache for `AzureBlobStorage`; an API layer; more datasets (mutual fund NAVs and scheme list,
 broker transactions, historical universes so official NSE bars can be selected without
 survivorship bias); reviewed rights/demerger terms; reviewed stock-futures corporate-action
 adjustments so continuous series cover stock futures (DSC-43) and point-in-time 2015-2018

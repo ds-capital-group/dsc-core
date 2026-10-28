@@ -783,6 +783,32 @@ def test_no_adjusted_read_returns_rows_without_a_coverage_label(make_lake, clock
         assert read(on_unverified_coverage="flag")["action_coverage"].notna().all()
 
 
+def test_unusable_storage_settings_never_fall_back_to_the_local_folder(monkeypatch, tmp_path):
+    from dsc_datalake import DataLake, StorageConfigError
+
+    folder = tmp_path / "lake"
+    monkeypatch.setenv("DSC_DATALAKE_ROOT", str(folder))
+    unusable = [
+        {"DSC_DATALAKE_AZURE_CONNECTION_STRING": "AccountName=a;AccountKey=b"},  # no container
+        {"DSC_DATALAKE_AZURE_CONTAINER": "dsc-lake"},  # no credentials
+        {
+            "DSC_DATALAKE_AZURE_CONTAINER": "dsc-lake",
+            "DSC_DATALAKE_AZURE_ACCOUNT_URL": "http://127.0.0.1:9/acct",  # unreachable
+            "DSC_DATALAKE_AZURE_ACCOUNT_KEY": "a2V5",
+        },
+    ]
+    from dsc_datalake.storage import azure_blob_storage
+
+    monkeypatch.setattr(azure_blob_storage, "_RETRY", dict(retry_total=0))
+    for values in unusable:
+        with monkeypatch.context() as context:
+            for name, value in values.items():
+                context.setenv(name, value)
+            with pytest.raises(StorageConfigError):
+                DataLake(add_built_in_datasets=False)
+        assert not folder.exists()
+
+
 def test_holdings_across_a_rights_issue_need_approved_terms_and_a_policy():
     from corporate_action_fixtures import india, ledger_from, record
     from evidence_fixtures import evidence, fact

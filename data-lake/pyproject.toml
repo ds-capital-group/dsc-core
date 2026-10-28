@@ -11,10 +11,19 @@ dependencies = [
     "curl_cffi>=0.15",
     "filelock>=3.16",
     "tzdata",
+    "python-dotenv>=1.1,<2",
+]
+
+[project.optional-dependencies]
+# Azure Blob Storage backend: `uv sync --extra azure` or `pip install dsc-datalake[azure]`.
+azure = [
+    "azure-storage-blob>=12.20,<13",
 ]
 
 [dependency-groups]
 dev = [
+    "azure-storage-blob>=12.20,<13",
+    "ipykernel>=6",  # so Jupyter can use this venv as a kernel (see docs/usage.md)
     "pytest>=8",
     "ruff>=0.14",
 ]
