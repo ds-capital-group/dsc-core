@@ -1,6 +1,4 @@
-# Evidence approvers (dsc-evidences/README.md#roles). No owner or approver has been named yet,
-# so this rule is not active and no reviewed fact can take effect. Replace the handle with
-# the named owner and approvers, then uncomment both lines.
-#
-# /dsc-evidences/ @evidence-owner @evidence-approver
-# /data-lake/src/dsc_datalake/evidence/equity/ @evidence-owner @evidence-approver
+# Evidence owner and approver (dsc-evidences/README.md#roles): Devesh Shah.
+
+/dsc-evidences/ @devesh2003
+/data-lake/src/dsc_datalake/evidence/equity/ @devesh2003

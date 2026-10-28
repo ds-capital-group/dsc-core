@@ -267,9 +267,18 @@ def test_packaged_reliance_records_stay_inert_until_approved():
     found = load_equity_evidence()
     assert found.source_manifest_digest == digest_of(json.loads(archive.read_text()))
     assert {f.fact_id for f in found.inert()} >= {"ril_bonus_1997", "nse_cm_closed_2005_07_28"}
-    if not json.loads(archive.read_text())["approvals"]:
-        assert not any(found.facts(kind) for kind in ("action", "session", "identity_alias"))
-        assert not found.gaps()
+    assert not any(found.facts(kind) for kind in ("action", "session", "identity_alias"))
+    assert not found.gaps()
+
+
+def test_the_packaged_bhavcopy_publication_rule_is_an_auto_signoff():
+    found = load_equity_evidence()
+    (rule,) = found.facts("publication_rule")
+    assert rule.approval.approved_by == "auto_signoff"
+    assert rule.approval.owner == "Devesh Shah"
+    when, basis, _ = found.publication_time("nse_cm_bhavcopy", date(2024, 7, 3))
+    assert when == pd.Timestamp("2024-07-04", tz="Asia/Kolkata")
+    assert basis == f"publication_rule:{rule.fact_id}"
 
 
 def test_clean_url_keeps_ports_and_drops_secrets():

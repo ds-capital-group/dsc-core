@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-26T19:20:48.290031+00:00",
+  "generated_at": "2026-10-28T18:36:50.701494+00:00",
   "symbol": "NSE:RELIANCE",
   "evidence_kind": "official NSE CM bhavcopy sessions and NSE corporate-action records, read through get_equity_prices; checks are arithmetic and source consistency",
   "versions": {
@@ -9,7 +9,7 @@
     "identity": "equity-identity-1"
   },
   "evidence_manifest": {
-    "digest": "91589c11678f5596ee7fdc22dacbe82acf837e7b7da379d6a92ddd2af58a68c1",
+    "digest": "24b36acdcaf50ba796466ba8ed04d051b576e11965eac8ece5f30610d78181e5",
     "records": {
       "ril_dividend_1996-05-24": {
         "kind": "action",
@@ -85,6 +85,11 @@
         "kind": "price_adjustment_terms",
         "state": "lead",
         "effect": "inert"
+      },
+      "nse_cm_bhavcopy_publication_auto_signoff": {
+        "kind": "publication_rule",
+        "state": "fact",
+        "effect": "fact"
       }
     }
   },

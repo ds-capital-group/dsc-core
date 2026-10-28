@@ -781,6 +781,9 @@ another:
 would make an old backtest depend on when this installation happened to fetch. NSE doesn't
 publish a time per bhavcopy, so a session file's public time comes only from an approved
 `publication_rule` fact (`EquityEvidence.publication_time`); outside its window it is unknown.
+The current rule (`nse_cm_bhavcopy_publication_auto_signoff`, next India day after the session,
+1994-11-03 to 2099-12-31) is an owner's auto sign-off, not exchange evidence; see
+`dsc-evidences/README.md`.
 A reviewed fact is public from its documents' publication (`published_at`, or 00:00 India time
 on the day after `published_on`), never from when someone reviewed or approved it.
 

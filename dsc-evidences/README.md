@@ -18,13 +18,11 @@ the tooling is `python -m dsc_datalake.evidence.repo` (run from `data-lake/`).
 
 | Role | Who | Can |
 | --- | --- | --- |
-| Owner | **Not named yet** | Accountable for the archive; approves licence basis and redistribution. |
-| Approvers | **Not named yet** | Append approval and revocation records. Listed in `.github/CODEOWNERS`. |
+| Owner | Devesh Shah (@devesh2003) | Accountable for the archive; approves licence basis and redistribution. |
+| Approvers | Devesh Shah (@devesh2003) | Append approval and revocation records. Listed in `.github/CODEOWNERS`. |
 | Reviewers | Anyone with write access | Ingest documents and append facts as `lead`, `known_gap` or `fact`. |
 
-Until an owner and approvers are named and `.github/CODEOWNERS` is activated, no approval can
-be merged, so every fact is inert: the library behaves as if this archive were empty, apart
-from reporting the pending records.
+A fact without an approval record is inert: the library ignores it apart from reporting it.
 
 ## Rules
 
@@ -63,14 +61,29 @@ uv run python -m dsc_datalake.evidence.repo package ../dsc-evidences src/dsc_dat
 Git LFS must be installed (`git lfs install`) before committing anything under `documents/`;
 without it the bytes would be committed as ordinary blobs.
 
+## Bhavcopy publication rule (auto sign-off)
+
+NSE doesn't publish a time for each CM bhavcopy file, and no NSE document we have states one.
+On the owner's instruction the rule is **signed off automatically, not proven**:
+`nse_cm_bhavcopy_publication_auto_signoff` treats a session's file as public from 00:00 India
+time on the next day, for sessions from 1994-11-03 to 2099-12-31. Its approval has
+`approved_by: auto_signoff` and owner Devesh Shah. It cites an in-house note
+(`dsc_bhavcopy_publication_auto_signoff`), which is committed as a plain file rather than through
+LFS (see `.gitattributes`).
+
+NSE normally posts the file on the evening of the session, so the rule is conservative on a
+normal day. It is wrong on any day NSE posted after midnight, and nothing here detects that.
+If an NSE document or archived posting times turn up, append an evidence-backed rule and
+revoke this one.
+
 ## Current records (RELIANCE, DSC-44)
 
 Nine documents from the 2026-10-26 RELIANCE QA review are recorded in the manifest. Their bytes
 are **not committed yet**, because Git LFS isn't installed where they were ingested. `verify`
 lists them as `pending` and still passes, because only inert records cite them. A missing
 document fails `verify` as soon as an approved fact or known gap cites it, so none of these
-records can be approved until the bytes are committed through LFS. Nothing is approved, so
-nothing takes effect:
+records can be approved until the bytes are committed through LFS. None of them is approved,
+so none takes effect. The only approved record is the bhavcopy publication rule above.
 
 | Records | State | What would make it a fact |
 | --- | --- | --- |

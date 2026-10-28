@@ -1,5 +1,15 @@
 {
-  "approvals": [],
+  "approvals": [
+    {
+      "approval_id": "approve_nse_cm_bhavcopy_publication_auto_signoff",
+      "approved_at": "2026-10-28T18:30:00+00:00",
+      "approved_by": "auto_signoff",
+      "fact_digest": "abdef844a3f3eb669a5bead1042101b68d65fd7a1940e5ffe71b64e8485a8835",
+      "fact_id": "nse_cm_bhavcopy_publication_auto_signoff",
+      "license_basis": "Internal note authored by DS Capital Group; no third-party content",
+      "owner": "Devesh Shah"
+    }
+  ],
   "documents": [
     {
       "archive_path": "documents/bc26dfca003e7e222b175dd9ddecaafb9b8cfaa4a11884ee238d761e61d35431",
@@ -135,6 +145,21 @@
       "sha256": "d8e3739d2e06f09b83a192e00cefda0113b5da778483e31018cb35429e72eafe",
       "title": "Reliance Industries Limited Integrated Annual Report 2023-24",
       "url": "https://www.ril.com/ar2023-24/pdf/RIL_IAR_2024.pdf"
+    },
+    {
+      "archive_path": "documents/a1bb8038d0b41c648d2d65e5bd54ed0433de0348f1eb964858ee52c077486d93",
+      "byte_size": 1108,
+      "content_type": "text/markdown",
+      "document_id": "dsc_bhavcopy_publication_auto_signoff",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2026-10-28",
+      "publisher": "DS Capital Group",
+      "redistribution": "public",
+      "retrieved_at": "2026-10-28T18:30:00+00:00",
+      "sha256": "a1bb8038d0b41c648d2d65e5bd54ed0433de0348f1eb964858ee52c077486d93",
+      "title": "NSE CM bhavcopy publication rule: auto sign-off",
+      "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/a1bb8038d0b41c648d2d65e5bd54ed0433de0348f1eb964858ee52c077486d93"
     }
   ],
   "facts": [
@@ -540,6 +565,29 @@
       "reviewed_at": "2026-10-26T15:00:00+00:00",
       "reviewed_by": "dsc-44 implementation (automated extraction; human review pending)",
       "state": "lead"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "dsc_bhavcopy_publication_auto_signoff",
+          "excerpt": "Rule: the NSE CM bhavcopy for a session is treated as public from 00:00 India time on the day\nafter the session (next_india_day_after_session), for sessions from 1994-11-03 to 2099-12-31.",
+          "excerpt_sha256": "4e6bcdd25dc3c15af188e2643d232dea5e036a3729c264b7f951df55981620c7",
+          "locator": "Rule paragraph"
+        }
+      ],
+      "fact_id": "nse_cm_bhavcopy_publication_auto_signoff",
+      "kind": "publication_rule",
+      "payload": {
+        "dataset": "nse_cm_bhavcopy",
+        "rule": "next_india_day_after_session",
+        "valid_from": "1994-11-03",
+        "valid_to": "2099-12-31"
+      },
+      "redistribution": "public",
+      "review_method": "auto_signoff: owner-directed assumption; no NSE document states a bhavcopy publication time (see the cited note)",
+      "reviewed_at": "2026-10-28T18:30:00+00:00",
+      "reviewed_by": "auto_signoff",
+      "state": "fact"
     }
   ],
   "revocations": [],
