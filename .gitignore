@@ -1,0 +1,4 @@
+# Credentials. Projects read them from a .env file (see each project's .env.example).
+.env
+.env.*
+!.env.example

@@ -5,7 +5,7 @@ A Python library that gives you data without making you think about where it com
 You ask for data. If it's already stored, you get it straight from storage. If it isn't, the library logs a
 cache miss, fetches only the missing part from the data source, stores it, and returns it.
 
-v1 stores data on this computer and comes with daily prices and corporate actions for Indian
+v1 stores data on this computer (or in Azure Blob Storage) and comes with daily prices and corporate actions for Indian
 stocks (NSE and BSE) from Yahoo Finance, official unadjusted NSE daily equity prices built from
 NSE's bhavcopy files, dated NSE futures and options contract specifications, plus official NSE
 identity, calendar and corporate-action evidence. Any
@@ -268,7 +268,7 @@ Receipt/manifest/pin metadata remains for audit. If cleanup is interrupted, retr
 | **Dataset** | A kind of data, such as daily stock prices. Described once with a `Dataset`: its columns, its key, which columns make a row unique, and how it's cached. |
 | **Key** | What one stored item is about, e.g. a stock symbol like `NSE:RELIANCE`. Each key is stored and fetched on its own. |
 | **Source** | Where a dataset's data comes from, e.g. `YahooFinanceSource`. |
-| **Storage** | Where the data is kept. v1 has `LocalStorage` (a folder on this computer). |
+| **Storage** | Where the data is kept: `LocalStorage` (a folder on this computer) or `AzureBlobStorage` (a container in Azure). |
 | **Cache entry** | A small `_cache_entry.json` next to each stored item, saying which days are stored, when they were fetched, and which files hold them. |
 
 A dataset is cached in one of two ways:
@@ -405,15 +405,20 @@ flowchart TD
    exposure that isn't a whole number of contracts is flagged (`contracts_not_whole`) and
    logged (`fo_fractional_contracts`); it is never rounded.
 
+25. **Unusable storage settings never fall back to the local folder.** Only the complete
+   absence of Azure settings keeps the lake on disk. Partial or wrong settings, a missing
+   container or an unreachable account raise `StorageConfigError` before anything is written,
+   and the lake never creates a container.
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
 `cache_hit` (DEBUG), `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`,
-`cutoff_delayed` (INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`,
+`cutoff_delayed`, `storage_selected`, `storage_copied` (INFO), and `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`,
 `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`,
 `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`,
 `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`,
-`fo_fractional_contracts` (WARNING), and `data_rejected` (ERROR). Each log record also carries fields such as `event`,
+`fo_fractional_contracts` (WARNING), and `data_rejected`, `storage_lock_lost` (ERROR). Each log record also carries fields such as `event`,
 `dataset`, `key` and `source`, so the logs can be sent somewhere as JSON later without code changes.
 
 ## Where the data is stored
@@ -443,12 +448,34 @@ because syncing locks files while they are being written.
 
 | Environment variable | Default | What it does |
 | --- | --- | --- |
-| `DSC_DATALAKE_ROOT` | `~/lake-data` | Folder where all data is stored |
+| `DSC_DATALAKE_ROOT` | `~/lake-data` | Folder where all data is stored (without Azure settings) |
 | `DSC_DATALAKE_MAX_PARALLEL_FETCHES` | `4` | How many keys are fetched at the same time |
 | `DSC_DATALAKE_LOCK_TIMEOUT_SECONDS` | `600` | How long to wait for another process's fetch |
+| `DSC_DATALAKE_ENV_FILE` | `data-lake/.env`, then the nearest `.env` | The only `.env` file to read; empty reads none |
+| `DSC_DATALAKE_AZURE_CONTAINER` and `..._CONNECTION_STRING` (or `..._ACCOUNT_URL` with `..._ACCOUNT_KEY` / `..._SAS_TOKEN`), optional `..._PREFIX` | unset | Keep the lake in Azure Blob Storage |
 
-You can also set them in code: `DataLake(root="/data/lake")`, or
+They're read from the environment and from `.env` files: `data-lake/.env`, then the nearest
+`.env` from the working folder upwards, so notebooks anywhere in the repo get the same settings.
+The closer file wins, and real environment variables win over both. `.env.example` lists them
+all. You can also set
+them in code: `DataLake(root="/data/lake")`, or
 `DataLake(settings=Settings(max_parallel_fetches=8))` with `from dsc_datalake import Settings`.
+
+## Storing the lake in Azure
+
+```bash
+uv sync --extra azure     # the Azure SDK is optional
+cp .env.example .env      # then fill in DSC_DATALAKE_AZURE_CONTAINER and the connection string
+```
+
+With Azure settings, `DataLake()` keeps the same files in that container instead of
+`~/lake-data`; with none, nothing changes. Partial or wrong settings raise
+`StorageConfigError` rather than falling back to the folder, and the container is never
+created for you. Locks are blob leases, so several machines can share one container.
+`copy_storage(DataLake("~/lake-data").storage, DataLake().storage)` moves an existing lake
+into an empty container (it refuses a container that already holds one). `root=` or
+`storage=` always wins, even over broken Azure settings.
+See [Storing the lake in Azure Blob Storage](docs/usage.md#storing-the-lake-in-azure-blob-storage).
 
 ## The Indian stock datasets
 
@@ -529,13 +556,19 @@ the source really has no data for those days.
 
 ```bash
 uv run pytest              # unit tests; they never touch the network
-uv run pytest -m live      # only the live checks against real Yahoo Finance and NSE (needs the internet)
+DSC_DATALAKE_TEST_AZURITE=1 uv run pytest   # plus the Azure storage tests, on a local Azurite
+uv run pytest -m live      # only the live checks against real Yahoo Finance, NSE and the Azure container in .env
 uv run ruff check . && uv run ruff format --check .
 ```
 
+Start Azurite (the Azure Blob Storage emulator) with
+`npx azurite-blob --inMemoryPersistence --skipApiVersionCheck`. Tests never read your `.env`,
+except the live Azure check, which works under a throwaway folder and deletes it.
+
 GitHub Actions ([`.github/workflows/data-lake.yml`](../.github/workflows/data-lake.yml)) runs the
-lint checks and unit tests on Python 3.12 and 3.13 for every pull request and push to `main` that
-touches `data-lake/`. Live tests only run when you start the workflow by hand with `live` ticked.
+lint checks and unit tests (with Azurite) on Python 3.12 and 3.13 for every pull request and push
+to `main` that touches `data-lake/`. Live tests only run when you start the workflow by hand with
+`live` ticked.
 
 ## Files
 
@@ -551,7 +584,8 @@ src/dsc_datalake/
   date_ranges.py      joining date ranges and finding gaps
   checks.py           data checks (errors and warnings)
   settings.py         settings from environment variables
-  storage/            the Storage interface, LocalStorage, safe folder names
+  storage/            the Storage interface, LocalStorage, AzureBlobStorage (optional `azure`
+                      extra), copy_storage, safe folder names
   sources/            Source, Yahoo, NSE security-master, calendar, corporate-action, bhavcopy and
                       F&O contract-file sources; reviewed calendar and F&O circular evidence
   datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors,
@@ -607,7 +641,8 @@ AGENTS.md             where agents should start
 
 These are planned as separate pieces of work:
 
-- An S3 storage backend (an `S3Storage` class behind the same `Storage` interface).
+- An S3 storage backend (an `S3Storage` class behind the same `Storage` interface, checked by
+  the same storage contract tests as Azure), and managed-identity sign-in for Azure.
 - An API layer on top of the library.
 - More datasets: mutual fund NAV history, the mutual fund scheme list, broker transactions, and
   historical universes, so official NSE bars can be selected without survivorship bias.

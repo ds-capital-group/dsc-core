@@ -67,7 +67,7 @@ from dsc_datalake.datasets.security_master import (
 from dsc_datalake.evidence import EquityEvidence, EvidenceError, load_equity_evidence
 from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.revisions import DataIntegrityError, HistoryUnavailableError
-from dsc_datalake.settings import Settings
+from dsc_datalake.settings import AzureSettings, Settings, StorageConfigError
 from dsc_datalake.sources.source import (
     FetchRequest,
     FetchResult,
@@ -76,6 +76,7 @@ from dsc_datalake.sources.source import (
     TemporarySourceError,
     UnknownKeyError,
 )
+from dsc_datalake.storage import LocalStorage, Storage, copy_storage
 from dsc_datalake.temporal import SourceAvailabilityUnknownError
 
 __version__ = "0.2.0"
@@ -150,6 +151,11 @@ __all__ = [
     "RegistryEntry",
     "load_registry",
     "Settings",
+    "AzureSettings",
+    "StorageConfigError",
+    "Storage",
+    "LocalStorage",
+    "copy_storage",
     "Source",
     "SourceError",
     "TemporarySourceError",

@@ -48,6 +48,8 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
+    env:
+      DSC_DATALAKE_TEST_AZURITE: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -56,6 +58,12 @@ jobs:
           enable-cache: true
           cache-dependency-glob: data-lake/uv.lock
       - run: uv sync --locked
+      - name: Start Azurite (Azure Blob Storage emulator) for the AzureBlobStorage tests
+        run: |
+          npx --yes azurite@3 azurite-blob --inMemoryPersistence --skipApiVersionCheck \
+            --blobHost 127.0.0.1 --blobPort 10000 --silent &
+          for i in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/10000) 2>/dev/null && exit 0; sleep 1; done
+          echo "Azurite did not start" && exit 1
       - run: uv run pytest
 
   live:

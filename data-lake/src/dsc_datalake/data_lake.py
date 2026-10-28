@@ -203,7 +203,7 @@ from dsc_datalake.date_ranges import to_date
 from dsc_datalake.evidence.manifest import EquityEvidence, EvidenceError, load_equity_evidence
 from dsc_datalake.registry import load_registry, unresolved_governance
 from dsc_datalake.revisions import HistoryUnavailableError, IncompatibleVersionError
-from dsc_datalake.settings import Settings
+from dsc_datalake.settings import Settings, StorageConfigError
 from dsc_datalake.sources.nse_bhavcopy import (
     INDIA,
     PUBLICATION_LAG,
@@ -243,19 +243,44 @@ class DataLake:
         """
         Args:
             root: Folder to store data in. Defaults to DSC_DATALAKE_ROOT, or ~/lake-data.
-            settings: Other settings. Defaults to reading DSC_DATALAKE_* environment variables.
-            storage: Where to store files. Defaults to LocalStorage in `root`.
+                Giving a root always uses that folder, even when Azure is configured.
+            settings: Other settings. Defaults to reading DSC_DATALAKE_* environment variables
+                and the `.env` file (see settings.py).
+            storage: Where to store files. Defaults to Azure Blob Storage when the settings
+                have Azure credentials, else LocalStorage in `root`.
             clock: Returns the current time. Only tests need to change this.
             add_built_in_datasets: Add the Indian stock datasets that come with the lake.
             equity_evidence: Reviewed equity evidence. Defaults to the manifest packaged with
                 the library; only tests and evidence reviewers need to change this.
         """
-        settings = settings or Settings.from_environment()
+        # A given root or storage decides alone, so broken Azure settings can't block it.
+        chosen = root is not None or storage is not None
+        settings = settings or Settings.from_environment(azure=not chosen)
         if root is not None:
-            settings = replace(settings, root=Path(root).expanduser())
+            settings = replace(settings, root=Path(root).expanduser(), azure=None)
         self.settings = settings
-        self.storage = storage or LocalStorage(
-            settings.root, lock_timeout_seconds=settings.lock_timeout_seconds
+        if storage is not None:
+            reason = "storage given"
+        elif settings.azure is not None:
+            storage, reason = _azure_storage(settings), "Azure settings"
+        else:
+            storage = LocalStorage(
+                settings.root, lock_timeout_seconds=settings.lock_timeout_seconds
+            )
+            reason = "root given" if root is not None else "no Azure settings"
+        self.storage = storage
+        files = [str(f) for f in settings.env_files]
+        logger.info(
+            "storage_selected: %r (%s; .env files read: %s)",
+            storage,
+            reason,
+            ", ".join(files) or "none",
+            extra={
+                "event": "storage_selected",
+                "storage": repr(storage),
+                "reason": reason,
+                "env_files": files,
+            },
         )
         self._clock = clock or _utc_now
         self._equity_evidence = equity_evidence
@@ -3280,6 +3305,19 @@ def to_wide(
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _azure_storage(settings: Settings) -> Storage:
+    try:
+        from dsc_datalake.storage.azure_blob_storage import AzureBlobStorage
+    except ImportError as error:
+        raise StorageConfigError(
+            "Azure settings are present but the Azure SDK isn't installed: "
+            "run `uv sync --extra azure` (or `pip install dsc-datalake[azure]`)"
+        ) from error
+    return AzureBlobStorage.from_settings(
+        settings.azure, lock_timeout_seconds=settings.lock_timeout_seconds
+    )
 
 
 def _session_final(now: datetime, status: str, close) -> bool:

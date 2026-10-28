@@ -12,3 +12,8 @@ dist/
 
 # Local data, in case someone points the lake at a folder inside the repo
 lake-data/
+
+# Storage credentials; .env.example shows the settings
+.env
+.env.*
+!.env.example
