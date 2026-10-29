@@ -147,11 +147,13 @@ from dsc_datalake.datasets.nse_equity_prices import (
     FUTURE,
     HISTORY_UNAVAILABLE,
     IDENTITY_MODES,
+    INCOMPLETE_DOWNLOAD,
     INVALID_FILE,
     NOT_IN_SNAPSHOT,
     NOT_STORED,
     NOT_YET_AVAILABLE,
     NSE_EQUITY_PRICES,
+    PROVIDER_GAP_REVIEWED,
     SESSION_COLUMNS,
     STORED_EMPTY,
     UNKNOWN_NOT_PROBED,
@@ -199,6 +201,23 @@ from dsc_datalake.datasets.security_master import (
     resolve_security,
     security_id,
 )
+from dsc_datalake.datasets.symbol_lineage import (
+    CURRENTLY_LISTED,
+    FOLLOWED,
+    ISIN_CHANGED,
+    ISIN_FROM,
+    ISIN_VERIFIED,
+    LINEAGE_COLUMNS,
+    LINEAGE_VERIFIED,
+    LINEAGE_VERSION,
+    NO_ISIN,
+    NOT_RENAMED,
+    NOT_TRADED_NEAR_RENAME,
+    NSE_SYMBOL_CHANGES,
+    SEARCH_DAYS,
+    rename_chain,
+)
+from dsc_datalake.datasets.symbol_lineage import NOT_STORED as HOP_NOT_STORED
 from dsc_datalake.date_ranges import to_date
 from dsc_datalake.evidence.manifest import EquityEvidence, EvidenceError, load_equity_evidence
 from dsc_datalake.registry import load_registry, unresolved_governance
@@ -219,7 +238,8 @@ from dsc_datalake.sources.nse_calendar_evidence import (
 from dsc_datalake.sources.nse_fo_contracts import MASTER_ARCHIVE_FROM
 from dsc_datalake.sources.nse_fo_evidence import FO_EVIDENCE_VERSION
 from dsc_datalake.sources.nse_fo_evidence import REVIEWED_THROUGH as FO_REVIEWED_THROUGH
-from dsc_datalake.sources.source import Source, SourceError
+from dsc_datalake.sources.nse_http import IncompleteDownloadError
+from dsc_datalake.sources.source import Source, SourceError, UnknownKeyError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
 from dsc_datalake.temporal import to_utc
@@ -723,6 +743,7 @@ class DataLake:
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
         evidence: EquityEvidence | None = None,
+        follow_renames: bool = False,
     ) -> CorporateActionLedger:
         """NSE corporate actions and entitlements whose ex-date falls in [start, end].
 
@@ -733,8 +754,43 @@ class DataLake:
         corrections deliberately. `known_at` hides what wasn't available yet; `as_of` and
         `snapshot_id` pick the lake's own retained revisions. Never fetches for those.
         Approved reviewed facts apply (see docs/usage.md); `evidence` replaces the packaged
-        manifest, for reproducing pins.
+        manifest, for reproducing pins. `follow_renames=True` reads a renamed symbol's actions
+        under its ISIN-verified current symbol (`nse_symbol_lineage`); rows keep the requested
+        `symbol` and add `ledger_symbol`, as factors do.
         """
+        if follow_renames:
+            _refuse_pinned_renames(snapshot_id)
+            renames = self._follow_renames(
+                symbols, on=to_date(end) if end is not None else None, cache=cache, as_of=as_of
+            )
+            ledger = self.get_corporate_action_ledger(
+                sorted(set(renames.values())),
+                start,
+                end,
+                known_at=known_at,
+                include_history=include_history,
+                cache=cache,
+                on_error=on_error,
+                snapshot_id=snapshot_id,
+                as_of=as_of,
+                evidence=evidence,
+            )
+            parts = {"actions": [], "entitlements": []}
+            for requested, current in renames.items():
+                for name, frame in (
+                    ("actions", ledger.actions),
+                    ("entitlements", ledger.entitlements),
+                ):
+                    parts[name].append(
+                        frame[frame["symbol"] == current].assign(
+                            symbol=requested, ledger_symbol=current
+                        )
+                    )
+            return CorporateActionLedger(
+                pd.concat(parts["actions"], ignore_index=True),
+                pd.concat(parts["entitlements"], ignore_index=True),
+                ledger.evidence_digest,
+            )
         observations, source = self._find(CORPORATE_ACTION_OBSERVATIONS)
         group = self._group(observations, source)
         keys = self._make_keys(observations, symbols)
@@ -772,7 +828,13 @@ class DataLake:
                     )
                 except FetchFailedError as error:
                     if on_error == "raise":
-                        raise
+                        hinted = {
+                            label: UnknownKeyError(f"{failure}{self._rename_hint(label)}")
+                            if isinstance(failure, UnknownKeyError)
+                            else failure
+                            for label, failure in error.failures.items()
+                        }
+                        raise FetchFailedError(CORPORATE_ACTION_OBSERVATIONS, hinted) from error
                     failed = set(error.failures)
         frames, notices, logs = [], [], []
         for key in keys:
@@ -1066,10 +1128,10 @@ class DataLake:
         check_identifiers(identifiers, by)
         priority = tuple(normalize_series(tuple(series_priority)))
         terms = list(reviewed_terms)
-        price_pin = ca_pin = ref_pin = None
+        price_pin = ca_pin = ref_pin = pinned_renames = None
         evidence = self.equity_evidence
         if snapshot_id is not None:
-            price_pin, ca_pin, ref_pin, evidence = self._read_equity_pin(
+            price_pin, ca_pin, ref_pin, evidence, pinned_renames = self._read_equity_pin(
                 snapshot_id, adjust=adjust, anchor=anchor, reviewed_terms=terms
             )
         run = self._nse_equity_run(
@@ -1110,6 +1172,8 @@ class DataLake:
         skipped = sorted(str(d.date()) for d in failed["date"])
         bars = flag_after_skipped(bars, failed["date"])
         ledger_symbols: list[str] = []
+        lineage_rows: dict[str, tuple[str, list]] = {}
+        rename_context: dict = {}
         if adjust != "none":
             parts = []
             windows = coverage_windows(evidence, table)
@@ -1130,6 +1194,9 @@ class DataLake:
                     sessions=sessions,
                     skipped=failed["date"],
                     table=table,
+                    renames=pinned_renames,
+                    lineage_rows=lineage_rows,
+                    rename_context=rename_context,
                 )
                 parts.append(adjusted)
                 used |= ids
@@ -1155,6 +1222,7 @@ class DataLake:
             versions=self._equity_versions(),
             skipped_sessions=skipped,
             ledger_symbols=sorted(set(ledger_symbols)),
+            symbol_lineage={k: [v[0], v[1]] for k, v in sorted(lineage_rows.items())},
         )
         return bars
 
@@ -1176,8 +1244,17 @@ class DataLake:
         sessions,
         skipped,
         table,
+        renames=None,
+        lineage_rows=None,
+        rename_context=None,
     ) -> tuple[pd.DataFrame, str | None, set[str]]:
-        """Adjust one query's bars and label each row's coverage. Returns (rows, symbol, facts)."""
+        """Adjust one query's bars and label each row's coverage. Returns (rows, symbol, facts).
+
+        `renames` is a pin's {published symbol: (ledger symbol, hops)}; `lineage_rows`
+        collects what this read used, for pinning; `rename_context` is shared by the call's
+        queries so the listing and rename list are read once.
+        """
+        lineage_rows = {} if lineage_rows is None else lineage_rows
         if group.empty:
             return group.reindex(columns=[*group.columns, *ADJUSTED_COLUMNS]), None, set()
         anchor_day = pd.Timestamp(to_date(anchor)) if anchor is not None else group["date"].max()
@@ -1188,9 +1265,19 @@ class DataLake:
                 f"{group['query'].iloc[0]} spans securities {lineage} with no approved lineage "
                 "fact linking them; adjust each ISIN separately"
             )
-        symbol = str(
+        published = str(
             resolved["symbol"].iloc[-1] if not resolved.empty else group["symbol"].iloc[-1]
         )
+        # NSE serves a renamed stock's actions under its current symbol only (LTI's are under
+        # LTM). A pin replays the hops it recorded; the lineage_id check below still guards
+        # identity, so a wrongly followed hop marks factors `identity_mismatch`.
+        if renames is not None:
+            symbol, hops = renames.get(published, (published, []))
+        else:
+            symbol, hops = self._ledger_symbol(
+                published, on=group["date"].max().date(), cache=cache, context=rename_context
+            )
+        lineage_rows[published] = (symbol, hops)
         last = max(group["date"].max(), anchor_day).date()
         factors = self.get_adjustment_factors(
             f"NSE:{symbol}",
@@ -1263,6 +1350,7 @@ class DataLake:
             "factors": FACTOR_VERSION,
             "coverage": COVERAGE_VERSION,
             "identity": IDENTITY_VERSION,
+            "lineage": LINEAGE_VERSION,
         }
 
     def snapshot_adjusted_equity_prices(
@@ -1321,6 +1409,7 @@ class DataLake:
             evidence_digest=frame.attrs["evidence_digest"],
             evidence_facts=frame.attrs["evidence_facts"],
             terms_digest=terms_digest(terms),
+            symbol_lineage=_json_safe(frame.attrs.get("symbol_lineage", {})),
         )
 
     def _read_equity_pin(self, snapshot_id: str, *, adjust, anchor, reviewed_terms):
@@ -1333,7 +1422,7 @@ class DataLake:
                     "A snapshot_nse_equity_prices pin holds raw files only; pin adjusted reads "
                     "with snapshot_adjusted_equity_prices"
                 )
-            return snapshot_id, None, None, self.equity_evidence
+            return snapshot_id, None, None, self.equity_evidence, None
         if kind != ADJUSTED_EQUITY_PRICES:
             if STOCK_DAILY_PRICES in pin.get("datasets", []):
                 raise MigrationError(
@@ -1369,7 +1458,14 @@ class DataLake:
                     raise mismatch(f"evidence fact {fact_id} no longer has digest {digest}")
         prices = pin["components"][NSE_EQUITY_PRICES]
         ref_pin = self._cache.snapshot_info(prices)["components"][NSE_CM_BHAVCOPY]
-        return prices, pin["components"].get(CORPORATE_ACTION_OBSERVATIONS), ref_pin, evidence
+        renames = {k: (v[0], v[1]) for k, v in (pin.get("symbol_lineage") or {}).items()}
+        return (
+            prices,
+            pin["components"].get(CORPORATE_ACTION_OBSERVATIONS),
+            ref_pin,
+            evidence,
+            renames,
+        )
 
     def _nse_equity_run(
         self,
@@ -1861,6 +1957,7 @@ class DataLake:
                 components[EXCHANGE_CALENDAR] = self.snapshot(EXCHANGE_CALENDAR)
             except CacheMissError:
                 pass
+        gaps = self._fo_reviewed_gaps("normal", None)
         return self._cache.bundle_snapshot(
             NSE_FO_CONTRACTS,
             components,
@@ -1871,6 +1968,12 @@ class DataLake:
             cm_sessions=cm_sessions,
             evidence_version=FO_EVIDENCE_VERSION,
             roll_version=ROLL_VERSION,
+            evidence_digest=self.equity_evidence.digest,
+            reviewed_gaps=[
+                gaps[key]
+                for key in sorted(gaps)
+                if first <= date.fromisoformat(key) <= last and key not in sessions
+            ],
         )
 
     def get_fo_prices(
@@ -2548,6 +2651,8 @@ class DataLake:
         ]
         jobs = session_jobs + master_jobs
 
+        gaps = self._fo_reviewed_gaps(mode, pin)
+
         def read(job):
             name, key, required, expected = job
             result = self._fo_read(
@@ -2559,6 +2664,7 @@ class DataLake:
                 required=required,
                 expected=expected,
                 probe=probe_unknown_weekends,
+                gap=gaps.get(key) if name == NSE_FO_SESSION_CONTRACTS else None,
             )
             frame = result["frame"]
             if frame is not None and symbols is not None:
@@ -2680,7 +2786,56 @@ class DataLake:
         sessions["rows_in_file"] = sessions["rows_in_file"].astype("Int64")
         return sessions.reset_index(drop=True)
 
-    def _fo_read(self, name, key_value, *, mode, pin, as_of, required, expected, probe) -> dict:
+    def _fo_reviewed_gaps(self, mode: str, pin: dict | None) -> dict[str, dict]:
+        """Session date -> reviewed provider gap, from the pin when reading one.
+
+        A pin applies exactly the gaps it recorded, so a pin made before gaps existed keeps its
+        meaning, and a later evidence change can't alter a pinned read.
+        """
+        if mode == "snapshot":
+            return {g["key"]: g for g in (pin or {}).get("reviewed_gaps") or []}
+        found = self.equity_evidence.source_file_gaps(NSE_FO_SESSION_CONTRACTS)
+        return {key: {"key": key, "fact_id": fact.fact_id} for key, fact in found.items()}
+
+    def _fo_read(
+        self, name, key_value, *, mode, pin, as_of, required, expected, probe, gap=None
+    ) -> dict:
+        """`_fo_read_file`, then a reviewed provider gap for a file that is missing (not bad).
+
+        Every read mode lands here when the file was never stored: a live 404 on an open day,
+        offline `not_stored`, `as_of` history and a pin that recorded the gap. A file NSE
+        publishes later is still fetched and stored normally, since the gap only relabels a
+        missing file.
+        """
+        result = self._fo_read_file(
+            name,
+            key_value,
+            mode=mode,
+            pin=pin,
+            as_of=as_of,
+            required=required,
+            expected=expected,
+            probe=probe,
+        )
+        if gap is None or result["frame"] is not None or result["status"] not in GAP_STATUSES:
+            return result
+        dataset, source = self._find(name)
+        key = {dataset.key_columns[0]: key_value}
+        if (
+            mode == "snapshot"
+            or result["status"] == ARCHIVE_MISSING_OPEN
+            or not self._cache.has_history(dataset, source, key)
+        ):
+            result.update(
+                status=PROVIDER_GAP_REVIEWED,
+                error=None,
+                detail=f"NSE has no file for this open session; reviewed gap {gap['fact_id']}",
+            )
+        return result
+
+    def _fo_read_file(
+        self, name, key_value, *, mode, pin, as_of, required, expected, probe
+    ) -> dict:
         """Read or fetch one F&O file item, mapping every outcome to a file status."""
         dataset, source = self._find(name)
         key = {dataset.key_columns[0]: key_value}
@@ -2857,8 +3012,13 @@ class DataLake:
         as_of: str | datetime | None = None,
         reference_snapshot_id: str | None = None,
         evidence: EquityEvidence | None = None,
+        follow_renames: bool = False,
     ) -> pd.DataFrame:
         """Per-event price and volume factors for NSE symbols under one convention.
+
+        `follow_renames=True` reads a renamed symbol's factors under its ISIN-verified current
+        symbol; rows keep the requested `symbol` (so they join the caller's prices) and add
+        `ledger_symbol`.
 
         Cash dividends (and reviewed rights) take their raw reference close from the ex-date
         bhavcopy, fetched on demand once per session. `verify_identity=True` also fetches the
@@ -2870,6 +3030,36 @@ class DataLake:
         replaces the packaged manifest; both are for reproducing pins. See
         `adjustment_factors.event_factors` for the columns and statuses.
         """
+        if follow_renames:
+            _refuse_pinned_renames(snapshot_id)
+            renames = self._follow_renames(
+                symbols, on=to_date(end) if end is not None else None, cache=cache, as_of=as_of
+            )
+            factors = self.get_adjustment_factors(
+                sorted(set(renames.values())),
+                start,
+                end,
+                convention=convention,
+                known_at=known_at,
+                reviewed_terms=reviewed_terms,
+                extraordinary_threshold=extraordinary_threshold,
+                verify_identity=verify_identity,
+                cache=cache,
+                on_error=on_error,
+                snapshot_id=snapshot_id,
+                as_of=as_of,
+                reference_snapshot_id=reference_snapshot_id,
+                evidence=evidence,
+            )
+            parts = [
+                factors[factors["symbol"] == current].assign(
+                    symbol=requested, ledger_symbol=current
+                )
+                for requested, current in renames.items()
+            ]
+            relabelled = pd.concat(parts, ignore_index=True)
+            relabelled.attrs = dict(factors.attrs)
+            return relabelled
         evidence = evidence or self.equity_evidence
         reviewed = merge_terms(reviewed_terms, evidence.price_terms())
         ledger = self.get_corporate_action_ledger(
@@ -2970,8 +3160,12 @@ class DataLake:
         on_unresolved: str = "raise",
         on_unverified_coverage: str = "raise",
         cache: str = "normal",
+        follow_renames: bool = False,
     ) -> pd.DataFrame:
         """Prices with adjusted columns next to the raw ones, using NSE ledger factors.
+
+        `follow_renames=True` takes factors from each symbol's ISIN-verified current symbol
+        while prices keep the symbol they were requested under.
 
         Without `prices`, uses Yahoo `stock_daily_prices`, whose basis is provider_adjusted
         (Yahoo's own split/bonus and some rights/demerger factors): share factors are then
@@ -3011,6 +3205,7 @@ class DataLake:
             reviewed_terms=reviewed_terms,
             extraordinary_threshold=extraordinary_threshold,
             cache=cache,
+            follow_renames=follow_renames,
         )
         adjusted = adjust_prices(
             prices,
@@ -3216,6 +3411,249 @@ class DataLake:
             for row in rows.itertuples()
         ]
 
+    # ----- Ticker renames -----
+
+    def get_symbol_changes(
+        self,
+        on: str | date | None = None,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """NSE's ticker-rename list as observed on one India day (default today).
+
+        Evidence only: it has no ISINs. Use `nse_symbol_lineage` to follow a rename.
+        """
+        dataset, _ = self._find(NSE_SYMBOL_CHANGES)
+        day = to_date(on) if on is not None else self._clock().astimezone(dataset.timezone).date()
+        return self.get(
+            NSE_SYMBOL_CHANGES,
+            start=day,
+            end=day,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+
+    def _latest_observation(self, name: str, *, cache: str, as_of=None) -> pd.DataFrame:
+        """The newest observation of an unkeyed daily dataset: today's (fetched on demand)
+        unless `cache="offline"` or `as_of`, which read only what is stored."""
+        dataset, source = self._find(name)
+        if as_of is None:
+            if cache != "offline":
+                today = self._clock().astimezone(dataset.timezone).date()
+                return self.get(name, start=today, end=today, cache=cache)
+            # Only the newest stored day: the whole history grows by one list a day.
+            stored = self._cache.summary(dataset, source)
+            if stored.empty or pd.isna(stored["stored_to"].iloc[0]):
+                raise CacheMissError(f"No {name} observation is stored")
+            day = to_date(stored["stored_to"].iloc[0])
+            return self.get(name, start=day, end=day, cache="offline")
+        stored = self._cache.read_stored([dataset], source, {}, as_of=as_of)[name]
+        if stored.empty:
+            raise CacheMissError(f"No {name} observation is stored")
+        latest = stored["observation_date"].max()
+        return stored[stored["observation_date"] == latest]
+
+    def nse_symbol_lineage(
+        self,
+        symbols: str | Iterable[str],
+        *,
+        on: str | date | None = None,
+        cache: str = "normal",
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Each symbol's NSE renames after `on`, and the symbol its actions are served under.
+
+        A hop from NSE's symbol-change list is followed only when the CM bhavcopies within
+        `SEARCH_DAYS` either side of its effective date show the same ISIN for the old and new
+        symbol (`isin_verified`), or an approved `security_lineage` fact joins the two ISINs
+        (`lineage_verified`). Otherwise the chain stops at that hop with its status
+        (`isin_changed`, `not_traded_near_rename`, `no_isin` before 22-Jun-2011, `not_stored`).
+        A symbol in the latest security-master observation is never followed
+        (`currently_listed`), so a reused ticker can't lead to another company. `ledger_symbol`
+        is the last symbol reached. `cache="offline"` and `as_of` never fetch.
+        """
+        if cache not in ("normal", "refresh", "offline"):
+            raise ValueError("cache must be 'normal', 'refresh' or 'offline'")
+        policy = "normal" if cache == "refresh" else cache
+        names = [symbols] if isinstance(symbols, str) else list(symbols)
+        tickers = [clean_symbol(str(name)).split(":", 1)[1] for name in names]
+        day = to_date(on) if on is not None else None
+        return self._lineage(tickers, on=day, cache=policy, as_of=as_of, context={})
+
+    def _lineage(self, tickers, *, on, cache, as_of, context: dict) -> pd.DataFrame:
+        """`nse_symbol_lineage` for clean tickers. `context` keeps the listing and the rename
+        list for the rest of one call, so a many-symbol read loads each once."""
+        if "listed" not in context:
+            context["listed"] = self._listed_symbols(cache=cache, as_of=as_of)
+        listed = context["listed"]
+        rows = []
+        for ticker in tickers:
+            base = {"requested_symbol": f"NSE:{ticker}", "hop": 0}
+            if listed is not None and ticker in listed:
+                rows.append(base | {"status": CURRENTLY_LISTED, "ledger_symbol": f"NSE:{ticker}"})
+                continue
+            if "changes" not in context:
+                context["changes"] = self._latest_observation(
+                    NSE_SYMBOL_CHANGES, cache=cache, as_of=as_of
+                )
+            hops = rename_chain(context["changes"], ticker, on=on)
+            if not hops:
+                rows.append(base | {"status": NOT_RENAMED, "ledger_symbol": f"NSE:{ticker}"})
+                continue
+            ledger, mine = ticker, []
+            for number, hop in enumerate(hops, start=1):
+                status, before, after = self._check_rename(hop, cache=cache, as_of=as_of)
+                mine.append(
+                    base
+                    | hop
+                    | {"hop": number, "status": status, "isin_before": before, "isin_after": after}
+                )
+                if status not in FOLLOWED:
+                    break
+                ledger = hop["new_symbol"]
+            rows += [row | {"ledger_symbol": f"NSE:{ledger}"} for row in mine]
+        frame = pd.DataFrame(rows).reindex(columns=LINEAGE_COLUMNS)
+        frame["effective_date"] = pd.to_datetime(frame["effective_date"])
+        return frame
+
+    def _listed_symbols(self, *, cache: str, as_of=None) -> set[str] | None:
+        """Tickers in the latest security-master observation, or None when there is none."""
+        if SECURITY_MASTER not in self._datasets:
+            return None
+        try:
+            master = self._latest_observation(SECURITY_MASTER, cache=cache, as_of=as_of)
+        except (FetchFailedError, CacheMissError, HistoryUnavailableError):
+            return None
+        return set(master.loc[master["exchange"] == "NSE", "symbol"])
+
+    def _check_rename(self, hop: dict, *, cache: str, as_of) -> tuple[str, str | None, str | None]:
+        """(status, ISIN before, ISIN after) for one rename, from the CM files around it."""
+        effective = hop["effective_date"]
+        if effective < ISIN_FROM:
+            return NO_ISIN, None, None
+        day = timedelta(days=1)
+        before, gap_before = self._isin_near(
+            hop["old_symbol"], effective - SEARCH_DAYS, effective - day, latest=True,
+            cache=cache, as_of=as_of,
+        )  # fmt: skip
+        after, gap_after = self._isin_near(
+            hop["new_symbol"], effective, effective + SEARCH_DAYS, latest=False,
+            cache=cache, as_of=as_of,
+        )  # fmt: skip
+        if before is None or after is None:
+            status = HOP_NOT_STORED if gap_before or gap_after else NOT_TRADED_NEAR_RENAME
+            return status, before, after
+        if before == after:
+            return ISIN_VERIFIED, before, after
+        table = lineage_table(security_lineages(self.equity_evidence))
+        if table.get(before) is not None and table.get(before) == table.get(after):
+            return LINEAGE_VERIFIED, before, after
+        return ISIN_CHANGED, before, after
+
+    def _isin_near(
+        self, ticker: str, start: date, end: date, *, latest: bool, cache: str, as_of
+    ) -> tuple[str | None, bool]:
+        """The ISIN of the ticker's last (or first) equity bar in [start, end], and whether a
+        session file in the window was missing or failed (so "not traded" isn't proven)."""
+        dataset, _ = self._find(NSE_CM_BHAVCOPY)
+        today = self._clock().astimezone(dataset.timezone).date()
+        end = min(end, today - timedelta(days=1))
+        if start > end:
+            return None, True
+        run = self._nse_equity_run(
+            [ticker],
+            start,
+            end,
+            by="symbol",
+            series=DEFAULT_EQUITY_SERIES,
+            probe_unknown_weekends=False,
+            cache=cache,
+            snapshot_id=None,
+            as_of=as_of,
+        )
+        gap = bool(run["sessions"]["file_status"].isin(FAILED_STATUSES).any())
+        bars = run["bars"]
+        bars = bars[bars["isin"].notna()].sort_values("date")
+        if bars.empty:
+            return None, gap
+        return str(bars["isin"].iloc[-1 if latest else 0]), gap
+
+    def _ledger_symbol(
+        self, ticker: str, *, on: date, cache: str, context: dict | None = None
+    ) -> tuple[str, list[dict]]:
+        """The symbol NSE serves `ticker`'s actions under, with the hops that led there.
+
+        Fails safe: when the rename list can't be read (not stored offline, NSE down, no such
+        dataset) or is ambiguous, the published symbol is kept and `rename_lookup_unavailable`
+        is logged once per call. A stock that wasn't renamed (MINDTREE, HDFC) then reads as
+        before; a renamed one still fails with UnknownKeyError, and the lineage_id check still
+        marks factors of another security. An unrelated file must never decide whether
+        prices come back.
+        """
+        if NSE_SYMBOL_CHANGES not in self._datasets:
+            return ticker, []
+        context = {} if context is None else context
+        if "unavailable" in context:
+            return ticker, []
+        policy = "offline" if cache == "offline" else "normal"
+        try:
+            lineage = self._lineage([ticker], on=on, cache=policy, as_of=None, context=context)
+        except (
+            CacheMissError,
+            FetchFailedError,
+            HistoryUnavailableError,
+            AmbiguousIdentityError,
+        ) as error:
+            context["unavailable"] = error
+            logger.warning(
+                "rename_lookup_unavailable: renames can't be checked (%s: %s); adjusted reads "
+                "use each query's published symbol",
+                type(error).__name__,
+                str(error).splitlines()[0],
+                extra={"event": "rename_lookup_unavailable", "dataset": NSE_SYMBOL_CHANGES},
+            )
+            return ticker, []
+        rows = lineage[lineage["hop"] > 0].to_dict("records")
+        return lineage["ledger_symbol"].iloc[0].split(":", 1)[1], rows
+
+    def _follow_renames(self, symbols: Keys, *, on, cache: str, as_of=None) -> dict[str, str]:
+        """{requested "NSE:X": ledger "NSE:Y"} for `follow_renames=True` calls."""
+        names = [symbols] if isinstance(symbols, str | dict) else list(symbols or [])
+        requested = [clean_symbol(str(n["symbol"] if isinstance(n, dict) else n)) for n in names]
+        lineage = self.nse_symbol_lineage(
+            requested, on=on, cache="offline" if cache == "offline" else "normal", as_of=as_of
+        )
+        found = dict(zip(lineage["requested_symbol"], lineage["ledger_symbol"], strict=True))
+        return {name: found[name] for name in requested}
+
+    def _rename_hint(self, label: str) -> str:
+        """A hint naming NSE's listed renames for an unknown symbol, from stored data only."""
+        if NSE_SYMBOL_CHANGES not in self._datasets:
+            return ""
+        try:
+            changes = self._latest_observation(NSE_SYMBOL_CHANGES, cache="offline")
+            hops = rename_chain(changes, clean_symbol(label).split(":", 1)[1])
+        except (
+            CacheMissError,
+            FetchFailedError,
+            AmbiguousIdentityError,
+            HistoryUnavailableError,
+            ValueError,
+        ):
+            return ""
+        if not hops:
+            return ""
+        path = " -> ".join(
+            [hops[0]["old_symbol"]] + [f"{h['new_symbol']} ({h['effective_date']})" for h in hops]
+        )
+        return (
+            f". NSE's symbol-change list shows {path}; pass follow_renames=True to read it under "
+            "its ISIN-verified current symbol"
+        )
+
     def _cm_session_row(self, day: date, segment: str = "CM") -> tuple[str, datetime | None]:
         """Trading status and close for one day; ("unknown", None) when it can't be read."""
         if EXCHANGE_CALENDAR not in self._datasets or day.year < CALENDAR_FIRST_YEAR:
@@ -3339,6 +3777,34 @@ FO_LIMITATIONS = (
     "Reviewed circulars are a sample (see nse_fo_evidence); an `unexplained` amendment means "
     "not reviewed, not wrong.",
 )
+
+
+def _refuse_pinned_renames(snapshot_id: str | None) -> None:
+    if snapshot_id is not None:
+        raise ValueError(
+            "follow_renames reads the latest stored rename list, which a ledger pin doesn't "
+            "record; resolve the symbols with nse_symbol_lineage and pass the ledger symbols "
+            "with snapshot_id (adjusted-price pins record their renames themselves)"
+        )
+
+
+def _json_safe(lineage: dict) -> dict:
+    """`symbol_lineage` attrs as plain JSON: ISO dates, None for missing values."""
+
+    def clean(value):
+        if isinstance(value, pd.Timestamp | date):
+            return value.isoformat()[:10]
+        return None if not isinstance(value, str) and pd.isna(value) else value
+
+    return {
+        symbol: [ledger, [{k: clean(v) for k, v in hop.items()} for hop in hops]]
+        for symbol, (ledger, hops) in lineage.items()
+    }
+
+
+GAP_STATUSES = frozenset({ARCHIVE_MISSING_OPEN, NOT_STORED, NOT_IN_SNAPSHOT, HISTORY_UNAVAILABLE})
+"""Missing-file outcomes a reviewed provider gap may relabel. Never `invalid_file`,
+`incomplete_download` or `fetch_failed`: a bad or unreachable file is not a known gap."""
 FO_PRICE_SESSION_RENAMES = {
     "session_file_status": "file_status",
     "session_file_format": "file_format",
@@ -3749,6 +4215,8 @@ def _failure_status(error: Exception, known_open: bool) -> str:
         return NOT_YET_AVAILABLE
     if isinstance(error, ArchiveMissingError):
         return ARCHIVE_MISSING_OPEN if known_open else ARCHIVE_MISSING_UNKNOWN
+    if isinstance(error, IncompleteDownloadError):
+        return INCOMPLETE_DOWNLOAD
     if isinstance(error, InvalidArchiveError | DataCheckError):
         return INVALID_FILE
     return FETCH_FAILED

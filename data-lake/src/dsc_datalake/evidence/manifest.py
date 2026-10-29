@@ -71,9 +71,18 @@ KINDS = (
     "action_census",
     "provider_defect",
     "publication_rule",
+    "source_file_gap",
 )
-GAP_KINDS = ("action", "price_adjustment_terms", "identity_alias", "session")
+GAP_KINDS = ("action", "price_adjustment_terms", "identity_alias", "session", "source_file_gap")
 """Kinds that may be stated as approved uncertainty (state `known_gap`)."""
+GAP_ONLY_KINDS = ("source_file_gap",)
+"""Kinds that only exist as a known_gap: an open session whose provider file is missing.
+
+A `session` known_gap means the session itself is uncertain and blocks coverage for every
+segment; this one names one provider file on a session known to be open (30-Mar-2021: the CM
+bhavcopy and F&O settlement prices exist, the F&O bhavcopy is a 404)."""
+SOURCE_FILE_GAP_DATASETS = {"nse_fo_session_contracts": "FO"}
+"""Datasets a source_file_gap may name, with the segment its key's session belongs to."""
 
 
 class EvidenceError(ValueError):
@@ -200,6 +209,14 @@ class EquityEvidence:
         """Approved, unrevoked known gaps (of one kind, or all)."""
         kinds = [kind] if kind else list(self._by_kind)
         return tuple(f for k in kinds for f in self._by_kind.get(k, ()) if f.effect == "known_gap")
+
+    def source_file_gaps(self, dataset: str) -> dict[str, Fact]:
+        """Approved gaps in one dataset's provider files, by key (an ISO date)."""
+        return {
+            str(f.get("key")): f
+            for f in self.gaps("source_file_gap")
+            if f.get("dataset") == dataset
+        }
 
     def inert(self) -> tuple[Fact, ...]:
         """Leads, unapproved and revoked records: reported, never applied."""
@@ -536,6 +553,27 @@ def _check_payload(kind: str, state: str, payload: Mapping, where: str) -> None:
             raise EvidenceError(f"{where}: resolution must be open or resolved")
         if not isinstance(payload["fingerprint"], dict) or not payload["fingerprint"]:
             raise EvidenceError(f"{where}: fingerprint must list the expected bad values")
+    elif kind == "source_file_gap":
+        need("provider", "dataset", "key", "segment", "probed")
+        if payload["provider"] not in PROVIDERS:
+            raise EvidenceError(f"{where}: provider must be one of {PROVIDERS}")
+        segment = SOURCE_FILE_GAP_DATASETS.get(payload["dataset"])
+        if segment is None:
+            raise EvidenceError(
+                f"{where}: dataset must be one of {sorted(SOURCE_FILE_GAP_DATASETS)}"
+            )
+        if payload["segment"] != segment:
+            raise EvidenceError(f"{where}: {payload['dataset']} files are segment {segment}")
+        _date(payload["key"], where, "key")
+        probed = payload["probed"]
+        if not isinstance(probed, list) or not probed:
+            raise EvidenceError(f"{where}: probed must list the URLs that were tried")
+        for item in probed:
+            url = item.get("url") if isinstance(item, dict) else None
+            if not isinstance(url, str) or not url.startswith("https://"):
+                raise EvidenceError(f"{where}: each probed item needs an https url")
+            if item.get("status") != 404:
+                raise EvidenceError(f"{where}: a source file gap is a 404 on every probed URL")
     elif kind == "publication_rule":
         need("dataset", "rule", "valid_from", "valid_to")
         if payload["rule"] not in PUBLICATION_RULES:
@@ -571,6 +609,8 @@ def parse_manifest(manifest: Mapping, *, digest: str | None = None) -> EquityEvi
             raise EvidenceError(f"{where}: state must be one of {STATES}")
         if state == "known_gap" and kind not in GAP_KINDS:
             raise EvidenceError(f"{where}: {kind} can't be a known_gap")
+        if kind in GAP_ONLY_KINDS and state == "fact":
+            raise EvidenceError(f"{where}: {kind} is recorded as a known_gap or a lead")
         if record.get("redistribution") not in REDISTRIBUTION:
             raise EvidenceError(f"{where}: redistribution must be one of {REDISTRIBUTION}")
         payload = record.get("payload")

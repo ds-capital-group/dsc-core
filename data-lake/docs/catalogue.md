@@ -7,6 +7,7 @@ and does not add unimplemented datasets to `DataLake`. JSON null means unknown, 
 | Dataset ID | Ticket | Readiness | Dataset-specific acceptance |
 | --- | --- | --- | --- |
 | `security_master` | DSC-27 | Limited | Test ticker reuse, symbol changes, multiple share classes, issuer versus listing joins and delisted names. |
+| `nse_symbol_changes` | DSC-47 | Limited | Chains (LTI to LTIM to LTM), reused tickers, ISIN-changed renames and renames before 22-Jun-2011 are labelled, never followed without ISIN proof. |
 | `exchange_calendar` | DSC-28 | Limited | Test trading versus settlement holidays, exceptional closures, weekend/Muhurat sessions, changed hours, India date-to-UTC conversion, publication/as-of timing, cache reuse, unavailable coverage and revision retention; DST only for non-India venues. |
 | `historical_universe` | DSC-29 | Proposed | Preserve additions, deletions and delistings; demonstrate historical membership without current-constituent substitution. |
 | `stock_corporate_actions` | DSC-30 | Limited | Reconcile splits, dividends and other supported actions; distinguish announcement and ex-date; prohibit double adjustment. Yahoo; now the secondary comparison. |
@@ -71,6 +72,7 @@ research, trading or sharing. Until it's resolved, treat every dataset as person
 | --- | --- | --- | --- |
 | `stock_daily_prices`, `stock_corporate_actions` | Unassigned | Unverified. Yahoo Finance terms allow personal use; yfinance is unofficial. | Provider changes and rewritten history go unnoticed beyond the automatic overlap checks. |
 | `security_master` | Unassigned | Unverified. Public NSE files; firm-use and redistribution rights not accepted. | Today's list is observed only when someone asks for it; history has gaps. |
+| `nse_symbol_changes` | Unassigned | Unverified. Public NSE file; firm-use and redistribution rights not accepted. | A rename NSE adds is seen only when someone reads the list again; an old observation can't name it. |
 | `exchange_calendar` | Unassigned | Unverified. Public NSE holiday lists and circulars; no displayed charge; redistribution rights not accepted. | A newly announced holiday, special session or hours change is never reviewed. Dates after the review horizon stay unverified, so a backtest could trade on a closed day or at wrong hours. |
 | `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log`, `nse_cm_bhavcopy` | Unassigned | Unverified, and restricted by NSE's terms (below). | Nobody reviews rights/demerger terms, so those events stay unresolved; nobody re-observes symbols, so corrections are found only when someone happens to ask. |
 | `nse_equity_daily_prices` | Unassigned | Unverified, and restricted by NSE's terms (below). Public download of the archives does not establish permission for automated collection, backtesting (simulation) or redistribution. | Nobody re-runs the reconciliation or widens the audited window; NSE file corrections are only picked up by a deliberate `cache="refresh"`. |

@@ -585,13 +585,19 @@ stored. A non-finite value in a file stored before that check is returned as NaN
 | `not_yet_available`, `future` | Today before 18:30 and the CM close plus 3 hours, or after today. | Not fetched; not stored. |
 | `archive_missing_open` | NSE has no file for a day the calendar shows open, or for a weekday when the calendar couldn't be read. | Error. |
 | `fetch_failed` | HTTP error, access refusal, rate limit or network failure. | Error. |
-| `invalid_file` | Malformed, wrong date, missing columns, duplicates or impossible values. | Error. |
+| `invalid_file` | Malformed, wrong date, missing columns, duplicates or impossible values. The message names the failed check. | Error. The refused bytes are kept under `_rejected/`. |
+| `incomplete_download` | NSE answered, but the zip or gzip was cut off or damaged on every retry. | Error. The bytes are kept under `_rejected/`; the next call tries again. |
 | `not_stored` | `cache="offline"` and an open day, or any weekday not proven closed, isn't stored. | `CacheMissError`. |
 | `not_in_snapshot`, `history_unavailable` | A pinned or `as_of` read has no retained file for such a day, or for any day whose file the lake has ever stored. | `HistoryUnavailableError`. |
 | `archive_missing_calendar_unknown` | A live 404, and the calendar says `unknown` (or, before 2011, has nothing). | Unresolved: warned, not filled. |
 | `calendar_unknown_not_probed` | An unknown weekend that wasn't asked for (see below). | Unresolved. |
 | `calendar_unknown_not_stored` | An unknown weekend never stored, in an offline or historical read. | Unresolved. |
 | `stored_no_session` | An empty item stored when the calendar then said closed, but it no longer does. | Unresolved. |
+| `provider_gap_reviewed` | F&O only: NSE has no file for an open session, and an approved `source_file_gap` fact says so (30-Mar-2021). Applies on live, offline, `as_of` and pinned reads; a pin applies only the gaps it recorded. | Unresolved: reported, never filled, never raised. |
+
+A refused file (a parser failure or a cut-off download) is saved as
+`_rejected/<dataset>/<source>/<key>/<sha256>.bin` with a `<sha256>.json` note giving the error,
+the check that failed, the URL, the size and when it was received. The same bytes are saved once.
 
 Errors raise `FetchFailedError` (one entry per failed day in `error.failures`) with
 `on_error="raise"`. With `on_error="skip"` the other days are returned and each failed day is
@@ -858,6 +864,65 @@ data as it was.
 and derivatives aren't included. NSE's files are public reference data; check NSE's terms
 before redistributing them.
 
+### Ticker renames
+
+```python
+changes = lake.get_symbol_changes()  # today's NSE symbolchange.csv, one row per rename
+lineage = lake.nse_symbol_lineage(["LTI", "AMARAJABAT"], cache="offline")
+lineage[
+    [
+        "requested_symbol",
+        "hop",
+        "old_symbol",
+        "new_symbol",
+        "effective_date",
+        "status",
+        "ledger_symbol",
+    ]
+]
+```
+
+`nse_symbol_changes` is a daily observation of NSE's cumulative rename list (`observation_date,
+old_symbol, new_symbol, effective_date, company_name, available_at, evidence_url,
+evidence_sha256, fetched_at`), fetched for today only, like the security master. The list has no
+ISINs, so it is evidence, not identity.
+
+`nse_symbol_lineage(symbols, *, on=None, cache="normal", as_of=None)` follows each symbol's
+renames after `on` and returns one row per hop: `requested_symbol, hop, old_symbol, new_symbol,
+effective_date, company_name, isin_before, isin_after, status, ledger_symbol`. A hop is followed
+only when the CM bhavcopies within 30 days either side of the effective date show the same ISIN
+for the old and new symbol, or an approved `security_lineage` fact joins the two ISINs.
+
+| `status` | Meaning | Followed? |
+| --- | --- | --- |
+| `isin_verified` | Same ISIN before and after the rename. | Yes |
+| `lineage_verified` | Different ISINs joined by an approved `security_lineage` fact. | Yes |
+| `isin_changed` | Different ISINs, no approved lineage. | No |
+| `not_traded_near_rename` | No equity bar for one side within 30 days of the date. | No |
+| `not_stored` | A session file in the search window is missing (offline) or failed. | No |
+| `no_isin` | The rename is before 22-Jun-2011, when bhavcopies had no ISIN column. | No |
+| `currently_listed` | The symbol is in the latest security master, so it is never followed (a reused ticker can't lead to another company). One row, hop 0. | No |
+| `not_renamed` | NSE lists no rename after `on`. One row, hop 0. | n/a |
+
+`ledger_symbol` is the last symbol reached: the one NSE serves the actions under. The chain stops
+at the first hop that isn't followed. Two different next symbols for one ticker raise
+`AmbiguousIdentityError` unless `on` picks one. `cache="offline"` and `as_of` never fetch;
+the normal mode fetches today's list and any CM files in the search windows.
+
+`get_equity_prices(..., adjust=...)` uses this for its factors: bars published as LTI before
+5-Dec-2022 take their factors from LTM's actions, and the frame's `attrs["symbol_lineage"]`
+says how. An adjusted pin records those hops and replays them, so a later change to NSE's list
+can't change a pinned read. The existing `lineage_id` check still marks a factor of another
+security `identity_mismatch`. `get_corporate_action_ledger`, `get_adjustment_factors` and
+`get_adjusted_prices` take `follow_renames=True` for the same lookup.
+
+The lookup never stops prices coming back. If the rename list can't be read (not stored, with
+`cache="offline"`; NSE unreachable; an ambiguous entry), adjusted reads keep each query's
+published symbol and log `rename_lookup_unavailable` once per call. A stock that was never
+renamed (a merged-away MINDTREE or HDFC, say) then reads exactly as before, and a renamed one
+fails as it did before 0.3.0, naming NSE's renames when a list is stored. One call reads the
+security master and the rename list at most once each, and only their newest stored day.
+
 ## Exchange calendar and trading sessions
 
 ```python
@@ -1062,12 +1127,25 @@ read. No paid account or cookie is used; an access refusal fails the fetch.
 NSE answers `[]` alike for an unknown symbol, a renamed-away symbol (`TATAMOTORS`, now `TMPV`)
 and a stock that never had an action, so an empty answer is stored only when today's security
 master lists the symbol. Otherwise the call fails with `FetchFailedError` and nothing is stored.
-Look up a renamed stock under its current symbol; its older actions are listed there.
+Look up a renamed stock under its current symbol; its older actions are listed there. When the
+lake has a stored symbol-change list, the error names NSE's renames for the symbol, for example
+`LTI -> LTIM (2022-12-05) -> LTM (2026-02-27)`. `follow_renames=True` does the lookup for you,
+following only ISIN-verified renames (see [Ticker renames](#ticker-renames)).
+
+NSE also lists bond and debenture records under some equity symbols (IDFC and IDFCFIRSTB bond
+series H1 to HE: interest payments and buybacks). Entitlements on such a trade line (series
+`H?`/`N?`) are `not_adjusted` with reason `not_equity_trade_line` and never adjust equity prices.
 
 ### Query axis, fetching and corrections
 
 `get_corporate_action_ledger(symbols, start=None, end=None, *, known_at=None,
-include_history=False, cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
+include_history=False, cache="normal", on_error="raise", snapshot_id=None, as_of=None,
+follow_renames=False)`
+
+- **`follow_renames=True`** reads each renamed symbol's actions under its ISIN-verified current
+  symbol (`nse_symbol_lineage`). Rows keep the requested `symbol` and add `ledger_symbol`, as
+  factors do. It can't be combined with `snapshot_id` (a ledger pin doesn't record the rename
+  list): resolve with `nse_symbol_lineage` and pass the ledger symbols instead.
 
 - **Query axis is the ex-date** (else record date, else book-closure start). Leave out `start`
   and `end` for the whole history. Because each observation holds the symbol's whole list,
@@ -1188,7 +1266,8 @@ Leads and unapproved or revoked facts are never applied.
 
 `get_adjustment_factors(symbols, start=None, end=None, *, convention="total_return",
 known_at=None, reviewed_terms=(), extraordinary_threshold=None, verify_identity=False,
-cache="normal", on_error="raise", snapshot_id=None, as_of=None)` returns one row per
+cache="normal", on_error="raise", snapshot_id=None, as_of=None, follow_renames=False)` returns
+one row per
 entitlement: `symbol, ex_date, action_id, entitlement_id, entitlement_type, dividend_kind,
 dividend_class_basis, cash_amount, share_ratio, reference_close, reference_status, reference_url,
 reference_sha256, price_factor, volume_factor, in_convention, status, status_reason,
@@ -1199,7 +1278,10 @@ factor_available_at, fact_ids`. Approved `price_adjustment_terms` facts apply to
 `reviewed_terms`; a caller term that disagrees with an approved one raises `ValueError` naming
 the fact. `reference_snapshot_id` reads reference closes from a session-file pin and
 `evidence` replaces the packaged manifest (both are what composite pins use). `status` is `applied`, `not_in_convention`, `not_adjusted`, `unresolved` or
-`inactive` (withdrawn, cancelled or superseded).
+`inactive` (withdrawn, cancelled or superseded). With `follow_renames=True` a renamed symbol's
+factors come from its ISIN-verified current symbol, and rows keep the requested `symbol` (so
+they join your prices) plus a `ledger_symbol` column. `get_adjusted_prices` takes the same
+option.
 
 | Convention | Adjusts for | A dividend shows up as |
 | --- | --- | --- |
@@ -1217,14 +1299,17 @@ the fact. `reference_snapshot_id` reads reference closes from a session-file pin
 - **Unresolved on purpose:** a dividend without a reference file, dividends whose total on one
   ex-date is at or above `P` (even if each is below it),
   a dividend and a share event on the same ex-date (the share base isn't stated), percent
-  dividends, rights, demergers, mergers, capital reductions, delistings and unrecognized subjects.
+  dividends, rights, demergers, mergers, capital reductions, delistings, bonuses of debentures
+  or preference shares (`non_equity_bonus`, e.g. BRITANNIA 2019) and unrecognized subjects.
+  Subjects are read with NSE's abbreviations and misspellings seen in real records ("Fv Splt
+  Frm Rs 10 To Re 1", "Divdend", "Dividned"); parser version `nse-subject-3`.
 - `extraordinary_threshold=0.25` additionally treats any dividend of at least 25% of `P` as
   special; the row says so in `dividend_class_basis`. By default only NSE's label counts.
 - **Reviewed terms.** Pass `ReviewedTerms(symbol, ex_date, entitlement_type, evidence_ref,
   evidence_url, evidence_sha256, price_factor=...)` for a demerger (for example the
   discovered-price ratio), or `rights_new=, rights_held=, issue_price=` for a rights issue
-  (factor TERP/P). They apply in every convention. The lake ships none: no rights or demerger
-  terms have been reviewed yet.
+  (factor TERP/P), or `price_factor=` for a `non_equity_bonus`. They apply in every convention.
+  The lake ships none: no rights or demerger terms have been reviewed yet.
 
 ### Adjusted prices and price basis
 
@@ -1784,7 +1869,7 @@ a failed or expired file or calendar. A requested contract no file lists appears
 | Part | What it holds |
 | --- | --- |
 | `sessions` | One row per day, in the [equity coverage](#coverage-report) session columns: `file_status`, `file_format`, `rows_in_file`, evidence, revision and hours. |
-| `summary` | Whole-market files: `requested_days`, `closed_days`, `expected_sessions`, `valid_files`, `failed_days`, `unresolved_days`, `not_yet_available_days` and `market_files_complete` (no failed, unresolved, future or not-yet-final day). |
+| `summary` | Whole-market files: `requested_days`, `closed_days`, `expected_sessions`, `valid_files`, `failed_days`, `unresolved_days`, `reviewed_gap_days`, `not_yet_available_days`, `market_files_complete` (no failed, unresolved, future or not-yet-final day) and `market_files_complete_except_reviewed_gaps` (the same, but the only unresolved days are `provider_gap_reviewed`: every file NSE has is there, and each missing one is named by an approved fact). |
 | `contracts` | Per contract: `contract_status`, `first_observed`, `last_observed`, `sessions_present`, `traded_sessions`, `no_trade_sessions`, `gap_sessions` (valid files inside the observed span without the contract), `unverified_sessions` (failed or unresolved days inside it) and `contract_complete`. |
 | `gaps` | One row per contract and day: `reason` is `absent_from_valid_file` or that day's file status. |
 | `limitations` | What the report can't show. |
@@ -1865,7 +1950,10 @@ adjustment="none", ...)` (same remaining options) return one row per FO session 
 A session that doesn't list it is a break (`underlying_not_listed`), never skipped: skipping it
 would make the next decision use the session before it and bridge its PnL silently.
 `unverified_days_before` counts days since the previous session that had no file and no proof
-the market was closed (e.g. unknown weekends before 2019).
+the market was closed (e.g. unknown weekends before 2019), or that NSE has no file for
+(`provider_gap_reviewed`, 30-Mar-2021). On the next session the PnL is the move over both
+sessions and `pnl_inr_status` can still be `ok`, so check `unverified_days_before` before
+reading one row's PnL as one day's.
 
 **What a row means.** `held_contract_id` is the position at the session's open, held from the
 previous settlement. `roll=True` means it moves into `target_contract_id` at this session's
@@ -2115,8 +2203,8 @@ logging.basicConfig(level=logging.INFO)
 | --- | --- |
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed`, `storage_selected`, `storage_copied` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts` |
-| ERROR | `data_rejected`, `storage_lock_lost` |
+| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts`, `rename_lookup_unavailable`, `rejected_save_failed` |
+| ERROR | `data_rejected`, `payload_rejected`, `storage_lock_lost` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
 `seconds` or `missing` for some events), for anyone who wants to send logs on as JSON.

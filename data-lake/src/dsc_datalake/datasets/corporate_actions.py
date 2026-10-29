@@ -46,9 +46,11 @@ CORPORATE_ACTION_OBSERVATIONS = "corporate_action_observations"
 CORPORATE_ACTION_NOTICES = "corporate_action_notices"
 CORPORATE_ACTION_OBSERVATION_LOG = "corporate_action_observation_log"
 GROUP = [CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_NOTICES, CORPORATE_ACTION_OBSERVATION_LOG]
-PARSER_VERSION = "nse-subject-2"
+PARSER_VERSION = "nse-subject-3"
 """Version of the subject parser and ledger rules. Changing either changes derived rows only.
-2: assertion-first linking, reviewed facts, source availability separate from lake times."""
+2: assertion-first linking, reviewed facts, source availability separate from lake times.
+3: "Splt"/"Frm", dividend misspellings, bonus debentures and preference shares, cut-off meeting
+records, and debt trade lines (bond series) never adjusting equity."""
 
 NAMESPACE = uuid.UUID("0b8d0c52-5a7e-4c0b-9b3c-6d1f3f1e2a30")
 HEX64 = r"[0-9a-f]{64}"
@@ -57,6 +59,10 @@ DERIVATIVES_NOTE = (
     "Equity factors are never applied to NSE futures or options. F&O contract adjustments "
     "are announced in separate NSE F&O circulars, which this ledger does not ingest."
 )
+
+DIVIDEND_MISSPELLINGS = ("divdend", "dividned")
+"""Spellings NSE has published (CAMS 17-Feb-2021, NESTLEIND 29-Oct-2020). A closed list, so
+"division" or "divestment" can never read as a dividend."""
 
 NOTICE_KEYWORDS = (
     "record date",
@@ -85,9 +91,10 @@ AVAILABILITY_CATEGORIES = {
 """Notices whose dissemination time can bound when an action was public."""
 
 FAMILY_WORDS = {
-    "cash_dividend": ("dividend",),
+    "cash_dividend": ("dividend", *DIVIDEND_MISSPELLINGS),
     "bonus": ("bonus",),
-    "split": ("split", "sub-division", "subdivision", "sub division"),
+    "non_equity_bonus": ("bonus", "debenture", "preference"),
+    "split": ("split", "splt", "sub-division", "subdivision", "sub division"),
     "consolidation": ("consolidat",),
     "rights": ("rights",),
     "demerger": ("demerger", "arrangement", "scheme"),
@@ -98,7 +105,22 @@ FAMILY_WORDS = {
 }
 
 SHARE_EVENTS = ("split", "bonus", "consolidation")
-CAPITAL_EVENTS = ("rights", "demerger", "merger", "capital_reduction", "delisting")
+CAPITAL_EVENTS = (
+    "rights",
+    "demerger",
+    "merger",
+    "capital_reduction",
+    "delisting",
+    "non_equity_bonus",
+)
+"""`non_equity_bonus` is a bonus of debentures or preference shares (BRITANNIA 2019, TVSMOTOR
+2025): value leaves the share like a demerger, so it needs reviewed terms in every convention.
+"""
+NON_EQUITY_SERIES = re.compile(r"[HN][0-9A-Z]")
+"""NSE bond and debenture trade lines (IDFCFIRSTB's bonds are H1 to HE). Their records sit under
+the equity symbol but never adjust equity prices; any other series is treated as before."""
+DEBT_ISIN_TYPES = ("07", "08")
+"""ISIN security-type digits (positions 8-9) of bonds and debentures."""
 
 
 def _timestamp_column(name: str) -> pa.Field:
@@ -303,18 +325,24 @@ class Component:
 _AMOUNT = r"(?P<currency>rs|re|inr)\.?\s*(?P<amount>\d+(?:\.\d+)?)"
 _DIVIDEND = re.compile(
     r"(?P<label>special\s+interim|special|spl\.?|interim|int\.?|final|fin\.?)?\s*"
-    r"div(?:idends?)?\b[\s.:/-]*(?:of\s+)?(?:" + _AMOUNT + r"|(?P<percent>\d+(?:\.\d+)?)\s*%)?",
+    r"(?:div(?:idends?)?|" + "|".join(DIVIDEND_MISSPELLINGS) + r")\b[\s.:/-]*(?:of\s+)?"
+    r"(?:" + _AMOUNT + r"|(?P<percent>\d+(?:\.\d+)?)\s*%)?",
     re.IGNORECASE,
 )
 _BONUS = re.compile(r"bonus(?:\s+issue)?\s*[-:]?\s*(\d+)\s*:\s*(\d+)", re.IGNORECASE)
+_NON_EQUITY_BONUS = re.compile(r"\b(debentures?|ncrps|ncds?|preference|redeemable)\b", re.I)
+_SPLIT = re.compile(r"split|\bsplt\b|sub-?\s?division", re.IGNORECASE)
 _FACE_VALUE = re.compile(
-    r"from\s*(?:rs|re|inr)\.?\s*(\d+(?:\.\d+)?)\D*?to\s*(?:rs|re|inr)\.?\s*(\d+(?:\.\d+)?)",
+    r"(?:from|frm)\s*(?:rs|re|inr)\.?\s*(\d+(?:\.\d+)?)\D*?to\s*(?:rs|re|inr)\.?\s*"
+    r"(\d+(?:\.\d+)?)",
     re.IGNORECASE,
 )
 _RIGHTS = re.compile(r"rights?\D{0,6}?(\d+)\s*:\s*(\d+)", re.IGNORECASE)
 _PREMIUM = re.compile(r"premium\s*(?:rs|re|inr)\.?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
 _MEETING = re.compile(
-    r"\b(agm|egm|annual\s+general\s+meeting|extra\s*-?ordinary\s+general\s+meeting|postal\s+ballot)",
+    # "meetin": NSE cut HFCL's 15-Sep-2017 subject to "Annual General Meetin".
+    r"\b(agm|egm|annual\s+general\s+meeting?|extra\s*-?ordinary\s+general\s+meeting?|"
+    r"postal\s+ballot)",
     re.IGNORECASE,
 )
 
@@ -367,7 +395,12 @@ def parse_subject(subject: str) -> list[Component]:
                 )
             )
 
-    if "bonus" in lower:
+    if "bonus" in lower and _NON_EQUITY_BONUS.search(text):
+        # Checked before the ratio: "Bonus Preference Shares 21:1" must never halve past prices.
+        components.append(
+            Component("non_equity_bonus", "unresolved", "needs_reviewed_terms", terms=text)
+        )
+    elif "bonus" in lower:
         match = _BONUS.search(text)
         if match and int(match[1]) > 0 and int(match[2]) > 0:
             new, held = int(match[1]), int(match[2])
@@ -383,7 +416,7 @@ def parse_subject(subject: str) -> list[Component]:
         else:
             components.append(Component("bonus", "unresolved", "ratio_not_stated", terms=text))
 
-    is_split = "split" in lower or "sub-division" in lower or "subdivision" in lower
+    is_split = bool(_SPLIT.search(text))
     is_consolidation = "consolidat" in lower
     if is_split or is_consolidation:
         match = _FACE_VALUE.search(text)
@@ -1341,6 +1374,8 @@ def _revision_rows(chain, revision, notices, shared, parsed, links):
         if verification == "verified":
             component, _ = _with_fact_terms(component, corroborating)
         filled.append(component)
+    if debt_trade_line(first["series"], first["reported_isin"]):
+        filled = [replace(c, status="not_adjusted", reason="not_equity_trade_line") for c in filled]
     statuses = {c.status for c in filled}
     if ambiguous or verification == "conflicting" or anchor is None or ex_date is None:
         processing = "unresolved"
@@ -1445,6 +1480,19 @@ def _revision_rows(chain, revision, notices, shared, parsed, links):
             )
         )
     return action, rights
+
+
+def debt_trade_line(series, isin) -> bool:
+    """True for a record of a bond or debenture trade line served under an equity symbol.
+
+    A bond series (`NON_EQUITY_SERIES`) is enough. A debt ISIN type counts only off the equity
+    series, because the record's ISIN is not an event-time fact (see the module notes).
+    """
+    series = series.strip().upper() if isinstance(series, str) else ""
+    if NON_EQUITY_SERIES.fullmatch(series):
+        return True
+    isin = isin.strip().upper() if isinstance(isin, str) else ""
+    return series not in ("EQ", "BE", "BZ") and len(isin) == 12 and isin[7:9] in DEBT_ISIN_TYPES
 
 
 def _entitlement(aid, revision, index, component, state, reason, **values) -> dict:

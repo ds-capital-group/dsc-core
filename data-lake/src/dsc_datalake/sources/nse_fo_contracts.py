@@ -58,8 +58,9 @@ from dsc_datalake.sources.nse_bhavcopy import (
     InvalidArchiveError,
     SessionNotFinalError,
     _finite,
+    describe,
 )
-from dsc_datalake.sources.nse_http import NseHttp
+from dsc_datalake.sources.nse_http import NseHttp, complete_gzip, complete_zip
 from dsc_datalake.sources.source import FetchRequest, FetchResult, Source, SourceError
 
 INDIA = ZoneInfo("Asia/Kolkata")
@@ -140,6 +141,16 @@ def _int(text: str) -> int:
 
 
 _WHOLE_COUNT = re.compile(r"-?\d+(?:\.0+)?")
+_ZERO_STRIKE = re.compile(r"0+(?:\.0+)?")
+
+
+def _zero_strike(text: str) -> bool:
+    """A futures strike field: blank or zero in any plain spelling (`0`, `0.00`, `0.0000000`).
+
+    Some legacy files (e.g. 28-Aug-2019) write every number with seven decimals; matching only
+    `0` and `0.00` rejected all their futures, and so the whole day.
+    """
+    return text == "" or bool(_ZERO_STRIKE.fullmatch(text))
 
 
 def _count(text: str) -> int | None:
@@ -229,9 +240,13 @@ def parse_contract_master(raw: bytes, *, day: date, url: str) -> tuple[pd.DataFr
         if not rows:
             raise ValueError("no live contracts")
         frame = identity_columns(pd.DataFrame(rows))
-    except (OSError, EOFError, UnicodeError, csv.Error, ValueError, TypeError, KeyError):
+    except (OSError, EOFError, UnicodeError, csv.Error, ValueError, TypeError, KeyError) as error:
+        reason = describe(error)
         raise InvalidArchiveError(
-            f"Invalid NSE F&O contract master for {day}; no coverage published"
+            f"Invalid NSE F&O contract master for {day}: {reason}; no coverage published",
+            reason=reason,
+            payload=raw,
+            source_uri=url,
         ) from None
     frame["evidence_url"] = url
     frame["evidence_sha256"] = hashlib.sha256(raw).hexdigest()
@@ -279,14 +294,19 @@ def parse_session_file(
                 other[code or "<blank>"] += 1
                 continue
             if trade_day != day:
-                raise InvalidArchiveError(f"NSE F&O bhavcopy for {day} contains other dates")
+                raise InvalidArchiveError(
+                    f"NSE F&O bhavcopy for {day} contains other dates",
+                    reason="contains other dates",
+                    payload=raw,
+                    source_uri=url,
+                )
             option = INSTRUMENTS[instrument][1] == "option"
             if option:
                 if side in ("", "XX"):
                     raise ValueError("option without side")
                 strike = strike_paise(strike_text)
             else:
-                if side not in future_sides or strike_text not in ("", "0", "0.00"):
+                if side not in future_sides or not _zero_strike(strike_text):
                     raise ValueError("future with a strike or side")
                 strike, side = None, None
             row = {
@@ -324,9 +344,13 @@ def parse_session_file(
             frame[column] = _finite(frame[column])
     except SourceError:
         raise
-    except (zipfile.BadZipFile, UnicodeError, csv.Error, ValueError, TypeError, KeyError):
+    except (zipfile.BadZipFile, UnicodeError, csv.Error, ValueError, TypeError, KeyError) as error:
+        reason = describe(error)
         raise InvalidArchiveError(
-            f"Invalid NSE F&O bhavcopy for {day}; no coverage published"
+            f"Invalid NSE F&O bhavcopy for {day}: {reason}; no coverage published",
+            reason=reason,
+            payload=raw,
+            source_uri=url,
         ) from None
     for column in ("strike_paise", "token", "lot_size", *COUNT_COLUMNS):
         frame[column] = frame[column].astype("Int64")
@@ -375,8 +399,12 @@ class _FoFileSource(Source):
                 )
         return day
 
-    def _download(self, day: date, url: str, accept: str) -> bytes | None:
-        raw = self.http.get(url, accept=accept, what=f"{self.what} {day}", missing_ok=True)
+    def _download(
+        self, day: date, url: str, accept: str, check: Callable[[bytes], None]
+    ) -> bytes | None:
+        raw = self.http.get(
+            url, accept=accept, what=f"{self.what} {day}", missing_ok=True, check=check
+        )
         if raw is None:
             status, _ = self.calendar(day)
             if status != "closed":
@@ -419,7 +447,7 @@ class NseFoContractMasterSource(_FoFileSource):
                 "is not requested",
                 calendar_status="before_archive",
             )
-        raw = self._download(day, url, "application/gzip")
+        raw = self._download(day, url, "application/gzip", complete_gzip)
         if raw is None:
             return self._closed(nse_fo_contract_master, day, url)
         frame, stats = parse_contract_master(raw, day=day, url=url)
@@ -454,7 +482,7 @@ class NseFoSessionContractsSource(_FoFileSource):
     def fetch(self, request: FetchRequest) -> FetchResult:
         day = self._day(request)
         url, file_format = session_url(day)
-        raw = self._download(day, url, "application/zip")
+        raw = self._download(day, url, "application/zip", complete_zip)
         if raw is None:
             return self._closed(nse_fo_session_contracts, day, url)
         frame, stats = parse_session_file(raw, day=day, file_format=file_format, url=url)

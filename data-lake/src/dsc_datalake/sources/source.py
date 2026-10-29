@@ -31,6 +31,11 @@ logger = logging.getLogger("dsc_datalake")
 class SourceError(Exception):
     """A source couldn't deliver the data."""
 
+    payload: bytes | None = None
+    """Bytes the source received and refused. The cache saves them under `_rejected/` and then
+    sets this to None, so failed keys don't hold whole files in memory."""
+    source_uri: str | None = None
+
 
 class TemporarySourceError(SourceError):
     """A failure that may go away if we try again, such as a rate limit or a network problem."""

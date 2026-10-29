@@ -288,13 +288,21 @@ def test_udiff_rows_outside_the_cm_segment_are_ignored():
     raw = udiff_file("2024-07-08", [bar("ACME", 1.0)])
     frame = parse_bhavcopy(raw, day=date(2024, 7, 8), file_format="udiff", url="u")
     assert len(frame) == 1
-    with pytest.raises(SourceError):
+    with pytest.raises(SourceError, match="no CM rows") as raised:
         parse_bhavcopy(
             udiff_file("2024-07-08", [bar("ACME", 1.0)], segment="FO"),
             day=date(2024, 7, 8),
             file_format="udiff",
             url="u",
         )
+    assert raised.value.reason == "no CM rows" and raised.value.payload is not None
+
+
+def test_a_rejected_cm_file_names_the_failed_check():
+    raw = b"<html>blocked</html>"
+    with pytest.raises(SourceError, match="File is not a zip file") as raised:
+        parse_bhavcopy(raw, day=date(2024, 7, 8), file_format="udiff", url="u")
+    assert raised.value.payload == raw and raised.value.source_uri == "u"
 
 
 def _bad_files():

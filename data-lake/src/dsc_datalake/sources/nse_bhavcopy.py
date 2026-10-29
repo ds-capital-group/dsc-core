@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY, nse_cm_bhavcopy
-from dsc_datalake.sources.nse_http import NseHttp
+from dsc_datalake.sources.nse_http import NseHttp, complete_zip
 from dsc_datalake.sources.source import FetchRequest, FetchResult, Source, SourceError
 
 INDIA = ZoneInfo("Asia/Kolkata")
@@ -88,7 +88,29 @@ class ArchiveMissingError(SourceError):
 
 
 class InvalidArchiveError(SourceError):
-    """The downloaded file is not a valid bhavcopy for the session. Nothing is stored."""
+    """The downloaded file is not a valid bhavcopy for the session. Nothing is stored.
+
+    `reason` names the check that failed; `payload` and `source_uri` let the cache keep the
+    refused bytes under `_rejected/`.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str | None = None,
+        payload: bytes | None = None,
+        source_uri: str | None = None,
+    ):
+        super().__init__(message)
+        self.reason = reason
+        self.payload = payload
+        self.source_uri = source_uri
+
+
+def describe(error: Exception) -> str:
+    """A parse error as a reason: its message, or its type when it has none."""
+    return str(error) or type(error).__name__
 
 
 def bhavcopy_url(day: date) -> tuple[str, str]:
@@ -112,7 +134,7 @@ def parse_bhavcopy(raw: bytes, *, day: date, file_format: str, url: str) -> pd.D
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             names = [n for n in archive.namelist() if n.lower().endswith(".csv")]
             if len(names) != 1:
-                raise ValueError
+                raise ValueError(f"expected one CSV in the zip, found {len(names)}")
             text = archive.read(names[0]).decode("utf-8-sig")
         reader = csv.DictReader(io.StringIO(text))
         mapping = UDIFF if file_format == "udiff" else LEGACY
@@ -120,8 +142,10 @@ def parse_bhavcopy(raw: bytes, *, day: date, file_format: str, url: str) -> pd.D
         headers = set(columns)
         required = {v for k, v in mapping.items() if k not in OPTIONAL}
         # A repeated header would let csv.DictReader silently keep the last column's values.
-        if len(columns) != len(headers) or not required <= headers:
-            raise ValueError
+        if len(columns) != len(headers):
+            raise ValueError("repeated header")
+        if not required <= headers:
+            raise ValueError(f"missing columns {sorted(required - headers)}")
         rows = []
         for record in reader:
             record = {k.strip(): (v or "").strip() for k, v in record.items() if k}
@@ -129,11 +153,16 @@ def parse_bhavcopy(raw: bytes, *, day: date, file_format: str, url: str) -> pd.D
                 continue
             rows.append({field: record.get(column, "") for field, column in mapping.items()})
         if not rows:
-            raise ValueError
+            raise ValueError("no CM rows")
         frame = pd.DataFrame(rows)
         dates = pd.to_datetime(frame.pop("trade_date"), format="mixed", dayfirst=False)
         if (dates.dt.date != day).any():
-            raise InvalidArchiveError(f"NSE bhavcopy for {day} contains other dates; rejected")
+            raise InvalidArchiveError(
+                f"NSE bhavcopy for {day} contains other dates; rejected",
+                reason="contains other dates",
+                payload=raw,
+                source_uri=url,
+            )
         for column in ("open", "high", "low", "close", "last", "prev_close", "turnover"):
             frame[column] = _finite(frame[column])
         for column in ("volume", "trades"):
@@ -141,9 +170,13 @@ def parse_bhavcopy(raw: bytes, *, day: date, file_format: str, url: str) -> pd.D
         frame["isin"] = frame["isin"].replace("", None)
     except SourceError:
         raise
-    except (zipfile.BadZipFile, UnicodeError, csv.Error, ValueError, TypeError, KeyError):
+    except (zipfile.BadZipFile, UnicodeError, csv.Error, ValueError, TypeError, KeyError) as error:
+        reason = describe(error)
         raise InvalidArchiveError(
-            f"Invalid NSE bhavcopy for {day}; no coverage published"
+            f"Invalid NSE bhavcopy for {day}: {reason}; no coverage published",
+            reason=reason,
+            payload=raw,
+            source_uri=url,
         ) from None
     frame.insert(0, "session", day.isoformat())
     frame.insert(1, "trade_date", pd.Timestamp(day))
@@ -199,7 +232,13 @@ class NseBhavcopySource(Source):
             ):
                 raise SessionNotFinalError(f"The {day} bhavcopy is not final yet; nothing stored")
         url, file_format = bhavcopy_url(day)
-        raw = self.http.get(url, accept="application/zip", what=f"bhavcopy {day}", missing_ok=True)
+        raw = self.http.get(
+            url,
+            accept="application/zip",
+            what=f"bhavcopy {day}",
+            missing_ok=True,
+            check=complete_zip,
+        )
         if raw is None:
             status, _ = self.calendar(day)
             if status != "closed":

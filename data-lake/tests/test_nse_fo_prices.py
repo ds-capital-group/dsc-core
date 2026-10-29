@@ -6,6 +6,8 @@ units, legacy turnover in lakhs, and expiring options whose settlement field hol
 underlying's settlement price (2024) or 0 (2015).
 """
 
+import hashlib
+import json
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -14,6 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from corporate_action_fixtures import FakeHttp
+from evidence_fixtures import evidence, fact
 from nse_equity_fixtures import ACME, bar
 from nse_fo_fixtures import (
     calendar_with_2023,
@@ -49,6 +52,7 @@ from dsc_datalake.datasets.nse_fo_prices import (
     SPEC_JOIN_COLUMNS,
     build_fo_bars,
 )
+from dsc_datalake.evidence.manifest import EvidenceError
 from dsc_datalake.sources.nse_bhavcopy import InvalidArchiveError
 from dsc_datalake.sources.nse_fo_contracts import parse_session_file
 
@@ -223,12 +227,41 @@ def test_parser_rejects_non_finite_non_numeric_or_fractional_values(field, text)
             legacy([NIFTY_OCT.but(expiry="2015-06-25", **{field: text})])
 
 
-def test_a_rejected_file_stores_nothing_and_writes_no_rejected_rows(fo_lake, http, lake_folder):
-    serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(close="inf")])
-    with pytest.raises(FetchFailedError, match="Invalid NSE F&O bhavcopy"):
+def test_a_rejected_file_stores_nothing_but_keeps_its_bytes_and_reason(fo_lake, http, lake_folder):
+    url = serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(close="inf")])
+    with pytest.raises(FetchFailedError, match="Invalid NSE F&O bhavcopy.*non-finite") as raised:
         fo_lake.get(SESSION, keys="2024-10-25")
     assert fo_lake.summary(SESSION).empty
     assert not list((lake_folder / "_rejected").rglob("*.parquet"))
+    (saved,) = (lake_folder / "_rejected").rglob("*.bin")
+    assert saved.read_bytes() == http.payloads[url]
+    assert saved.stem == hashlib.sha256(http.payloads[url]).hexdigest()
+    note = json.loads(saved.with_suffix(".json").read_text())
+    assert note["reason"] == "non-finite number" and note["source_uri"] == url
+    error = next(iter(raised.value.failures.values()))
+    assert error.payload is None  # dropped once saved, so failed keys don't hold whole files
+
+
+def test_the_same_rejected_file_is_saved_once(fo_lake, http, lake_folder):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(close="inf")])
+    for _ in range(2):
+        with pytest.raises(FetchFailedError):
+            fo_lake.get(SESSION, keys="2024-10-25")
+    assert len(list((lake_folder / "_rejected").rglob("*.bin"))) == 1
+
+
+def test_a_failure_to_save_rejected_bytes_keeps_the_original_error(
+    fo_lake, http, lake_folder, monkeypatch, caplog
+):
+    serve_fo_session(http, "2024-10-25", [NIFTY_OCT.but(close="inf")])
+
+    def broken(path, data):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(fo_lake.storage, "write_bytes", broken)
+    with pytest.raises(FetchFailedError, match="Invalid NSE F&O bhavcopy"):
+        fo_lake.get(SESSION, keys="2024-10-25")
+    assert "rejected_save_failed" in caplog.text and "disk full" in caplog.text
 
 
 def test_a_day_rejected_for_a_fractional_count_is_read_again_once_fixed(fo_lake, http):
@@ -891,6 +924,113 @@ def test_coverage_never_raises_for_failed_or_expired_files(fo_lake, http):
     # The lake holds a later revision, so the earlier moment is unavailable history, reported.
     assert before.sessions["file_status"].tolist() == ["history_unavailable"]
     assert not before.summary["market_files_complete"]
+
+
+def _gap(day="2024-10-28", **changes):
+    """An NSE F&O bhavcopy gap like 30-Mar-2021: the session was open, NSE has no file."""
+    payload = {
+        "provider": "nse",
+        "dataset": SESSION,
+        "key": day,
+        "segment": "FO",
+        "probed": [{"url": "https://nsearchives.nseindia.com/content/fo/x.zip", "status": 404}],
+    }
+    return fact(f"fo_gap_{day}", "source_file_gap", payload | changes, state="known_gap")
+
+
+def _status(coverage, day="2024-10-28"):
+    return coverage.sessions.set_index("date")["file_status"][day]
+
+
+def test_a_reviewed_gap_relabels_a_missing_file_on_every_read_path(make_lake, clock, http):
+    serve_sessions(http, ["2024-10-25"])
+    lake = build_fo_lake(make_lake, clock, http)
+    lake._equity_evidence = evidence(_gap())
+    live = lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28")
+    assert _status(live) == "provider_gap_reviewed"
+    assert "fo_gap_2024-10-28" in live.sessions.set_index("date")["detail"]["2024-10-28"]
+    summary = live.summary
+    assert (summary["failed_days"], summary["reviewed_gap_days"]) == (0, 1)
+    assert not summary["market_files_complete"]  # still strict: a file is missing
+    assert summary["market_files_complete_except_reviewed_gaps"]
+    lake.get_fo_prices("NIFTY", "2024-10-25", "2024-10-28")  # no longer raises for the day
+
+    offline = build_fo_lake(make_lake, clock, http)
+    offline._equity_evidence = evidence(_gap())
+    coverage = offline.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28", cache="offline")
+    assert _status(coverage) == "provider_gap_reviewed"
+
+    pin = lake.snapshot_fo_contracts("2024-10-25", "2024-10-28")
+    later = build_fo_lake(make_lake, clock, http)
+    later._equity_evidence = evidence()  # the evidence changes; the pin keeps its gap
+    pinned = later.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28", snapshot_id=pin)
+    assert _status(pinned) == "provider_gap_reviewed"
+
+
+def test_an_unapproved_gap_or_a_bad_file_is_still_a_failure(make_lake, clock, http):
+    serve_sessions(http, ["2024-10-25"])
+    lake = build_fo_lake(make_lake, clock, http)
+    lake._equity_evidence = evidence(_gap(), approve=False)
+    assert _status(lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28")) == (
+        "archive_missing_open"
+    )
+    serve_fo_session(http, "2024-10-28", [NIFTY_OCT.but(close="inf")])
+    lake._equity_evidence = evidence(_gap())
+    coverage = lake.fo_price_coverage("NIFTY", "2024-10-28", "2024-10-28")
+    assert _status(coverage) == "invalid_file"  # a gap never hides a file that is bad
+
+
+def test_a_pin_made_without_a_gap_keeps_its_failure(make_lake, clock, http):
+    serve_sessions(http, ["2024-10-25"])
+    lake = build_fo_lake(make_lake, clock, http)
+    lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28")
+    pin = lake.snapshot_fo_contracts("2024-10-25", "2024-10-28")
+    lake._equity_evidence = evidence(_gap())
+    pinned = lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28", snapshot_id=pin)
+    assert _status(pinned) == "not_in_snapshot"
+
+
+def test_a_file_nse_publishes_after_the_gap_is_stored_normally(make_lake, clock, http):
+    serve_sessions(http, ["2024-10-25", "2024-10-28"])
+    lake = build_fo_lake(make_lake, clock, http)
+    lake._equity_evidence = evidence(_gap())
+    assert _status(lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-28")) == "valid"
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"dataset": "nse_cm_bhavcopy"}, "dataset must be one of"),
+        ({"segment": "CM"}, "files are segment FO"),
+        ({"probed": []}, "probed must list"),
+        ({"probed": [{"url": "https://x", "status": 500}]}, "404 on every probed URL"),
+        ({"key": "30-03-2021"}, "key"),
+    ],
+)
+def test_source_file_gap_payload_checks(changes, message):
+    with pytest.raises(EvidenceError, match=message):
+        evidence(_gap(**changes))
+
+
+def test_a_source_file_gap_cannot_be_a_fact():
+    with pytest.raises(EvidenceError, match="recorded as a known_gap"):
+        evidence(_gap() | {"state": "fact"})
+
+
+def test_a_cut_off_session_file_is_an_incomplete_download_not_an_invalid_file(
+    fo_lake, http, lake_folder
+):
+    url = serve_fo_session(http, "2024-10-25", [NIFTY_OCT])
+    whole = http.payloads[url]
+    http.payloads[url] = whole[: len(whole) // 2]
+    coverage = fo_lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-25")
+    assert coverage.sessions["file_status"].tolist() == ["incomplete_download"]
+    assert coverage.summary["failed_days"] == 1
+    (saved,) = (lake_folder / "_rejected").rglob("*.bin")
+    assert saved.read_bytes() == whole[: len(whole) // 2]
+    http.payloads[url] = whole  # a later run gets the whole file and stores it
+    coverage = fo_lake.fo_price_coverage("NIFTY", "2024-10-25", "2024-10-25")
+    assert coverage.sessions["file_status"].tolist() == ["valid"]
 
 
 def test_market_file_completeness_is_separate_from_contract_gaps(fo_lake, http):
