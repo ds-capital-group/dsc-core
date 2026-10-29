@@ -107,7 +107,7 @@ def test_one_row_per_date_by_series_priority(make, http):
     assert frame["lineage_id"].nunique() == 1
     assert frame["pre_event_instrument_id"].equals(frame["instrument_id"])
     assert frame.attrs["dsc_frame"] == "equity_prices"
-    assert set(frame.attrs["versions"]) == {"parser", "factors", "coverage", "identity"}
+    assert set(frame.attrs["versions"]) == {"parser", "factors", "coverage", "identity", "lineage"}
     be_first = lake.get_equity_prices("ACME", WEEK[0], WEEK[0], series_priority=("BE", "EQ"))
     assert be_first["close"].tolist() == [9.0]
     assert to_wide(frame, "close")["ACME"].tolist() == [10.0, 11.0]

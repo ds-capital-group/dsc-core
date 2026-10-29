@@ -90,17 +90,24 @@ UNKNOWN_NOT_PROBED = "calendar_unknown_not_probed"
 UNKNOWN_NOT_STORED = "calendar_unknown_not_stored"
 FETCH_FAILED = "fetch_failed"
 INVALID_FILE = "invalid_file"
+INCOMPLETE_DOWNLOAD = "incomplete_download"
+"""NSE answered with a cut-off or damaged zip/gzip after every retry; a later run may get the
+whole file, so it is reported apart from `invalid_file` (a complete file that fails a check)."""
 NOT_STORED = "not_stored"
 NOT_IN_SNAPSHOT = "not_in_snapshot"
 HISTORY_UNAVAILABLE = "history_unavailable"
 
 FAILED_STATUSES = frozenset(
-    {ARCHIVE_MISSING_OPEN, FETCH_FAILED, INVALID_FILE, NOT_STORED, NOT_IN_SNAPSHOT}
-    | {HISTORY_UNAVAILABLE}
+    {ARCHIVE_MISSING_OPEN, FETCH_FAILED, INVALID_FILE, INCOMPLETE_DOWNLOAD, NOT_STORED}
+    | {NOT_IN_SNAPSHOT, HISTORY_UNAVAILABLE}
 )
 """A session the calendar shows open (or a file that failed) with no usable file: an error."""
+PROVIDER_GAP_REVIEWED = "provider_gap_reviewed"
+"""An open session whose provider file is missing, named by an approved `source_file_gap`
+fact (30-Mar-2021, F&O bhavcopy). Unresolved, not failed: nothing is filled, nothing raises."""
 UNRESOLVED_STATUSES = frozenset(
     {ARCHIVE_MISSING_UNKNOWN, UNKNOWN_NOT_PROBED, UNKNOWN_NOT_STORED, STORED_EMPTY}
+    | {PROVIDER_GAP_REVIEWED}
 )
 """No file and no current proof of closure: neither an error nor coverage. Reported, never
 filled. `stored_no_session` is an empty item stored when the calendar then said closed, read

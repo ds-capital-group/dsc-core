@@ -39,6 +39,7 @@ from dsc_datalake.datasets.nse_equity_prices import (
     FAILED_STATUSES,
     FUTURE,
     NOT_YET_AVAILABLE,
+    PROVIDER_GAP_REVIEWED,
     SESSION_COLUMNS,
     UNRESOLVED_STATUSES,
     VALID,
@@ -370,6 +371,7 @@ def build_fo_price_coverage(
     counts = days.value_counts()
     failed = int(days.isin(FAILED_STATUSES).sum())
     unresolved = int(days.isin(UNRESOLVED_STATUSES).sum())
+    reviewed_gaps = int(counts.get(PROVIDER_GAP_REVIEWED, 0))
     pending = int(days.isin({FUTURE, NOT_YET_AVAILABLE}).sum())
     summary = {
         "requested_days": len(days),
@@ -378,10 +380,15 @@ def build_fo_price_coverage(
         "valid_files": int(counts.get(VALID, 0)),
         "failed_days": failed,
         "unresolved_days": unresolved,
+        "reviewed_gap_days": reviewed_gaps,
         "not_yet_available_days": pending,
         # A day that can't be final yet is not covered, so a range reaching past now is never
         # complete even though nothing failed.
         "market_files_complete": failed == 0 and unresolved == 0 and pending == 0,
+        # Every file NSE has, with the missing ones only where an approved fact names them.
+        "market_files_complete_except_reviewed_gaps": (
+            failed == 0 and unresolved == reviewed_gaps and pending == 0
+        ),
     }
     ordered = days.sort_index()
     rows, gaps = [], []

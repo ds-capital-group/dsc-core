@@ -16,6 +16,7 @@ from dsc_datalake.datasets.corporate_actions import (
 )
 from dsc_datalake.datasets.security_master import listing_id, security_id
 from dsc_datalake.sources.nse_corporate_actions import parse_actions, parse_notices
+from dsc_datalake.sources.nse_http import checked
 from dsc_datalake.sources.source import SourceError
 
 INDIA = ZoneInfo("Asia/Kolkata")
@@ -169,7 +170,7 @@ class FakeHttp:
         self.payloads: dict[str, object] = {}
         self.calls: list[str] = []
 
-    def get(self, url, *, accept, what, missing_ok=False):
+    def get(self, url, *, accept, what, missing_ok=False, check=None):
         self.calls.append(url)
         for prefix in sorted(self.payloads, key=len, reverse=True):
             if url.startswith(prefix):
@@ -182,7 +183,7 @@ class FakeHttp:
                     if missing_ok:
                         return None
                     raise SourceError(f"404 for {what}")
-                return value
+                return checked(value, check, what=what, url=url)
         if missing_ok:
             return None
         raise AssertionError(f"unexpected URL {url}")

@@ -79,7 +79,7 @@ from dsc_datalake.sources.source import (
 from dsc_datalake.storage import LocalStorage, Storage, copy_storage
 from dsc_datalake.temporal import SourceAvailabilityUnknownError
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "CONVENTIONS",

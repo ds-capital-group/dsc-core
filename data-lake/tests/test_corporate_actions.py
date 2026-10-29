@@ -75,6 +75,29 @@ from dsc_datalake.sources.source import SourceError, TemporarySourceError
         ("Buy Back", [("buyback", "not_adjusted", None, None)]),
         ("Annual General Meeting", [("meeting", "not_adjusted", None, None)]),
         ("Something new", [("other", "unrecognized", None, None)]),
+        # nse-subject-3: spellings found in the DSC-47 backfill's stored records.
+        ("Fv Splt Frm Rs 10 To Re 1", [("split", "supported", None, None)]),  # JSWSTEEL 2017
+        ("Interim Divdend - Rs 7.60 Per Share", [("cash_dividend", "supported", 7.6, "ordinary")]),
+        (
+            "Interim Dividned - Rs 135 Per Share",
+            [("cash_dividend", "supported", 135.0, "ordinary")],
+        ),
+        (
+            "Annual General Meeting/ Divdend - Re 0.50/- Per Share",  # KOTAKBANK: was a meeting
+            [("cash_dividend", "supported", 0.5, "ordinary")],
+        ),
+        ("Annual General Meetin", [("meeting", "not_adjusted", None, None)]),  # HFCL 2017
+        (
+            "Scheme Of Arangement- Bonus - 1 Debenture For 1 Equity Share Held",  # BRITANNIA
+            [("non_equity_bonus", "unresolved", None, None)],
+        ),
+        (
+            "Scheme Of Arrangement - Bonus Ncrps 4:1",  # TVSMOTOR 2025
+            [("non_equity_bonus", "unresolved", None, None), ("merger", "unresolved", None, None)],
+        ),
+        ("Bonus Preference Shares 21:1", [("non_equity_bonus", "unresolved", None, None)]),
+        ("Division Of Shares", [("other", "unrecognized", None, None)]),
+        ("Divestment Of Unit", [("other", "unrecognized", None, None)]),
     ],
 )
 def test_real_nse_subjects(subject, expected):
@@ -96,6 +119,42 @@ def test_split_and_bonus_share_terms():
         5.0,
         "3 new share(s) for every 2 held",
     )
+
+
+def test_abbreviated_splits_carry_share_terms():
+    split = parse_subject("Fv Splt Frm Rs 10 To Rs 2")[0]  # ICIL, KARURVYSYA, SOLARINDS
+    assert (split.old_shares, split.new_shares) == (1.0, 5.0)
+
+
+def test_a_bonus_of_debentures_or_preference_shares_never_becomes_a_share_bonus():
+    # A ratio next to "preference" must not halve past equity prices.
+    for subject in ("Bonus 1:1 Preference Shares", "Bonus 1:1 Redeemable Debentures"):
+        kinds = {c.entitlement_type for c in parse_subject(subject)}
+        assert kinds == {"non_equity_bonus"}
+
+
+def test_records_on_a_bond_trade_line_never_adjust_equity():
+    # IDFCFIRSTB's bond series (H1 to HE) carry interest payments under the equity symbol.
+    ledger = ledger_from(
+        (
+            DAY1,
+            [
+                record("Interest Payment", "20-Jan-2025", series="H9"),
+                record("Bonus 1:1", "21-Jan-2025", series="N3"),
+                record("Bonus 1:1", "22-Jan-2025"),
+            ],
+            (),
+        )
+    )
+    rows = ledger.entitlements.set_index("series")
+    assert rows.loc["H9", ["status", "status_reason"]].tolist() == [
+        "not_adjusted",
+        "not_equity_trade_line",
+    ]
+    assert rows.loc["N3", "status"] == "not_adjusted"
+    assert rows.loc["EQ", "status"] == "supported"
+    actions = ledger.actions.set_index("series")
+    assert actions.loc["H9", "processing_status"] == "not_adjusted"
 
 
 def test_announcement_dates_and_times():
@@ -130,7 +189,7 @@ def test_issuer_actions_and_security_entitlements_are_separate_tables():
     assert set(ledger.entitlements["identity_basis"]) == {"unverified"}
     assert ledger.entitlements["action_id"].unique().tolist() == [action["action_id"]]
     assert pd.isna(action["payment_date"]) and pd.isna(action["effective_date"])
-    assert action["parser_version"] == "nse-subject-2"
+    assert action["parser_version"] == "nse-subject-3"
 
 
 def test_action_ids_are_stable_across_observations_and_machines():

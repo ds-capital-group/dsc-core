@@ -27,6 +27,11 @@ from dsc_datalake.datasets.security_master import (
     security_id,
     security_master,
 )
+from dsc_datalake.datasets.symbol_lineage import (
+    NSE_SYMBOL_CHANGES,
+    SYMBOL_CHANGES_URL,
+    parse_symbol_changes,
+)
 from dsc_datalake.sources.source import (
     FetchRequest,
     FetchResult,
@@ -209,5 +214,47 @@ class NseSecurityMasterSource(Source):
             raw_media_type="application/vnd.dsc.nse-security-evidence+json",
             source_uri=NSE_FILES["equities"],
             completeness_evidence=None,
+            published_at=None,
+        )
+
+
+class NseSymbolChangeSource(NseSecurityMasterSource):
+    """Observe NSE's cumulative symbol-change list, for today's observation date only.
+
+    The security master downloads the same file but keeps it only in its receipt, and receipts
+    keep two payload versions, so they can't answer "which list did this pin follow". Adding a
+    dataset to the security-master group would change its group and orphan stored observations,
+    so this is its own small daily download.
+    """
+
+    name = "nse_symbol_changes"
+
+    def settings(self) -> dict:
+        return {"file": "symbolchange.csv", "identity_basis": "none_reported"}
+
+    def fetch(self, request: FetchRequest) -> FetchResult:
+        if request.datasets != (NSE_SYMBOL_CHANGES,) or request.key:
+            raise ValueError("NseSymbolChangeSource fills the whole list per observation date")
+        today = self._now().astimezone(INDIA).date()
+        if request.start != today or request.end != today:
+            raise SourceError(
+                "NSE's current symbol-change list can't be observed for a past day; read a "
+                "stored observation instead"
+            )
+        raw = self._download(SYMBOL_CHANGES_URL)
+        rows = read_csv(raw, "symbol_changes")
+        observed_at = self._now()
+        if observed_at.astimezone(INDIA).date() != today:
+            raise SourceError("Observation day changed while downloading NSE evidence; retry")
+        try:
+            frame = parse_symbol_changes(rows, raw=raw, observed_at=observed_at)
+        except (ValueError, TypeError):
+            raise SourceError("Invalid NSE symbol-change dates; no coverage published") from None
+        return FetchResult(
+            {NSE_SYMBOL_CHANGES: frame},
+            raw_payload=raw,
+            raw_media_type="text/csv",
+            source_uri=SYMBOL_CHANGES_URL,
+            completeness_evidence=f"NSE symbolchange.csv: {len(frame)} distinct renames",
             published_at=None,
         )

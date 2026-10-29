@@ -78,6 +78,67 @@
       ]
     },
     {
+      "dataset_id": "nse_symbol_changes",
+      "title": "NSE equity ticker renames (observed daily)",
+      "issue": "DSC-47",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "source": "nse_symbol_changes: official NSE symbolchange.csv",
+        "source_capabilities": "Today's cumulative ticker-rename list only; a missing past observation day can't be fetched. No ISINs: a rename is followed only when CM bhavcopy ISINs on each side match (DataLake.nse_symbol_lineage).",
+        "calendar": "Asia/Kolkata observation date; reference snapshots can be requested during the day, independent of price-bar completion",
+        "schema_version": 1,
+        "coverage": null,
+        "frequency": "On-demand dated reference observations supporting daily price research; no scheduled refresh",
+        "latency": null,
+        "effective_at": "Observed-day half-open validity only for current list rows; source listing_date does not prove the lifetime of a ticker alias",
+        "available_at": "Local end-of-download observation timestamp; historical selection also requires retained local commit time; provider publication time unknown",
+        "revision": "Current plus one previous committed data revision; historical observations remain facts in current date-range coverage",
+        "snapshot": "snapshot_id/as_of supported within existing two-version retention; expired pins fail",
+        "lineage": "Original CSV bytes with URL, SHA256 and receipt time in the receipt.",
+        "license": null,
+        "cost": "Public files have no displayed download charge; firm-use and redistribution rights remain unaccepted",
+        "quality_status": "Required fields, parsed effective dates (an unparseable date rejects the file), old != new; ISIN verification per hop on read",
+        "storage": "nse_symbol_changes/nse_symbol_changes/all/data-<month>-<id>.parquet; _revisions manifests/receipts",
+        "consumer_api": "DataLake.get_symbol_changes(on=...); DataLake.nse_symbol_lineage(symbols, on=...); follow_renames=True on get_corporate_action_ledger/get_adjustment_factors/get_adjusted_prices",
+        "price_basis": "Not a price dataset",
+        "kind": "raw",
+        "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
+        "keys": [
+          "observation_date",
+          "old_symbol",
+          "new_symbol",
+          "effective_date"
+        ],
+        "units": "NSE tickers, India effective dates and aware UTC observation time",
+        "fetched_at": "UTC receipt time; never a substitute for available_at",
+        "fetch_policy": "on_demand",
+        "missing_data_policy": "Unknown coverage stays unknown. Fetch requested missing keys/ranges; persist validated coverage. Source errors do not establish coverage. No scheduled daily refresh.",
+        "schema": [
+          "observation_date",
+          "old_symbol",
+          "new_symbol",
+          "effective_date",
+          "company_name",
+          "available_at",
+          "evidence_url",
+          "evidence_sha256",
+          "fetched_at"
+        ]
+      },
+      "acceptance": [
+        "Chains (LTI to LTIM to LTM), reused tickers, ISIN-changed renames and renames before 22-Jun-2011 are labelled, never followed without ISIN proof."
+      ],
+      "evidence": {
+        "quality_checks": "tests/test_symbol_lineage.py"
+      },
+      "prohibited_uses": [
+        "No rename is followed from this list alone: it carries no security identifiers.",
+        "A currently listed ticker is never followed to another company.",
+        "No commercial redistribution rights or Ready status are established by public download success."
+      ]
+    },
+    {
       "dataset_id": "exchange_calendar",
       "title": "Exchange calendars and trading sessions",
       "issue": "DSC-28",

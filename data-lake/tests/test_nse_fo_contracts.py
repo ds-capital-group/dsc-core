@@ -280,6 +280,60 @@ def test_bad_session_files_are_rejected(maker):
         parse_session_file(maker(), day=date(2015, 6, 25), file_format="legacy", url="u")
 
 
+def _seven_decimals(contract, **changes):
+    """A contract as NSE wrote it on 28-Aug-2019: every number with seven decimals."""
+    numbers = ("open", "high", "low", "close", "settle_price", "volume", "oi", "chg_oi")
+    fields = {name: f"{float(getattr(contract, name)):.7f}" for name in numbers}
+    fields["turnover"] = "1.5000000"
+    return contract.but(**(fields | changes))
+
+
+def test_seven_decimal_legacy_files_parse_futures_options_and_counts():
+    day = date(2019, 8, 28)
+    contracts = [
+        _seven_decimals(
+            future("BANKNIFTY", "2019-08-29"),
+            strike="0.0000000",
+            side="XX",
+            volume="173399.0000000",
+        ),
+        _seven_decimals(
+            future("CADILAHC", "2019-09-26", stock=True), strike="0.0000000", side="XX"
+        ),
+        _seven_decimals(option("IGL", "2019-08-29", "340.0000000", "CE", stock=True)),
+    ]
+    raw = legacy_session_file("2019-08-28", contracts)
+    frame, stats = parse_session_file(raw, day=day, file_format="legacy", url="u")
+    assert stats["rows"] == 3
+    rows = frame.set_index("underlying_symbol")
+    assert pd.isna(rows.loc["BANKNIFTY", "strike_paise"])
+    assert pd.isna(rows.loc["CADILAHC", "option_type"])
+    assert rows.loc["IGL", "strike_paise"] == 34000
+    assert rows.loc["BANKNIFTY", "volume"] == 173399
+    assert rows.loc["CADILAHC", "open_interest"] == 100
+
+
+@pytest.mark.parametrize("strike", ["5.0000000", "-0", "0e0", "+0", ".0", "0.", "0.0000001"])
+def test_a_future_with_a_non_zero_or_odd_strike_still_rejects(strike):
+    contract = _seven_decimals(future("NIFTY", "2019-08-29"), strike=strike, side="XX")
+    with pytest.raises(InvalidArchiveError):
+        parse_session_file(
+            legacy_session_file("2019-08-28", [contract]),
+            day=date(2019, 8, 28),
+            file_format="legacy",
+            url="u",
+        )
+
+
+def test_udiff_futures_parse_as_before():
+    day = date(2024, 10, 25)
+    raw = udiff_session_file("2024-10-25", [NIFTY_DEC, REL_CALL])
+    frame, _ = parse_session_file(raw, day=day, file_format="udiff", url="u")
+    future_row = frame[frame["instrument"] == "FUTIDX"].iloc[0]
+    assert pd.isna(future_row["strike_paise"]) and pd.isna(future_row["option_type"])
+    assert frame[frame["instrument"] == "OPTSTK"]["strike_paise"].tolist() == [296000]
+
+
 def test_url_formats_follow_nse_archives():
     assert master_url(date(2024, 2, 5)).endswith("NSE_FO_contract_05022024.csv.gz")
     assert session_url(date(2024, 1, 1)) == (

@@ -265,6 +265,15 @@ every row belongs to the requested key) plus the dataset's own `checks`.
 - An **error** rejects the whole fetch, nothing is stored, and the bad rows go to
   `_rejected/<item folder>/<timestamp>-<id>.parquet` for inspection.
 - A **warning** is logged as `data_warning` and the data is kept.
+- A source that refuses a file before there are rows (a parser failure, or a cut-off
+  download) raises a `SourceError` carrying the bytes in `payload`. `Cache._fetch` writes them
+  to `_rejected/<item folder>/<sha256>.bin` with a `<sha256>.json` note (error, reason, URL,
+  size, `received_at`) and logs `payload_rejected`. Without this the DSC-47 backfill left no
+  trace of why six files failed, and two causes were misdiagnosed. The name is the content
+  hash, so retrying the same bad file adds nothing. The payload is then set to None, because
+  failed keys stay in `FetchFailedError.failures` and the F&O run's errors for the whole call,
+  and thousands of whole files would sit in memory. A failure to save is logged as
+  `rejected_save_failed` and the source's own error is raised, never the storage one.
 
 The line is drawn at "could this be real?". A zero-volume day or a 40% move can be real, so they
 warn. A negative price or a high below the low can't, so they reject.
@@ -279,6 +288,17 @@ failure as truth and never ask again.
 - `TemporarySourceError` is for things that may pass: rate limits, network errors.
   `retry_with_backoff` retries only these, with doubling waits and jitter.
 - `UnknownKeyError` is for keys the source has never heard of.
+- `IncompleteDownloadError` (a `TemporarySourceError`, in `sources/nse_http.py`) is a 200
+  response whose zip or gzip is cut off or fails a CRC. `NseHttp.get(check=...)` runs
+  `complete_zip` / `complete_gzip` inside the retried call, so a bad copy is retried instead
+  of reaching the parser, which would call it `invalid_file`: a status that reads as
+  permanent and was never retried. That is what happened to the 4-Apr and 5-Apr-2024
+  contract masters, which NSE served whole the next day. Bytes that don't start like a zip or
+  gzip (an HTML page) pass the check and the parser refuses them as invalid, since another
+  try won't change them. There is no `Content-Length` check: `http.client` already raises
+  `IncompleteRead` on a short body. In-call retries come seconds apart and may hit the same
+  stale CDN copy, so the lake reports `incomplete_download` (a failed status, kept apart from
+  `fetch_failed` and `invalid_file`) and the next run tries again.
 - `Source.settings()` returns anything that changes the values a source returns; it's stored in
   the entry so changing it invalidates old data.
 
@@ -337,6 +357,55 @@ are dataset facts, not additional data versions. Pure resolver fixtures also sup
 verified intervals; this is not a claim that a historical source has been accepted. Unknown or
 ambiguous identities raise rather than selecting today's/latest row. Legacy Yahoo price keys
 are intentionally not migrated by this first DSC-27 slice.
+
+### NSE ticker renames (`nse_symbol_changes`, `datasets/symbol_lineage.py`)
+
+NSE serves a renamed stock's whole corporate-action history under its *current* symbol only,
+and answers `[]` for the old one. The DSC-47 backfill's 25 corporate-action failures were
+exactly the universe's 25 renamed stocks, and for five of them (ARE&M, ABREL, GUJENERGY, EMBDL,
+CCAVENUE) the current symbol was never fetched, so their splits and demergers were missing.
+Renames also chain (LTI -> LTIM -> LTM). What goes wrong without each guard:
+
+- **Its own daily observation.** `symbolchange.csv` is also in every security-master receipt,
+  but receipts keep two payload versions, so they can't say which list a pin followed. Adding
+  the dataset to the security-master group would change its group folder and orphan the
+  stored observations. So `NseSymbolChangeSource` downloads the small file again, today only.
+- **A hop needs ISIN proof.** The list carries no ISINs and the rule above (no traversal
+  without identifiers) still holds: `nse_symbol_lineage` follows a hop only when the CM
+  bhavcopies within `SEARCH_DAYS` (30 days) either side of its effective date show the same
+  ISIN for the old and new symbol, or an approved `security_lineage` fact joins them. The
+  window is wide because a stock can be suspended or untraded for days around a rename, trade
+  in BE, or have an effective date a day off. It reuses the equity run (`_nse_equity_run`), so
+  the ISINs are those the files reported, as for `by="isin"`.
+- **Listed tickers are never followed.** NSE reuses tickers, so a symbol in the latest
+  security-master observation stays itself (`currently_listed`). `rename_chain` also requires
+  each hop to take effect after the previous one, and two next symbols for one step raise
+  `AmbiguousIdentityError` unless `on` (the date the ticker is used for) picks one.
+- **Pins replay, never re-derive.** `get_equity_prices(adjust=...)` resolves each query's last
+  published symbol to its ledger symbol before fetching factors, and records
+  `attrs["symbol_lineage"]` (the hops and ISINs). `snapshot_adjusted_equity_prices` stores that,
+  and a pinned read uses it without looking anything up, because re-verifying would read CM
+  files outside the pin. `_equity_versions()` includes `LINEAGE_VERSION`.
+- **Ordinary reads cost nothing.** A ticker in today's security master skips the rename list
+  entirely; only unlisted tickers read it.
+- **`follow_renames` keeps the requested symbol.** Factor rows join the caller's prices by
+  `symbol`, so relabelling them to the current symbol would make the join guard in
+  `get_adjusted_prices` raise, or rows silently get no factor. The ledger has the same shape
+  (`symbol` requested, `ledger_symbol` current) so the two can't be joined the wrong way round.
+  It refuses `snapshot_id`: a ledger pin doesn't record the rename list, so a pinned read would
+  silently use today's.
+- **The lookup fails safe.** `_ledger_symbol` runs for every adjusted query, including stocks
+  that were never renamed but aren't listed today (merged away, like MINDTREE). A missing
+  rename list offline (the Azure lake had none when 0.3.0 was written), a missing security
+  master, an NSE outage or an ambiguous entry keeps the published symbol and logs
+  `rename_lookup_unavailable`; raising would have broken reads that worked before. Nothing is
+  lost: a renamed stock still fails with `UnknownKeyError`, and the `lineage_id` check still
+  marks factors of another security.
+- **One read per call, newest day only.** The listing and the rename list go in a per-call
+  context, and an offline read loads only the newest stored observation day: the security
+  master grows by about 2,600 rows a day, and a 500-stock call re-reading its history per
+  query made 6 full reads for three symbols.
+- **The `UnknownKeyError` hint reads stored data only.** An error path must never fetch.
 
 ### NSE exchange calendar
 
@@ -419,6 +488,28 @@ What goes wrong without each guard in `sources/nse_corporate_actions.py`:
 - Keep `NseCorporateActionSource.settings()` and the two datasets' `version` stable. A change
   makes every stored observation day outdated, and those days can never be fetched again.
   Change parsing in `build_ledger` (bump `PARSER_VERSION`) instead.
+- `nse-subject-3` reads what the DSC-47 backfill's 8,739 stored records showed. It changed
+  exactly 12 of 3,369 distinct subjects:
+  - "Fv Splt Frm Rs 10 To Re 1" is a split (JSWSTEEL, ICIL, KARURVYSYA, SOLARINDS);
+  - the misspellings "Divdend" and "Dividned" are dividends (CAMS, NESTLEIND, and KOTAKBANK,
+    whose dividend had been silently read as a meeting only). It's a closed list, so
+    "division" never matches;
+  - "Annual General Meetin" (HFCL, cut off by NSE) is an informational meeting;
+  - a bonus of debentures, preference shares or NCRPS (BRITANNIA, COROMANDEL, DRREDDY, NTPC,
+    TVSMOTOR, ZEEL) is `non_equity_bonus`, checked *before* the share-bonus ratio, so
+    "Bonus Preference Shares 21:1" can never halve past prices. Value leaves the share, so it
+    is a capital event that needs reviewed terms in every convention.
+- Records on a bond or debenture trade line (series matching `NON_EQUITY_SERIES`, `[HN][0-9A-Z]`;
+  IDFC and IDFCFIRSTB have 60 such records) are `not_adjusted` with reason
+  `not_equity_trade_line`. Without this, IDFCFIRSTB's bond interest payments were unrecognised
+  equity actions and blocked its adjusted prices for 2017 to 2021. The filter runs in the
+  ledger build, where the record's series is known, not in `parse_subject`. A debt ISIN type
+  (`07`/`08`) counts only off the EQ/BE/BZ series, since a record's ISIN is not an event-time
+  fact. Any other series is handled as before, so an unknown series is never dropped.
+- A parser bump changes action IDs of reclassified actions (`key_id` and `action_id` hash the
+  family), and every adjusted-price pin stops reading (`_equity_versions()` includes
+  `PARSER_VERSION`). When version 3 shipped, no approved fact referred to an action ID and the
+  Azure lake had no pins.
 
 Rows hold the original record text and hashes. `build_ledger` parses on read, so a parser fix
 (`PARSER_VERSION`) re-reads old observations, which NSE can never serve again. It runs in
@@ -563,8 +654,12 @@ What goes wrong without each guard in `sources/nse_fo_contracts.py`:
 - `_int` rejects `inf`, `nan`, decimals and exponents; `int(float(...))` would turn `1.5` into a
   lot of 1. Strikes go through `strike_paise` (exact `Decimal`), so binary noise can't create a
   new contract.
-- Futures carry `StrkPric=-1`/`OptnTp=XX` in the master and `0`/`XX` or blanks in bhavcopies;
-  anything else is rejected rather than turned into a strike-0 option.
+- Futures carry `StrkPric=-1`/`OptnTp=XX` in the master and a zero strike with `XX` (or blanks)
+  in bhavcopies; anything else is rejected rather than turned into a strike-0 option. The zero
+  is matched as plain digits with an all-zero fraction (`_zero_strike`): some legacy files
+  (28-Aug-2019, 12-May-2021, 13-Feb-2023) write every number with seven decimals, and matching
+  only `0` and `0.00` rejected every future in them, so each whole day was lost. `-0`,
+  exponents and any non-zero value still reject the file.
 - `DelFlg=Y` rows carry no identity; other instruments (FUTIVX in 2015) are out of scope. Both
   are counted in the receipt's completeness evidence instead of silently vanishing.
 - The master's `CorpAdjstmnt` stayed `N` through the RELIANCE bonus and `Mltplr` is blank, so
@@ -585,7 +680,8 @@ What goes wrong without each guard in `sources/nse_fo_contracts.py`:
   rejected the whole day, so every contract that day was lost. `5.5`, `1e3`, `+5`, `1.` and
   `.0` still reject the file, so a fraction of a contract never becomes a whole number. Identity
   fields (tokens, lots, ticks, strikes in paise, timestamps) keep the strict `_int`. These are
-  parser failures (`InvalidArchiveError`): nothing is stored and nothing reaches `_rejected/`.
+  parser failures (`InvalidArchiveError`): nothing is stored, and the refused bytes and the
+  failed check go to `_rejected/` (see "Data checks").
 - Most 2005 legacy files spell the header `OPTIONTYPE` instead of `OPTION_TYP`
   (`LEGACY_ALIASES`, an exact rename; a file with both rejects), and a few (e.g. 20-Jul-2005)
   mark futures `FF` instead of `XX` (`LEGACY_FUTURE_SIDES`, futures with no strike only). Without
@@ -810,6 +906,19 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
 - **Validation is structural.** ISIN check digits, date order, cited documents, excerpt
   hashes, overlapping aliases, URL hygiene, and method rules for price terms. It cannot tell
   whether a fact is true; that is what review and approval are for.
+- **`source_file_gap`** (known_gap only) names one provider file missing for a session known
+  to be open: 30-Mar-2021's F&O bhavcopy is a 404 at every NSE archive URL, while that day's
+  CM bhavcopy, F&O settlement prices and F&O market-activity zip exist. A `session` known_gap
+  would be wrong here: it says the session itself is uncertain and blocks every segment. The
+  payload names the provider, the dataset (only `nse_fo_session_contracts` today) and its
+  segment, the key date and every probed URL with its 404. `_fo_read` relabels a *missing*
+  file (a live 404 on an open day, offline `not_stored`, `as_of` history, a pin) as
+  `provider_gap_reviewed`; never `invalid_file`, `incomplete_download` or `fetch_failed`, and a
+  file NSE publishes later is still fetched and stored. F&O pins record `evidence_digest` and
+  the gaps they applied (`reviewed_gaps`), and a pinned read applies exactly those, so a pin
+  made before a gap was approved keeps its `not_in_snapshot`. `FO_EVIDENCE_VERSION` isn't
+  bumped, so existing F&O pins keep reading. `market_files_complete` stays strict;
+  `market_files_complete_except_reviewed_gaps` is the flag a "clean pass" (DSC-45) checks.
 
 ## Canonical equity prices: identity, lineage, coverage and pins
 
@@ -1432,6 +1541,27 @@ you make a choice a future reader might otherwise undo.
 106. **The test guard runs in `pytest_configure`, not an autouse fixture (QA).** Module-scoped
     fixtures are set up before function-scoped autouse ones, so they read the real `.env`;
     one calling plain `DataLake()` would have written to the real container.
+107. **A futures strike is zero by value, not by spelling (DSC-47).** Three legacy F&O files
+    write every number with seven decimals; matching only `0`/`0.00` threw away three whole
+    days. Skipping the "bad" rows instead would have dropped every future on those days.
+108. **Refused bytes are kept, by content hash (DSC-47).** Six backfill files failed with no
+    trace of why, and two causes were then misdiagnosed. The cost is a little storage; the
+    hash name keeps retries from multiplying it.
+109. **A cut-off archive is `incomplete_download`, not `invalid_file` (DSC-47).** One status
+    can't mean both "this file is wrong" and "this copy was cut off": the second must be
+    retried, the first must not.
+110. **A missing provider file can be reviewed, not filled (DSC-47).** `source_file_gap` labels
+    30-Mar-2021 `provider_gap_reviewed` so a 10-year range can pass
+    `market_files_complete_except_reviewed_gaps`, while `market_files_complete` stays strict.
+    The market-activity report (traded contracts only) was not ingested as a partial day.
+111. **Renames are followed only through ISIN-verified hops, and pins replay them (DSC-47).**
+    The rename list has no identifiers and NSE reuses tickers. Factors keep the requested
+    symbol so they still join the caller's prices. Version 0.3.0: new statuses, a new
+    dataset, `nse-subject-3` and `LINEAGE_VERSION` change behaviour, and every adjusted pin
+    made before must be re-made (the Azure lake had none).
+112. **The rename lookup fails safe (DSC-47 review).** Prices of a stock that was never
+    renamed must not depend on whether NSE's rename list is stored or reachable. Without
+    this, offline reads of merged-away stocks broke the moment 0.3.0 was installed.
 
 ## Planned next
 

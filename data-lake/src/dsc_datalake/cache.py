@@ -780,7 +780,12 @@ class Cache:
             start=days.start if days else None,
             end=days.end if days else None,
         )
-        result = source.fetch(request)
+        try:
+            result = source.fetch(request)
+        except SourceError as error:
+            if error.payload is not None:
+                self._save_rejected_payload(group[0], source, key, error)
+            raise
         receipt = self.revisions.receipt(group[0], source, request, result)
         if result.complete is not True:
             raise SourceError(
@@ -817,6 +822,52 @@ class Cache:
         if errors:
             self._save_rejected_rows(dataset, source, key, errors)
             raise DataCheckError(dataset.name, errors)
+
+    def _save_rejected_payload(
+        self, dataset: Dataset, source: Source, key: dict[str, str], error: SourceError
+    ) -> None:
+        """Keep the bytes a source refused, once per content, then drop them from the error.
+
+        Named by SHA-256 so retrying the same bad file adds nothing. A failure to save is
+        logged and swallowed: the caller re-raises the source's own error, which matters more.
+        """
+        payload, error.payload = error.payload, None
+        sha256 = hashlib.sha256(payload).hexdigest()
+        folder = f"{REJECTED_FOLDER}/{_item_folder(dataset, source, key)}"
+        try:
+            if f"{sha256}.bin" not in self.storage.list_files(folder):
+                self.storage.write_bytes(f"{folder}/{sha256}.bin", payload)
+                self.storage.write_json(
+                    f"{folder}/{sha256}.json",
+                    {
+                        "dataset": dataset.name,
+                        "source": source.name,
+                        "key": key,
+                        "error": type(error).__name__,
+                        "reason": getattr(error, "reason", None) or str(error),
+                        "source_uri": error.source_uri,
+                        "sha256": sha256,
+                        "size": len(payload),
+                        "received_at": self._now().isoformat(),
+                    },
+                )
+            _log(
+                logging.ERROR,
+                "payload_rejected",
+                dataset,
+                key,
+                source,
+                f"refused bytes saved to {folder}/{sha256}.bin",
+            )
+        except Exception as save_error:  # never hide the source's error behind a storage one
+            _log(
+                logging.WARNING,
+                "rejected_save_failed",
+                dataset,
+                key,
+                source,
+                f"couldn't save refused bytes ({type(save_error).__name__}: {save_error})",
+            )
 
     def _save_rejected_rows(
         self, dataset: Dataset, source: Source, key: dict[str, str], errors: list[Problem]

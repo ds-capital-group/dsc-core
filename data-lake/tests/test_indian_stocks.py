@@ -499,6 +499,7 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
         STOCK_DAILY_PRICES,
         STOCK_CORPORATE_ACTIONS,
         SECURITY_MASTER,
+        "nse_symbol_changes",
         EXCHANGE_CALENDAR,
         CORPORATE_ACTION_OBSERVATIONS,
         CORPORATE_ACTION_NOTICES,
@@ -510,6 +511,7 @@ def test_built_in_datasets_are_added_by_default(tmp_path):
     assert set(lake.list_datasets()["source"]) == {
         "yahoo_finance",
         "nse_security_master",
+        "nse_symbol_changes",
         "nse_exchange_calendar",
         "nse_corporate_actions",
         "nse_bhavcopy",

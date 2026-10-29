@@ -27,6 +27,7 @@ from dsc_datalake.datasets.nse_fo_contracts import (
     nse_fo_session_contracts,
 )
 from dsc_datalake.datasets.security_master import SECURITY_MASTER, security_master
+from dsc_datalake.datasets.symbol_lineage import NSE_SYMBOL_CHANGES, nse_symbol_changes
 
 if TYPE_CHECKING:
     from dsc_datalake.data_lake import DataLake
@@ -48,6 +49,8 @@ __all__ = [
     "exchange_calendar",
     "SECURITY_MASTER",
     "security_master",
+    "NSE_SYMBOL_CHANGES",
+    "nse_symbol_changes",
     "STOCK_CORPORATE_ACTIONS",
     "STOCK_DAILY_PRICES",
     "add_built_in_datasets",
@@ -65,9 +68,13 @@ def add_built_in_datasets(lake: DataLake) -> None:
     lake.add_dataset(stock_daily_prices, yahoo)
     lake.add_dataset(stock_corporate_actions, yahoo)
 
-    from dsc_datalake.sources.nse_security_master import NseSecurityMasterSource
+    from dsc_datalake.sources.nse_security_master import (
+        NseSecurityMasterSource,
+        NseSymbolChangeSource,
+    )
 
     lake.add_dataset(security_master, NseSecurityMasterSource(clock=lake._clock))
+    lake.add_dataset(nse_symbol_changes, NseSymbolChangeSource(clock=lake._clock))
 
     from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource
 

@@ -484,6 +484,7 @@ See [Storing the lake in Azure Blob Storage](docs/usage.md#storing-the-lake-in-a
 | `stock_daily_prices` | `symbol, date, open, high, low, close, volume, fetched_at` |
 | `stock_corporate_actions` | `symbol, date, dividend, split_ratio, fetched_at` |
 | `security_master` | Dated equity identity rows, validity/knowledge evidence and source hashes; see the identity guide |
+| `nse_symbol_changes` | NSE's ticker-rename list as observed each day; followed only through ISIN-verified hops with `nse_symbol_lineage` |
 | `exchange_calendar` | NSE CM/FO session status, local and UTC hours, settlement holidays, publication times and evidence; see the calendar guide |
 | `corporate_action_observations`, `corporate_action_notices`, `corporate_action_observation_log` | NSE action records, related announcements and one log row per observation (raw ledger evidence); read with `get_corporate_action_ledger` |
 | `nse_cm_bhavcopy` | NSE's raw CM bhavcopy for one session, keyed by session date; read with `get_bhavcopy`, or across dates and stocks with `get_nse_equity_prices` (which stores nothing else) |
