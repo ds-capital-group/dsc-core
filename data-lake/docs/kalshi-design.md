@@ -2,11 +2,9 @@
 
 ## Scope and authorization
 
-The first slice supports an explicit binary market, with native one-minute public candles and
-separate market observations. It does not discover an entire universe, infer an oldest available
-date, reconstruct trade tapes, link to an equity or another venue, sign in to Kalshi, request
-private data, place orders, schedule work, or backfill anything. Cross-provider joins require
-separate reviewed mappings. Synthetic fixture coverage is not provider acceptance.
+The source reads native one-minute candles and market observations for explicitly named
+binary markets. It does not discover contracts, reconstruct trades, trade, or schedule runs.
+Cross-provider joins need separately reviewed mappings.
 
 Public availability is not a license. The [Kalshi Developer Agreement, §§1, 3, 3.1][terms]
 restricts collection/storage and requires permission for sharing. Obtain relevant API-use and
@@ -15,12 +13,10 @@ to write elsewhere. The separate website terms are not a substitute for API perm
 The catalogue remains **Limited**; no permission for redistribution, model training, provider-wide
 backfill, or automated runs is inferred.
 
-The adapter uses the ordinary DataLake Storage interface. It does not inspect the caller's IP,
-location, storage provider, account, container, endpoints, credentials or approval documents.
-Kalshi applies its own access controls. The ordinary DataLake and environment configuration do
-not automatically register the adapter; the explicit factory also refuses an implicit default
-storage fallback. Python callers can select an approved destination via `kalshi_lake(root=...)`,
-`kalshi_lake(storage=...)`, or standard DataLake configuration.
+Use `kalshi_lake(root=...)`, `kalshi_lake(storage=...)`, or explicit DataLake settings
+to select authorized storage. DataLake does not register the adapter automatically, and
+the factory refuses to use the default storage folder. Kalshi checks API access.
+The adapter does not check the machine or special-case a storage backend.
 
 Candles, observations, receipts and pins are kept under the reserved `_restricted_kalshi` subtree
 independent of the backend. The generic lake-copy helper refuses it whether targeted directly or
@@ -41,12 +37,12 @@ transport/storage target, and never make network calls.
   archive routing cutoff/observation times, and request coverage. The date labels the requested
   candle day, not the date the market terms were effective or known. Open, close and settlement
   are different instants; observing a current settled outcome does not make it known on close
-  or on the historical candle date. Preserve native provider result labels without inferencing.
+  or on the historical candle date. The source keeps Kalshi’s result labels as returned.
 - Settlement and the cutoff determine routing. An old minute on a still-live market goes to
   the live endpoint; an archived market goes to the historical one after its settlement is
-  checked against the observed cutoff. At most one rediscovery is allowed on a 404 or stale-cutoff contradiction; unresolved
-  or conflicting route evidence fails rather than interpreting a 404 as no data. Equality is
-  not before the cutoff. The trade cutoff is unrelated and not used by this adapter.
+  checked against the observed cutoff. On a 404 or a route that contradicts the cutoff, the source retries discovery once. If it
+  still cannot resolve the route, the request fails rather than recording an empty day.
+  Settlement at the cutoff uses the live endpoint. The trade cutoff is unrelated and not used by this adapter.
 
 ## Request, validation and evidence
 
@@ -77,9 +73,8 @@ transport/storage target, and never make network calls.
   offline replay paths with synthetic packets, cache windows/failures, schema, identity,
   clock semantics, portable storage and cache reuse, transport denial and copy protection without network use.
 
-The separate bounded example runner plans without opening storage or making API calls. It
-requires an explicit storage configuration and execution flag. Execution
-resumes via ordinary cache coverage and is not enabled or launched by this change.
+The example runner previews the requests without opening storage or calling Kalshi.
+With explicitly configured storage and `--execute`, it reuses accepted cache windows on reruns.
 
 ## Primary references
 

@@ -455,14 +455,12 @@ class DataLake:
     ) -> pd.DataFrame:
         """Read native 1m Kalshi rows over up to seven completed UTC days, both included."""
         from dsc_datalake.datasets.kalshi import KALSHI_MINUTE_CANDLES
-        from dsc_datalake.sources.kalshi import kalshi_window
 
-        first, last = kalshi_window(start, end, self._clock())
         return self.get(
             KALSHI_MINUTE_CANDLES,
             keys=market,
-            start=first,
-            end=last,
+            start=start,
+            end=end,
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
@@ -480,14 +478,12 @@ class DataLake:
     ) -> pd.DataFrame:
         """Read captured metadata and window coverage, not reconstructed historical facts."""
         from dsc_datalake.datasets.kalshi import KALSHI_MARKET_OBSERVATIONS
-        from dsc_datalake.sources.kalshi import kalshi_window
 
-        first, last = kalshi_window(start, end, self._clock())
         return self.get(
             KALSHI_MARKET_OBSERVATIONS,
             keys=market,
-            start=first,
-            end=last,
+            start=start,
+            end=end,
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
