@@ -1118,6 +1118,7 @@ raw_file = lake.get_bhavcopy("2024-10-28")  # NSE's raw end-of-day prices for on
 
 The ledger is built from official NSE records: the corporate-action list for a symbol and its
 action-related announcements (record date, book closure, dividend, bonus, rights, scheme...).
+Both requests use NSE’s direct API origin, `betanseapi.nseindia.com`, without following redirects.
 NSE serves **today's view only, under the symbol's current name**, so the lake stores one
 observation per symbol and India day and derives the ledger from every stored observation.
 Dividend reference prices and ex-date ISINs come from NSE's CM bhavcopy for the ex-date session.

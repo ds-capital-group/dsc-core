@@ -40,8 +40,23 @@ from dsc_datalake.sources.nse_corporate_actions import (
     ACTIONS_URL,
     ANNOUNCEMENTS_URL,
     NseCorporateActionSource,
+    actions_url,
+    announcements_url,
 )
 from dsc_datalake.sources.source import SourceError, TemporarySourceError
+
+
+def test_corporate_action_urls_use_direct_origin_and_encode_symbol():
+    today = date(2026, 11, 28)
+    assert actions_url("ARE&M", today) == (
+        "https://betanseapi.nseindia.com/api/corporates-corporateActions"
+        "?index=equities&symbol=ARE%26M&from_date=01-01-1990&to_date=29-11-2027"
+    )
+    assert announcements_url("ARE&M", date(2021, 1, 2), today) == (
+        "https://betanseapi.nseindia.com/api/corporate-announcements"
+        "?index=equities&symbol=ARE%26M&from_date=02-01-2021&to_date=28-11-2026"
+    )
+
 
 # ----- Parsing real NSE subjects -----
 

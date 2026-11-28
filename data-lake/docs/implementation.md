@@ -1563,6 +1563,17 @@ you make a choice a future reader might otherwise undo.
     renamed must not depend on whether NSE's rename list is stored or reachable. Without
     this, offline reads of merged-away stocks broke the moment 0.3.0 was installed.
 
+## Pilot preflight
+
+`scripts/dsc45_pilot_preflight.py` reads retained daily F&O inventories. It
+validates the input shape, records input hashes, rejects conflicting overlays
+and stock/index conflicts, and keeps the original inventory unchanged. The
+observations come from FUTSTK or OPTSTK rows. They are not dated stable
+security identities or a complete expected session calendar. A reviewed
+calendar can be provided separately for missing-session comparison. The
+preflight does not validate raw prices, adjustments, or snapshot replay,
+and cannot pass the full pilot.
+
 ## Planned next
 
 S3 storage behind `Storage` (reuse `test_storage_contract.py`); managed-identity sign-in and a

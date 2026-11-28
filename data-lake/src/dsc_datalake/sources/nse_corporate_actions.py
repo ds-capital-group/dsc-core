@@ -46,7 +46,8 @@ from dsc_datalake.sources.source import (
     UnknownKeyError,
 )
 
-API = "https://www.nseindia.com/api"
+# Direct official API origin; keep redirects disabled in NseHttp.
+API = "https://betanseapi.nseindia.com/api"
 ACTIONS_URL = API + "/corporates-corporateActions"
 ANNOUNCEMENTS_URL = API + "/corporate-announcements"
 INDIA = ZoneInfo("Asia/Kolkata")
