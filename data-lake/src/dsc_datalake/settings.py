@@ -155,6 +155,9 @@ class Settings:
     env_files: tuple[Path, ...] = ()
     """The `.env` files these settings were read from, lowest precedence first."""
 
+    storage_explicitly_configured: bool = False
+    """True when normal environment configuration selected root or a remote storage backend."""
+
     @classmethod
     def from_environment(
         cls, env_file: str | Path | Sequence[str | Path] | None = None, *, azure: bool = True
@@ -169,6 +172,7 @@ class Settings:
         values = read_environment(files)
         defaults = cls()
         root = values.get("DSC_DATALAKE_ROOT")
+        remote_storage = AzureSettings.from_values(values) if azure else None
         return cls(
             root=Path(root).expanduser() if root else defaults.root,
             max_parallel_fetches=int(
@@ -177,7 +181,8 @@ class Settings:
             lock_timeout_seconds=float(
                 values.get("DSC_DATALAKE_LOCK_TIMEOUT_SECONDS", defaults.lock_timeout_seconds)
             ),
-            azure=AzureSettings.from_values(values) if azure else None,
+            azure=remote_storage,
+            storage_explicitly_configured=bool(root or remote_storage),
             env_files=tuple(files),
         )
 

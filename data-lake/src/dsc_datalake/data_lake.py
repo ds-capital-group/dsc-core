@@ -393,6 +393,15 @@ class DataLake:
             raise TypeError(f"{found.name} doesn't take extra options: {sorted(options)}")
         group = self._group(found, source)
         made_keys = self._make_keys(found, keys)
+        if source.name in ("kalshi", "kalshi_fixture"):
+            from dsc_datalake.sources.kalshi import _KalshiSource, kalshi_window
+
+            if type(source) is _KalshiSource:
+                if len(made_keys) != 1 or start is None or end is None:
+                    raise ValueError(
+                        "Kalshi reads require one market and explicit UTC start/end dates"
+                    )
+                start, end = kalshi_window(start, end, self._clock())
         if snapshot_id is not None and as_of is not None:
             raise ValueError("Use snapshot_id or as_of, not both")
         if snapshot_id is not None or as_of is not None:
@@ -433,6 +442,72 @@ class DataLake:
             )
         frame.attrs.pop("_dsc_selection", None)
         return frame
+
+    def get_kalshi_candles(
+        self,
+        market: str,
+        start: str | date,
+        end: str | date,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Read native 1m Kalshi rows over up to seven completed UTC days, both included."""
+        from dsc_datalake.datasets.kalshi import KALSHI_MINUTE_CANDLES
+
+        return self.get(
+            KALSHI_MINUTE_CANDLES,
+            keys=market,
+            start=start,
+            end=end,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+
+    def get_kalshi_market_observations(
+        self,
+        market: str,
+        start: str | date,
+        end: str | date,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Read captured metadata and window coverage, not reconstructed historical facts."""
+        from dsc_datalake.datasets.kalshi import KALSHI_MARKET_OBSERVATIONS
+
+        return self.get(
+            KALSHI_MARKET_OBSERVATIONS,
+            keys=market,
+            start=start,
+            end=end,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+
+    def get_kalshi_window(
+        self, market: str, start: str | date, end: str | date, *, cache: str = "normal"
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Read candles and their companion observations from one retained group revision."""
+        from dsc_datalake.datasets.kalshi import KALSHI_MARKET_OBSERVATIONS, KALSHI_MINUTE_CANDLES
+        from dsc_datalake.sources.kalshi import kalshi_window
+
+        candles, source = self._find(KALSHI_MINUTE_CANDLES)
+        observations, _ = self._find(KALSHI_MARKET_OBSERVATIONS)
+        first, last = kalshi_window(start, end, self._clock())
+        keys = self._make_keys(candles, market)
+        if len(keys) != 1:
+            raise ValueError("Kalshi windows require exactly one market")
+        group = self._group(candles, source)
+        rows = self._cache.get(group, source, keys, first, last, cache=cache, on_error="raise")
+        selected = rows.attrs.pop("_dsc_selection", [])
+        facts = self._cache.read_selection(observations, source, keys, first, last, selected)
+        facts.attrs.pop("_dsc_selection", None)
+        return rows, facts
 
     def get_stock_prices(
         self,

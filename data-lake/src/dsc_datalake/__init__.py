@@ -49,6 +49,7 @@ from dsc_datalake.datasets.fo_contract_specs import (
     requires_delivery,
 )
 from dsc_datalake.datasets.fo_rolls import ROLL_VERSION
+from dsc_datalake.datasets.kalshi import kalshi_id
 from dsc_datalake.datasets.nse_equity_prices import (
     DEFAULT_EQUITY_SERIES,
     NseEquityCoverage,
@@ -68,6 +69,11 @@ from dsc_datalake.evidence import EquityEvidence, EvidenceError, load_equity_evi
 from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.revisions import DataIntegrityError, HistoryUnavailableError
 from dsc_datalake.settings import AzureSettings, Settings, StorageConfigError
+from dsc_datalake.sources.kalshi import (
+    KalshiResponse,
+    kalshi_fixture_lake,
+    kalshi_lake,
+)
 from dsc_datalake.sources.source import (
     FetchRequest,
     FetchResult,
@@ -82,6 +88,10 @@ from dsc_datalake.temporal import SourceAvailabilityUnknownError
 __version__ = "0.3.0"
 
 __all__ = [
+    "kalshi_id",
+    "KalshiResponse",
+    "kalshi_fixture_lake",
+    "kalshi_lake",
     "CONVENTIONS",
     "FACTOR_VERSION",
     "PARSER_VERSION",

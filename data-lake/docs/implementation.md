@@ -1585,3 +1585,15 @@ calendar evidence (DSC-42), with older contract masters, stock lot revisions and
 schedules if they can be sourced;
 an MCP server for agents. Fetching remains on demand. When one of
 these lands, move it from here into the sections above.
+
+## Kalshi native minute adapter
+
+The [Kalshi design](kalshi-design.md) captures the decision and source contract. Unlike an equity
+session dataset, a completed Kalshi UTC date groups by the start of a native minute and can
+contain its terminal 00:00 candle on the following date. The physical cache remains date-range
+and partitions by market key; Kalshi adds no minute-wide generalization to the core cache.
+The two Kalshi datasets are one fetched-together group. Metadata observations must not be
+interpreted as market facts available as of the queried candle date. See `datasets/kalshi.py` for
+Arrow schemas and identity keys and `sources/kalshi.py` for schema normalization, routing,
+fixture transport, and portable storage. Reserved subtree detection in `copy_storage`
+runs before any copy, upholding the permission boundary even for parent-level migration.

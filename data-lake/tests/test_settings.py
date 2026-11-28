@@ -277,3 +277,10 @@ def test_azure_settings_without_the_sdk_say_how_to_install_it(monkeypatch, tmp_p
     with pytest.raises(StorageConfigError, match="--extra azure"):
         DataLake(settings=settings, add_built_in_datasets=False)
     assert not (tmp_path / "lake").exists()
+
+
+def test_storage_selection_is_explicit_in_normal_configuration(tmp_path, monkeypatch):
+    monkeypatch.delenv("DSC_DATALAKE_ROOT", raising=False)
+    assert not Settings.from_environment(env_file=[], azure=False).storage_explicitly_configured
+    monkeypatch.setenv("DSC_DATALAKE_ROOT", str(tmp_path))
+    assert Settings.from_environment(env_file=[], azure=False).storage_explicitly_configured

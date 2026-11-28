@@ -2340,3 +2340,50 @@ lake won't ask for those days again.
   NSE files in shared cloud storage falls under the open
   [permitted-use decision](catalogue.md#ownership-and-permitted-use).
 - v1 stores data only on this computer.
+
+## Kalshi native minute candles
+
+The default lake does not register Kalshi. The adapter can run from any machine with access to
+the provider and a supported DataLake backend. The operator must confirm API and destination
+storage rights before live use; the adapter does not validate credentials, locations or IPs.
+See [the Kalshi design and authorization boundary](kalshi-design.md) first.
+
+In a separately authorized Kalshi lake (or the isolated synthetic fixture lake),
+`get_kalshi_candles(market, start, end)` returns raw native one-minute data for one binary market.
+Use the exact native ticker or its `kalshi:market:` identity, not an event, series, NSE symbol, or
+trade side. Start and end are inclusive UTC dates, at most seven days, ending no earlier than
+the previous UTC day after 00:05 UTC. A candle ending at 00:00 belongs to its preceding day.
+
+`get_kalshi_market_observations(market, start, end)` exposes observed market and route metadata
+plus window status. Its date is the date queried, not when a result became known. A provider-empty
+window is distinguishable from an unverified or failed window. Neither prices nor missing minutes
+are filled; a quote-only candle may have null trade OHLC even when quotes are populated.
+Offline, snapshot and `as_of` reads use local revision history, not a point-in-time claim about
+provider availability. Only the existing current and previous revisions are retained.
+
+### Plan or resume an explicitly approved capture
+
+From the repository root, preview the market tickers and completed UTC days without opening
+storage or the provider API:
+
+```bash
+uv run --project data-lake python data-lake/examples/kalshi_backfill.py \
+  --market "$MARKET_TICKER" --start "$START_UTC" --end "$END_UTC"
+```
+
+After merge and separate approval to run, configure the authorized destination through the
+normal DataLake environment/.env settings (with any existing backend optional dependencies).
+Then run the same command with `--execute` to affirm the necessary permission and perform capture.
+The command refuses an implicit fallback destination. Keep credentials in the normal backend
+configuration; do not put them on the command line. A provider denial stops the run.
+
+```bash
+uv run --project data-lake python data-lake/examples/kalshi_backfill.py \
+  --market "$MARKET_TICKER" --start "$START_UTC" --end "$END_UTC" --execute
+```
+
+Repeat `--market` for another explicit ticker (no discovery). Each plan is limited to 31 UTC days
+and 70 market-days total, grouped into at most seven-day cache windows. The first failure stops
+the run. Rerunning the same selection resumes from accepted windows without refreshing them.
+The output separates days with returned candles from valid provider-empty days. A successful run
+confirms accepted request windows, not full-minute coverage or reconciliation.
