@@ -2385,4 +2385,5 @@ uv run --project data-lake python data-lake/examples/kalshi_backfill.py \
 Repeat `--market` for another explicit ticker (no discovery). Each plan is limited to 31 UTC days
 and 70 market-days total, grouped into at most seven-day cache windows. The first failure stops
 the run. Rerunning the same selection resumes from accepted windows without refreshing them.
-A successful run confirms accepted request windows, not full-minute coverage or reconciliation.
+The output separates days with returned candles from valid provider-empty days. A successful run
+confirms accepted request windows, not full-minute coverage or reconciliation.

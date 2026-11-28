@@ -85,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
             observations = lake.get_kalshi_market_observations(
                 market_id, first, last, cache="offline"
             )
+            statuses = observations["window_status"].value_counts()
+            days_with_rows = int(statuses.get("provider_rows", 0))
+            provider_empty_days = int(statuses.get("provider_empty", 0))
+            if days_with_rows + provider_empty_days != len(observations):
+                raise ValueError("Unrecognized provider window status")
         except Exception as error:
             # Stop on first failure; fully published earlier windows will be reused on repeat.
             print(
@@ -93,7 +98,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         print(
-            f"{market_id} {first}..{last}: {len(observations)} observed days, {len(rows)} stored candle rows"
+            f"{market_id} {first}..{last}: days with candle rows: {days_with_rows}, "
+            f"provider-empty days: {provider_empty_days}, stored candle rows: {len(rows)}"
         )
     print(
         f"Finished {len(windows)} cache windows; this is not provider minute completeness or reconciliation"

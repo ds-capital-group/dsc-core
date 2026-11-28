@@ -3,6 +3,7 @@
 from pathlib import Path
 from runpy import run_path
 
+import pandas as pd
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "examples" / "kalshi_backfill.py"
@@ -60,13 +61,17 @@ def test_execution_uses_normal_cache_and_reports_no_credentials(cli, monkeypatch
 
         def get_kalshi_market_observations(self, market_id, start, end, *, cache):
             assert cache == "offline"
-            return [1]
+            return pd.DataFrame(
+                {
+                    "window_status": ["provider_rows", "provider_empty"],
+                }
+            )
 
     monkeypatch.setitem(cli.__globals__, "kalshi_lake", lambda: FakeLake())
     assert cli(BASIC + ["--execute"]) == 1
     assert len(calls) == 2
     out = capsys.readouterr()
-    assert "1 observed days, 2 stored candle rows" in out.out
+    assert "days with candle rows: 1, provider-empty days: 1, stored candle rows: 2" in out.out
     assert "Stopped at" in out.err and "TEST_SENTINEL_SECRET" not in out.err
 
 
@@ -77,3 +82,18 @@ def test_help_has_no_backend_specific_arguments(cli, capsys):
     help_text = capsys.readouterr().out.lower()
     assert "--execute" in help_text
     assert "azure" not in help_text and "--approval-reference" not in help_text
+
+
+def test_provider_empty_window_counts_as_accepted_but_not_complete(cli, monkeypatch, capsys):
+    class EmptyLake:
+        def get_kalshi_candles(self, *args, **kwargs):
+            return []
+
+        def get_kalshi_market_observations(self, *args, **kwargs):
+            return pd.DataFrame({"window_status": ["provider_empty"]})
+
+    monkeypatch.setitem(cli.__globals__, "kalshi_lake", lambda: EmptyLake())
+    assert cli(BASIC[:5] + ["2024-01-01", "--execute"]) == 0
+    out = capsys.readouterr().out
+    assert "days with candle rows: 0, provider-empty days: 1, stored candle rows: 0" in out
+    assert "this is not provider minute completeness or reconciliation" in out
