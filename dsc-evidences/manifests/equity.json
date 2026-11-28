@@ -668,7 +668,7 @@
       "reviewed_by": "Jarvis (AI-assisted evidence reviewer)",
       "reviewed_at": "2026-11-28T11:53:49.795133+00:00",
       "review_method": "Rechecked the exact legacy archive endpoints with adjacent positive controls. Verified the original NSE Market Activity ZIP and its field coverage, and corroborated positive trading from NSE participant volume and OI files. The missing report is not a closed session. No owner approval applied.",
-      "redistribution": "public"
+      "redistribution": "not_assessed"
     }
   ],
   "revocations": [],

@@ -81,7 +81,11 @@ def preflight(inventory, *, start=START, end=END, overlay=None, expected=None):
     combined = dict(validate_inventory(inventory))
     if overlay is not None:
         for session, row in validate_inventory(overlay).items():
-            if session in combined and combined[session] != row:
+            previous = combined.get(session)
+            if previous is not None and (
+                previous["stocks"] != row["stocks"]
+                or set(previous["indices"]) != set(row["indices"])
+            ):
                 raise ValueError(f"{session}: overlay conflicts with retained inventory")
             combined[session] = row
 

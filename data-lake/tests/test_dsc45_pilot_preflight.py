@@ -76,3 +76,33 @@ def test_reject_duplicate_json_keys_and_hash_inputs(tmp_path, capsys):
     report = json.loads(capsys.readouterr().out)
     assert len(report["input_sha256"]["inventory"]) == 64
     assert report["input_sha256"]["expected_sessions"] is None
+
+
+def test_overlay_accepts_reordered_indices_and_keeps_raw_file_hashes(tmp_path, capsys):
+    inventory, overlay = tmp_path / "inventory.json", tmp_path / "overlay.json"
+    inventory.write_text(json.dumps({"2026-10-26": row("ABC", indices=("NIFTY", "BANKNIFTY"))}))
+    overlay.write_text(json.dumps({"2026-10-26": row("ABC", indices=("BANKNIFTY", "NIFTY"))}))
+    PILOT.main([str(inventory), "--overlay", str(overlay)])
+    report = json.loads(capsys.readouterr().out)
+    assert report["observed_sessions"] == 1
+    assert report["index_symbols_excluded"] == {"BANKNIFTY": 1, "NIFTY": 1}
+    assert report["input_sha256"]["inventory"] != report["input_sha256"]["overlay"]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"stocks": {"ABC": 1}, "indices": ["NIFTY"]},
+        {"stocks": {"ABC": 0}, "indices": ["NIFTY", "BANKNIFTY"]},
+    ],
+)
+def test_overlay_rejects_changed_turnover_or_index_membership(tmp_path, capsys, changed):
+    inventory, overlay = tmp_path / "inventory.json", tmp_path / "overlay.json"
+    inventory.write_text(json.dumps({"2026-10-26": row("ABC")}))
+    overlay.write_text(json.dumps({"2026-10-26": changed}))
+    with pytest.raises(SystemExit) as exc:
+        PILOT.main([str(inventory), "--overlay", str(overlay)])
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "overlay conflicts with retained inventory" in output.err
+    assert output.out == ""

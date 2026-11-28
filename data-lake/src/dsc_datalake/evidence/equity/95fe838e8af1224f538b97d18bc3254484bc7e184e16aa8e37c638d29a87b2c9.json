@@ -623,13 +623,13 @@
       "citations": [
         {
           "document_id": "dsc_nse_fo_bhavcopy_2021_03_30_gap_review_20261128",
-          "excerpt": "Legacy bhavcopy exact URL returned HTTP 404 at both archive hostnames.",
+          "excerpt": null,
           "excerpt_sha256": "f6f416672485b37f0b87533b22ab81acea7daa09657fc4eff657c201cfa3dbaf",
           "locator": "paragraph 2"
         },
         {
           "document_id": "nse_fo_market_activity_2021_03_30",
-          "excerpt": "FUTIDX    ,FINNIFTY  ,01/04/2021,00015918.45,00016066.85,00015880.05,00016003.15,000000000004240,      100891366.00,             6320,              158,              154",
+          "excerpt": null,
           "excerpt_sha256": "075df5d6969e4f411d946b90a0287ec5632a4e5325a0fc1b8ff39f3e5ccf39d9",
           "locator": "fo30032021.csv, row 2"
         }
@@ -664,7 +664,7 @@
         "provider": "nse",
         "segment": "FO"
       },
-      "redistribution": "public",
+      "redistribution": "not_assessed",
       "review_method": "Rechecked the exact legacy archive endpoints with adjacent positive controls. Verified the original NSE Market Activity ZIP and its field coverage, and corroborated positive trading from NSE participant volume and OI files. The missing report is not a closed session. No owner approval applied.",
       "reviewed_at": "2026-11-28T11:53:49.795133+00:00",
       "reviewed_by": "Jarvis (AI-assisted evidence reviewer)",
@@ -673,5 +673,5 @@
   ],
   "revocations": [],
   "schema_version": 1,
-  "source_manifest_digest": "c1bde1b6b3f28acf4301b344a7b1b83481cf50b03e60a9abf2410ee6d27f9e0a"
+  "source_manifest_digest": "b52d7b5446914559015000d2d669d2545f8929411b3ce503fd9195cd8c3a7503"
 }

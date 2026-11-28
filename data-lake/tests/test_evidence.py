@@ -283,3 +283,13 @@ def test_the_packaged_bhavcopy_publication_rule_is_an_auto_signoff():
 
 def test_clean_url_keeps_ports_and_drops_secrets():
     assert clean_url("https://a:b@host:8443/p?q=1") == "https://host:8443/p"
+
+
+def test_unapproved_2021_03_30_gap_is_redacted_and_inert_in_package():
+    evidence = load_equity_evidence()
+    fact_id = "nse_fo_bhavcopy_missing_2021_03_30"
+    candidate = evidence.all_facts[fact_id]
+    assert candidate.effect == "inert"
+    assert candidate.citations
+    assert all(c.excerpt is None and c.excerpt_sha256 for c in candidate.citations)
+    assert "2021-03-30" not in evidence.source_file_gaps("nse_fo_session_contracts")
