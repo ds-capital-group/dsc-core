@@ -1,0 +1,329 @@
+{
+  "schema_version": 1,
+  "status": "research_validation_fixture_only",
+  "scope": "Candidate F&O membership boundaries cross-checked against published NSE circulars and the retained Azure stock-symbol session inventory. Not owner-approved, not runtime data, not stable identity or pilot acceptance.",
+  "effective_date_convention": "Introduction is the first tradable session. Exclusion is the first date with no contracts available for trading, not the issue date or the last settlement date.",
+  "available_at_limitation": "Only circular publication dates were verified, not intraday publication times. No stable IDs inferred. The November workbook is a discovery index, not evidence it was available at an earlier date.",
+  "sources": {
+    "workbook": {
+      "published_page_updated_on": "2026-11-23",
+      "url": "https://nsearchives.nseindia.in//web/mediaattachment/2026-11/FO_Stock_Introduction_and_Exclusion_Tracker_23-11-2026_20261123172526.xlsx",
+      "sha256": "ab5e4d50eeedc4fca692b7fd866775668455e9e5fcec3cfd9c735cf5ed10882a",
+      "size_bytes": 23306,
+      "sheets": {
+        "Introduction": 102,
+        "Exclusion": 64
+      },
+      "caveat": "Effective-date and circular-link merged-cell ranges differ. Some links contain amendments. Do not treat a grouped date cell as authoritative without checking linked circulars."
+    },
+    "retained_inventory": {
+      "filename": "fo_sessions_seen.json",
+      "sha256": "0fd104b465594bab9423b0c9ea72ebcaf30a8855c48f487f34aa45d298e096e6",
+      "requested_window": {
+        "start": "2016-10-26",
+        "end": "2026-10-26"
+      },
+      "first_observed": "2016-11-01",
+      "last_observed": "2026-10-26",
+      "observed_sessions": 2469,
+      "observed_raw_stock_symbols": 366,
+      "observed_raw_symbol_session_pairs": 462344,
+      "caveat": "An observation is a FUTSTK or OPTSTK record aggregated under a raw ticker. Absence on an inventoried session is not a global proof of historical ineligibility."
+    }
+  },
+  "tracker_overlap_at_cutoff": {
+    "introduction_rows": 94,
+    "introduction_symbols_observed_on_listed_effective_date": 94,
+    "exclusion_rows": 59,
+    "exclusion_symbols_absent_on_listed_effective_date": 54,
+    "exclusion_symbols_absent_on_circular_corrected_effective_date": 59,
+    "unique_tracker_symbols": 136,
+    "tracker_symbols_ever_observed_in_inventory_window": 136,
+    "retained_symbols_not_in_tracker_window": 230
+  },
+  "fixtures": [
+    {
+      "case": "atgl_intro_exclusion",
+      "symbols": [
+        "ATGL"
+      ],
+      "expected_active_interval": {
+        "start_inclusive": "2024-11-29",
+        "end_exclusive": "2025-08-29"
+      },
+      "circulars": [
+        {
+          "circular_id": "FAOP65064",
+          "published_on": "2024-11-13",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP65064.pdf",
+          "first_tradable_on": "2024-11-29"
+        },
+        {
+          "circular_id": "FAOP68691",
+          "published_on": "2025-06-23",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP68691.pdf",
+          "first_untradable_on": "2025-08-29",
+          "existing_expiries_remain_tradable_through_expiry": true
+        }
+      ],
+      "retained_observations": {
+        "first_observed": "2024-11-29",
+        "last_observed": "2025-08-28",
+        "on_sessions": [
+          {
+            "session_date": "2024-11-29",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 1
+          },
+          {
+            "session_date": "2025-08-28",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 1
+          },
+          {
+            "session_date": "2025-08-29",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          }
+        ]
+      }
+    },
+    {
+      "case": "may_2025_exclusion_amendment",
+      "symbols": [
+        "APOLLOTYRE",
+        "DEEPAKNTR",
+        "ESCORTS",
+        "MRF",
+        "RAMCOCEM"
+      ],
+      "tracker_listed_first_untradable_on": "2025-05-27",
+      "resolved_first_untradable_on": "2025-05-30",
+      "circulars": [
+        {
+          "circular_id": "FAOP67222",
+          "published_on": "2025-03-20",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP67222.pdf",
+          "first_untradable_on_as_published": "2025-05-27",
+          "later_amended_by": "FAOP67382"
+        },
+        {
+          "circular_id": "FAOP67338",
+          "published_on": "2025-03-27",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP67338.pdf",
+          "role": "Defers the earlier expiry-day change; cited by the amendment."
+        },
+        {
+          "circular_id": "FAOP67382",
+          "published_on": "2025-04-01",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP67382.pdf",
+          "amends": "FAOP67222",
+          "first_untradable_on_as_published": "2025-05-30"
+        }
+      ],
+      "retained_observations": {
+        "on_sessions": [
+          {
+            "session_date": "2025-05-26",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 5
+          },
+          {
+            "session_date": "2025-05-27",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 5
+          },
+          {
+            "session_date": "2025-05-28",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 5
+          },
+          {
+            "session_date": "2025-05-29",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 5
+          },
+          {
+            "session_date": "2025-05-30",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          },
+          {
+            "session_date": "2025-06-02",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          }
+        ]
+      }
+    },
+    {
+      "case": "march_2017_introduction",
+      "symbols": [
+        "CAPF",
+        "DALMIABHA",
+        "EQUITAS",
+        "ESCORTS",
+        "INDIANB",
+        "INDIGO",
+        "INFIBEAM",
+        "MFSL",
+        "MUTHOOTFIN",
+        "PEL",
+        "PVR",
+        "RDEL",
+        "SHREECEM",
+        "SUZLON",
+        "UJJIVAN"
+      ],
+      "circulars": [
+        {
+          "circular_id": "FAOP34514",
+          "published_on": "2017-03-30",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP34514.pdf",
+          "first_tradable_on": "2017-03-31",
+          "reference_only_prior_circular": "FAOP34443"
+        }
+      ],
+      "retained_observations": {
+        "on_sessions": [
+          {
+            "session_date": "2017-03-30",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          },
+          {
+            "session_date": "2017-03-31",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 15
+          },
+          {
+            "session_date": "2017-04-03",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 15
+          }
+        ]
+      }
+    },
+    {
+      "case": "june_2019_exclusion",
+      "symbols": [
+        "AJANTPHARM",
+        "ALBK",
+        "BEML",
+        "CANFINHOME",
+        "CEATLTD",
+        "CGPOWER",
+        "CHENNPETRO",
+        "DCBBANK",
+        "GODFRYPHLP",
+        "GODREJIND",
+        "GSFC",
+        "IDFC",
+        "IFCI",
+        "INDIACEM",
+        "INDIANB",
+        "INFIBEAM",
+        "IRB",
+        "JETAIRWAYS",
+        "JISLJALEQS",
+        "KSCL",
+        "KTKBANK",
+        "MRPL",
+        "NHPC",
+        "ORIENTBANK",
+        "PCJEWELLER",
+        "REPCOHOME",
+        "RPOWER",
+        "SOUTHBANK",
+        "SUZLON",
+        "SYNDIBANK",
+        "TATACOMM",
+        "TV18BRDCST",
+        "VGUARD",
+        "WOCKPHARMA"
+      ],
+      "circulars": [
+        {
+          "circular_id": "FAOP40801",
+          "published_on": "2019-04-22",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP40801.pdf",
+          "first_untradable_on": "2019-06-28"
+        },
+        {
+          "circular_id": "CMPT40816",
+          "published_on": "2019-04-23",
+          "url": "https://nsearchives.nseindia.com/content/circulars/CMPT40816.pdf",
+          "last_expiry_session": "2019-06-27",
+          "final_futures_mtm_settlement_on": "2019-06-28",
+          "physical_settlement_on": "2019-07-01"
+        }
+      ],
+      "retained_observations": {
+        "on_sessions": [
+          {
+            "session_date": "2019-06-26",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 34
+          },
+          {
+            "session_date": "2019-06-27",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 34
+          },
+          {
+            "session_date": "2019-06-28",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          },
+          {
+            "session_date": "2019-07-01",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          }
+        ]
+      }
+    },
+    {
+      "case": "january_2020_exclusion",
+      "symbols": [
+        "DISHTV",
+        "NBCC",
+        "TATAMTRDVR",
+        "CASTROLIND"
+      ],
+      "circulars": [
+        {
+          "circular_id": "FAOP42713",
+          "published_on": "2019-11-25",
+          "url": "https://nsearchives.nseindia.com/content/circulars/FAOP42713.pdf",
+          "first_untradable_on": "2020-01-31",
+          "existing_expiries_remain_tradable_through_expiry": true
+        }
+      ],
+      "retained_observations": {
+        "on_sessions": [
+          {
+            "session_date": "2020-01-29",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 4
+          },
+          {
+            "session_date": "2020-01-30",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 4
+          },
+          {
+            "session_date": "2020-01-31",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          },
+          {
+            "session_date": "2020-02-03",
+            "session_in_retained_inventory": true,
+            "group_symbols_observed": 0
+          }
+        ]
+      }
+    }
+  ]
+}

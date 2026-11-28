@@ -602,6 +602,20 @@ docs/                 usage guide and implementation notes
 AGENTS.md             where agents should start
 ```
 
+### Pilot coverage preflight
+
+Run the read-only `scripts/dsc45_pilot_preflight.py` against a retained F&O
+session inventory. It reports observed dates and raw stock symbols, excluding
+indices. It does not approve a snapshot or count stable security identities.
+
+```sh
+python scripts/dsc45_pilot_preflight.py backfill-output/fo_sessions_seen.json \
+  --overlay backfill-output/recovered-sessions.json > pilot-preflight.json
+```
+
+The overlay is optional and cannot replace a conflicting retained row. Supply
+`--expected-sessions` only with an independently reviewed list of session dates.
+
 ## Known limits
 
 - **Ownership and permitted use are unresolved for every dataset.** Nobody is assigned to keep

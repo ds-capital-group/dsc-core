@@ -160,6 +160,36 @@
       "sha256": "a1bb8038d0b41c648d2d65e5bd54ed0433de0348f1eb964858ee52c077486d93",
       "title": "NSE CM bhavcopy publication rule: auto sign-off",
       "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/a1bb8038d0b41c648d2d65e5bd54ed0433de0348f1eb964858ee52c077486d93"
+    },
+    {
+      "archive_path": "documents/92beba975436a3279f80ce8b22a2a5a05464fe0f81609790fb77210a50c70c10",
+      "byte_size": 244352,
+      "content_type": "application/zip",
+      "document_id": "nse_fo_market_activity_2021_03_30",
+      "http_status": 200,
+      "published_basis": "file_trade_date",
+      "published_on": "2021-03-30",
+      "publisher": "National Stock Exchange of India Limited",
+      "redistribution": "not_assessed",
+      "retrieved_at": "2026-10-29T17:37:50+00:00",
+      "sha256": "92beba975436a3279f80ce8b22a2a5a05464fe0f81609790fb77210a50c70c10",
+      "title": "NSE F&O market activity report, 30-Mar-2021",
+      "url": "https://nsearchives.nseindia.com/archives/fo/mkt/fo30032021.zip"
+    },
+    {
+      "archive_path": "documents/fe09304cb5cd35b1fb5a46a08cb3789942712564bfa68b589ab54f1c4eb084c9",
+      "byte_size": 803,
+      "content_type": "text/markdown",
+      "document_id": "dsc_nse_fo_bhavcopy_2021_03_30_gap_review_20261128",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2026-11-28",
+      "publisher": "DS Capital Group",
+      "redistribution": "public",
+      "retrieved_at": "2026-11-28T11:53:49.795133+00:00",
+      "sha256": "fe09304cb5cd35b1fb5a46a08cb3789942712564bfa68b589ab54f1c4eb084c9",
+      "title": "DSC-51 verification of observed 30 March 2021 legacy archive gap",
+      "url": "https://github.com/ds-capital-group/dsc-core"
     }
   ],
   "facts": [
@@ -588,6 +618,57 @@
       "reviewed_at": "2026-10-28T18:30:00+00:00",
       "reviewed_by": "auto_signoff",
       "state": "fact"
+    },
+    {
+      "fact_id": "nse_fo_bhavcopy_missing_2021_03_30",
+      "kind": "source_file_gap",
+      "state": "known_gap",
+      "payload": {
+        "provider": "nse",
+        "dataset": "nse_fo_session_contracts",
+        "key": "2021-03-30",
+        "segment": "FO",
+        "probed": [
+          {
+            "url": "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/2021/MAR/fo30MAR2021bhav.csv.zip",
+            "status": 404,
+            "probed_at": "2026-10-29T17:37:50+00:00"
+          },
+          {
+            "url": "https://archives.nseindia.com/content/historical/DERIVATIVES/2021/MAR/fo30MAR2021bhav.csv.zip",
+            "status": 404,
+            "probed_at": "2026-10-29T17:37:50+00:00"
+          },
+          {
+            "url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20210330_F_0000.csv.zip",
+            "status": 404,
+            "probed_at": "2026-10-29T17:37:50+00:00"
+          },
+          {
+            "url": "https://nsearchives.nseindia.com/archives/fo/bhav/fo300321.zip",
+            "status": 404,
+            "probed_at": "2026-10-29T17:37:50+00:00"
+          }
+        ]
+      },
+      "citations": [
+        {
+          "document_id": "dsc_nse_fo_bhavcopy_2021_03_30_gap_review_20261128",
+          "locator": "paragraph 2",
+          "excerpt": "Legacy bhavcopy exact URL returned HTTP 404 at both archive hostnames.",
+          "excerpt_sha256": "f6f416672485b37f0b87533b22ab81acea7daa09657fc4eff657c201cfa3dbaf"
+        },
+        {
+          "document_id": "nse_fo_market_activity_2021_03_30",
+          "locator": "fo30032021.csv, row 2",
+          "excerpt": "FUTIDX    ,FINNIFTY  ,01/04/2021,00015918.45,00016066.85,00015880.05,00016003.15,000000000004240,      100891366.00,             6320,              158,              154",
+          "excerpt_sha256": "075df5d6969e4f411d946b90a0287ec5632a4e5325a0fc1b8ff39f3e5ccf39d9"
+        }
+      ],
+      "reviewed_by": "Jarvis (AI-assisted evidence reviewer)",
+      "reviewed_at": "2026-11-28T11:53:49.795133+00:00",
+      "review_method": "Rechecked the exact legacy archive endpoints with adjacent positive controls. Verified the original NSE Market Activity ZIP and its field coverage, and corroborated positive trading from NSE participant volume and OI files. The missing report is not a closed session. No owner approval applied.",
+      "redistribution": "not_assessed"
     }
   ],
   "revocations": [],
