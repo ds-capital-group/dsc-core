@@ -393,6 +393,15 @@ class DataLake:
             raise TypeError(f"{found.name} doesn't take extra options: {sorted(options)}")
         group = self._group(found, source)
         made_keys = self._make_keys(found, keys)
+        if source.name in ("kalshi", "kalshi_fixture"):
+            from dsc_datalake.sources.kalshi import _KalshiSource, kalshi_window
+
+            if type(source) is _KalshiSource:
+                if len(made_keys) != 1 or start is None or end is None:
+                    raise ValueError(
+                        "Kalshi reads require one market and explicit UTC start/end dates"
+                    )
+                start, end = kalshi_window(start, end, self._clock())
         if snapshot_id is not None and as_of is not None:
             raise ValueError("Use snapshot_id or as_of, not both")
         if snapshot_id is not None or as_of is not None:
@@ -433,6 +442,56 @@ class DataLake:
             )
         frame.attrs.pop("_dsc_selection", None)
         return frame
+
+    def get_kalshi_candles(
+        self,
+        market: str,
+        start: str | date,
+        end: str | date,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Read native 1m Kalshi rows over up to seven completed UTC days, both included."""
+        from dsc_datalake.datasets.kalshi import KALSHI_MINUTE_CANDLES
+        from dsc_datalake.sources.kalshi import kalshi_window
+
+        first, last = kalshi_window(start, end, self._clock())
+        return self.get(
+            KALSHI_MINUTE_CANDLES,
+            keys=market,
+            start=first,
+            end=last,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
+
+    def get_kalshi_market_observations(
+        self,
+        market: str,
+        start: str | date,
+        end: str | date,
+        *,
+        cache: str = "normal",
+        snapshot_id: str | None = None,
+        as_of: str | datetime | None = None,
+    ) -> pd.DataFrame:
+        """Read captured metadata and window coverage, not reconstructed historical facts."""
+        from dsc_datalake.datasets.kalshi import KALSHI_MARKET_OBSERVATIONS
+        from dsc_datalake.sources.kalshi import kalshi_window
+
+        first, last = kalshi_window(start, end, self._clock())
+        return self.get(
+            KALSHI_MARKET_OBSERVATIONS,
+            keys=market,
+            start=first,
+            end=last,
+            cache=cache,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+        )
 
     def get_stock_prices(
         self,
@@ -3672,10 +3731,16 @@ class DataLake:
 
     def _find(self, name: str) -> tuple[Dataset, Source]:
         try:
-            return self._datasets[name]
+            member = self._datasets[name]
         except KeyError:
             known = ", ".join(sorted(self._datasets)) or "none"
             raise KeyError(f"No dataset called {name!r}. Known datasets: {known}") from None
+        if member[1].name == "kalshi":
+            from dsc_datalake.sources.kalshi import _KalshiSource
+
+            if type(member[1]) is _KalshiSource:
+                member[1].check_binding()
+        return member
 
     def _group(self, dataset: Dataset, source: Source) -> list[Dataset]:
         """The dataset, followed by the datasets that are fetched together with it."""

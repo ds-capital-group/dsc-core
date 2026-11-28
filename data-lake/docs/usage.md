@@ -2340,3 +2340,55 @@ lake won't ask for those days again.
   NSE files in shared cloud storage falls under the open
   [permitted-use decision](catalogue.md#ownership-and-permitted-use).
 - v1 stores data only on this computer.
+
+## Kalshi native minute candles
+
+The default lake does not register Kalshi. This adapter is limited to existing written permission
+for the exact dedicated Azure research-storage selector; public access by itself does not qualify.
+There is no enable-by-environment, default network example, production backfill or schedule.
+See [the Kalshi design and authorization boundary](kalshi-design.md) first.
+
+In a separately authorized Kalshi lake (or the isolated synthetic fixture lake),
+`get_kalshi_candles(market, start, end)` returns raw native one-minute data for one binary market.
+Use the exact native ticker or its `kalshi:market:` identity, not an event, series, NSE symbol, or
+trade side. Start and end are inclusive UTC dates, at most seven days, ending no earlier than
+the previous UTC day after 00:05 UTC. A candle ending at 00:00 belongs to its preceding day.
+
+`get_kalshi_market_observations(market, start, end)` exposes observed market and route metadata
+plus window status. Its date is the date queried, not when a result became known. A provider-empty
+window is distinguishable from an unverified or failed window. Neither prices nor missing minutes
+are filled; a quote-only candle may have null trade OHLC even when quotes are populated.
+Offline, snapshot and `as_of` reads use local revision history, not a point-in-time claim about
+provider availability. Only the existing current and previous revisions are retained.
+
+### Plan or resume an explicitly approved capture
+
+From the repository root, preview the exact requested ticks and completed UTC days without
+opening Azure or the provider API:
+
+```bash
+uv run --project data-lake python data-lake/examples/kalshi_backfill.py \
+  --market "$MARKET_TICKER" --start "$START_UTC" --end "$END_UTC"
+```
+
+After merge and separate approval to run, and only with reviewed API permission for the actual
+Azure account and dedicated prefix, supply all approval fields and explicitly enable execution:
+
+```bash
+uv run --project data-lake --extra azure python data-lake/examples/kalshi_backfill.py \
+  --market "$MARKET_TICKER" --start "$START_UTC" --end "$END_UTC" \
+  --approved-account "$KALSHI_AZURE_ACCOUNT" \
+  --approved-container "$KALSHI_AZURE_CONTAINER" \
+  --approved-prefix "$KALSHI_AZURE_PREFIX" \
+  --approval-reference "$KALSHI_APPROVAL_REF" \
+  --approved-by "$KALSHI_APPROVED_BY" --approved-on "$KALSHI_APPROVED_ON" --execute
+```
+
+Keep credentials in the library's existing environment/.env Azure settings; never pass them on
+the command line. The actual Azure settings must name the same account, container and dedicated
+prefix in the approval fields. The approval reference must be opaque and nonsecret. Repeat
+`--market` for another explicit ticker (no discovery). The plan is at most 31 UTC days and 70
+market-days total; it groups requests in cache windows of at most seven days and fails on the
+first problem. Rerunning the same selection resumes from already accepted windows, without
+refreshing them. A successful run confirms accepted request windows, not full-minute coverage
+or independent data reconciliation.

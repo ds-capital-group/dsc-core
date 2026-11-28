@@ -1762,6 +1762,145 @@
         "Turnover is NSE's notional value, not premium paid.",
         "No commercial, redistribution or automated-collection rights are established; see docs/catalogue.md."
       ]
+    },
+    {
+      "dataset_id": "kalshi_minute_candles",
+      "title": "Kalshi binary market minute candles",
+      "issue": "Kalshi minute-data design",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "kind": "raw",
+        "source": "Kalshi public REST market endpoints",
+        "source_capabilities": "Documented native minute candles plus observed market/event metadata; fixture validated only",
+        "market": "Kalshi binary event markets",
+        "calendar": "UTC days by minute start; no inferred exchange session calendar",
+        "schema": [
+          "market_id",
+          "date",
+          "end_at",
+          "price_open_usd",
+          "price_high_usd",
+          "price_low_usd",
+          "price_close_usd",
+          "yes_bid_open_usd",
+          "yes_bid_high_usd",
+          "yes_bid_low_usd",
+          "yes_bid_close_usd",
+          "yes_ask_open_usd",
+          "yes_ask_high_usd",
+          "yes_ask_low_usd",
+          "yes_ask_close_usd",
+          "price_mean_usd",
+          "price_previous_usd",
+          "price_min_usd",
+          "price_max_usd",
+          "volume_contracts",
+          "open_interest_contracts",
+          "fetched_at"
+        ],
+        "schema_version": 1,
+        "keys": [
+          "market_id",
+          "date",
+          "end_at"
+        ],
+        "units": "UTC instants, exact USD decimals and fractional contracts",
+        "coverage": null,
+        "frequency": "Native minute (requested by complete UTC day)",
+        "latency": null,
+        "effective_at": "Candle-end timestamp; market open, close and settlement are distinct provider fields",
+        "available_at": null,
+        "fetched_at": "Local receipt/commit knowledge time; not provider publication",
+        "revision": "Current plus previous group revisions",
+        "snapshot": "Local retained revisions only",
+        "lineage": "HTTP response bodies, path/params, route, cutoff and observation times",
+        "license": null,
+        "cost": null,
+        "quality_status": "Synthetic fixture validation; no real-provider reconciliation or historical coverage accepted",
+        "storage": "Isolated synthetic LocalStorage, or dedicated permission-bound Azure Blob subtree",
+        "consumer_api": "DataLake.get_kalshi_candles",
+        "price_basis": "Native prices and YES quotes in USD, no adjustment or synthetic carry-forward",
+        "missing_data_policy": "Explicit structurally accepted windows; no missing minute interpolation or claims of no trade",
+        "fetch_policy": "on_demand"
+      },
+      "acceptance": [
+        "Fixture replay and cache failure checks; provider reconciliation and approved real-data capture require separate sign-off."
+      ],
+      "evidence": {
+        "quality_checks": "tests/test_kalshi.py",
+        "terms_review_reference": "https://kalshi-public-docs.s3.amazonaws.com/Kalshi-Developer-Agreement.pdf"
+      },
+      "prohibited_uses": [
+        "No unapproved capture or storage, no redistribution, export, model training, automation or bulk backfill."
+      ]
+    },
+    {
+      "dataset_id": "kalshi_market_observations",
+      "title": "Kalshi observed market metadata, routing and coverage",
+      "issue": "Kalshi minute-data design",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "kind": "raw",
+        "source": "Kalshi public REST market endpoints",
+        "source_capabilities": "Documented native minute candles plus observed market/event metadata; fixture validated only",
+        "market": "Kalshi binary event markets",
+        "calendar": "UTC days by minute start; no inferred exchange session calendar",
+        "schema": [
+          "market_id",
+          "date",
+          "market_ticker",
+          "event_id",
+          "series_id",
+          "observed_at",
+          "open_at",
+          "close_at",
+          "settled_at",
+          "status",
+          "result",
+          "settlement_value_usd",
+          "route",
+          "market_settled_cutoff_at",
+          "cutoff_observed_at",
+          "provider_bar_count",
+          "window_status",
+          "fetched_at"
+        ],
+        "schema_version": 1,
+        "keys": [
+          "market_id",
+          "date"
+        ],
+        "units": "UTC instants, exact USD decimals and fractional contracts",
+        "coverage": null,
+        "frequency": "Native minute (requested by complete UTC day)",
+        "latency": null,
+        "effective_at": "Candle-end timestamp; market open, close and settlement are distinct provider fields",
+        "available_at": null,
+        "fetched_at": "Local receipt/commit knowledge time; not provider publication",
+        "revision": "Current plus previous group revisions",
+        "snapshot": "Local retained revisions only",
+        "lineage": "HTTP response bodies, path/params, route, cutoff and observation times",
+        "license": null,
+        "cost": null,
+        "quality_status": "Synthetic fixture validation; no real-provider reconciliation or historical coverage accepted",
+        "storage": "Isolated synthetic LocalStorage, or dedicated permission-bound Azure Blob subtree",
+        "consumer_api": "DataLake.get_kalshi_market_observations",
+        "price_basis": "Metadata and coverage, not a price series",
+        "missing_data_policy": "Explicit structurally accepted windows; no missing minute interpolation or claims of no trade",
+        "fetch_policy": "on_demand"
+      },
+      "acceptance": [
+        "Fixture replay and cache failure checks; provider reconciliation and approved real-data capture require separate sign-off."
+      ],
+      "evidence": {
+        "quality_checks": "tests/test_kalshi.py",
+        "terms_review_reference": "https://kalshi-public-docs.s3.amazonaws.com/Kalshi-Developer-Agreement.pdf"
+      },
+      "prohibited_uses": [
+        "No unapproved capture or storage, no redistribution, export, model training, automation or bulk backfill."
+      ]
     }
   ]
 }

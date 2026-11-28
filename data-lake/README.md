@@ -664,3 +664,7 @@ These are planned as separate pieces of work:
 - Reviewed stock-futures corporate-action adjustments, so continuous series cover stock futures
   (DSC-43), and point-in-time 2015-2018 calendar evidence for exact session counts (DSC-42).
 - An MCP server so AI agents can query the lake. Ingestion stays on demand.
+
+The optional [Kalshi minute-data adapter](docs/kalshi-design.md) is not registered by default.
+Use it only in an isolated synthetic fixture lake or with specific API and dedicated Azure
+research-storage permission. It does not start a live ingestion or backfill job.

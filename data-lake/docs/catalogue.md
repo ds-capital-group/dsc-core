@@ -363,3 +363,12 @@ continuous series and PnL for index futures only until stock-futures adjustments
 conservative until calendar publication evidence exists
 ([DSC-42](https://linear.app/devesh-shah/issue/DSC-42)); open-interest rolls before 2024 fall
 back to the expiry rule. Readiness stays Limited.
+
+### Kalshi market observations and minute candles (Limited)
+
+The native Kalshi path is separate from NSE and is not loaded by default. It has synthetic
+fixture validation only and no claim of historical coverage, production provider reconciliation
+or case-wide usage rights. Live access is restricted to an explicitly reviewed scope and exact
+dedicated Azure research-storage selector, under the
+[Kalshi Developer Agreement](https://kalshi-public-docs.s3.amazonaws.com/Kalshi-Developer-Agreement.pdf)
+and any applicable written permission. See the [adapter design](kalshi-design.md).

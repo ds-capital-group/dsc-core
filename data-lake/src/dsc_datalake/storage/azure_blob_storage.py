@@ -80,15 +80,25 @@ class AzureBlobStorage(Storage):
 
     @classmethod
     def from_settings(
-        cls, azure: AzureSettings, *, lock_timeout_seconds: float = 600.0
+        cls,
+        azure: AzureSettings,
+        *,
+        lock_timeout_seconds: float = 600.0,
+        permit_redirects: bool = True,
+        check_connection: bool = True,
     ) -> AzureBlobStorage:
         """Connect with the given settings and check the container can be listed.
 
-        Raises StorageConfigError when the account can't be reached, refuses the credentials or
-        has no such container. A missing container is never created: a typo would otherwise
-        start a second, empty lake.
+        Normally checks the container and raises StorageConfigError for setup failures.
+        With check_connection=False no operation is issued; callers that need to enforce
+        policy before connecting must call check themselves after validating the selector.
+        A missing container is never created.
         """
-        options = dict(retry_policy=ExponentialRetry(**_RETRY), connection_timeout=20)
+        options = dict(
+            retry_policy=ExponentialRetry(**_RETRY),
+            connection_timeout=20,
+            permit_redirects=permit_redirects,
+        )
         if azure.connection_string:
             try:
                 container = ContainerClient.from_connection_string(
@@ -117,7 +127,8 @@ class AzureBlobStorage(Storage):
                     "account URL (https://<account>.blob.core.windows.net)"
                 ) from error
         storage = cls(container, prefix=azure.prefix, lock_timeout_seconds=lock_timeout_seconds)
-        storage.check()
+        if check_connection:
+            storage.check()
         return storage
 
     def __repr__(self) -> str:

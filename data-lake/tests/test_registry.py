@@ -11,8 +11,11 @@ from dsc_datalake.registry import READY_EVIDENCE, STATES, unresolved_governance
 
 def test_inventory_covers_every_onboarding_ticket():
     entries = load_registry()
-    assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)} | {"DSC-47"}
-    assert len(entries) == 26
+    assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)} | {
+        "DSC-47",
+        "Kalshi minute-data design",
+    }
+    assert len(entries) == 28
     assert {e.metadata["fetch_policy"] for e in entries.values()} == {"on_demand"}
     assert not any(e.status == "Ready" for e in entries.values())
 

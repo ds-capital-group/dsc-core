@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 from dsc_datalake.storage.local_storage import LOCKS_FOLDER
+from dsc_datalake.storage.restricted import is_kalshi_restricted
 from dsc_datalake.storage.storage import Storage
 
 logger = logging.getLogger("dsc_datalake")
@@ -28,6 +29,11 @@ def copy_storage(
     head pointers with the source's, silently rolling back anything newer stored there.
     `overwrite=True` copies anyway, replacing every file with the same path.
     """
+    if any(is_kalshi_restricted(getattr(backend, "prefix", "")) for backend in (source, target)):
+        raise PermissionError("copy_storage cannot copy to or from the restricted Kalshi subtree")
+    files = list(_lake_files(source))
+    if any(is_kalshi_restricted(path) for path in files):
+        raise PermissionError("Source contains restricted Kalshi data; no files have been copied")
     if not overwrite:
         existing = next(_lake_files(target), None)
         if existing is not None:
@@ -36,7 +42,6 @@ def copy_storage(
                 "its versions with the source's, even newer ones. Copy into an empty storage, "
                 "or pass overwrite=True to replace files with the same path"
             )
-    files = list(_lake_files(source))
     heads = [path for path in files if path.rsplit("/", 1)[-1] == HEAD]
     rest = [path for path in files if path.rsplit("/", 1)[-1] != HEAD]
 
