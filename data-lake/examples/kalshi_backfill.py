@@ -7,7 +7,7 @@ import logging
 import sys
 from datetime import UTC, date, datetime, timedelta
 
-from dsc_datalake import KalshiAzureApproval, Settings, kalshi_azure_lake, kalshi_id
+from dsc_datalake import kalshi_id, kalshi_lake
 from dsc_datalake.sources.kalshi import MAX_QUERY_DAYS, kalshi_window
 
 MAX_MARKET_DAYS = 70
@@ -41,24 +41,6 @@ def _plan(markets: list[str], start: date, end: date, now: datetime):
             yield market_id, first, last
 
 
-def _open_lake(approval: KalshiAzureApproval):
-    from dsc_datalake.storage.azure_blob_storage import AzureBlobStorage
-
-    settings = Settings.from_environment()
-    if settings.azure is None:
-        raise ValueError("Azure settings are required")
-    # First construct without a network probe; the Kalshi factory verifies the actual binding.
-    storage = AzureBlobStorage.from_settings(
-        settings.azure,
-        lock_timeout_seconds=settings.lock_timeout_seconds,
-        permit_redirects=False,
-        check_connection=False,
-    )
-    lake = kalshi_azure_lake(storage, approval=approval)
-    storage.check()
-    return lake
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -69,14 +51,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--start", type=_date, required=True, help="first UTC day (inclusive)")
     parser.add_argument("--end", type=_date, required=True, help="last UTC day (inclusive)")
-    parser.add_argument("--approved-account")
-    parser.add_argument("--approved-container")
-    parser.add_argument("--approved-prefix")
-    parser.add_argument("--approval-reference")
-    parser.add_argument("--approved-by")
-    parser.add_argument("--approved-on", type=_date)
     parser.add_argument(
-        "--execute", action="store_true", help="perform reads/capture; default is plan only"
+        "--execute",
+        action="store_true",
+        help="affirm provider and destination permission and perform capture (default: plan only)",
     )
     args = parser.parse_args(argv)
     try:
@@ -91,23 +69,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Dry run only: {len(windows)} cache windows planned; no API or storage accessed")
         return 0
 
-    approval_fields = {
-        "account": args.approved_account,
-        "container": args.approved_container,
-        "prefix": args.approved_prefix,
-        "approval_reference": args.approval_reference,
-        "approved_by": args.approved_by,
-        "approved_on": args.approved_on,
-    }
-    if not all(approval_fields.values()):
-        parser.error("--execute requires every Azure selector and approval field")
     try:
-        approval = KalshiAzureApproval(**approval_fields)
-        lake = _open_lake(approval)
+        lake = kalshi_lake()
     except Exception as error:
         # SDK exceptions can include credential-bearing URLs. Never echo them from this command.
         print(
-            f"Kalshi setup failed ({type(error).__name__}); no provider window was started",
+            f"Kalshi setup failed ({type(error).__name__}); check the explicitly authorized DataLake storage configuration. No provider window was started",
             file=sys.stderr,
         )
         return 1

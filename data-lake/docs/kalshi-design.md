@@ -9,26 +9,26 @@ private data, place orders, schedule work, or backfill anything. Cross-provider 
 separate reviewed mappings. Synthetic fixture coverage is not provider acceptance.
 
 Public availability is not a license. The [Kalshi Developer Agreement, §§1, 3, 3.1][terms]
-restricts API use and collection/storage and requires permission for sharing. A project's
-provider-specific written permission must permit the intended API use and exact Azure research
-storage. Use/edit the approval selector only after that review. The library records a nonsecret
-approval reference, reviewer and date, not a credential or a license. The separate website data
-terms are not a substitute for API permission. No account details or approval are bundled.
-The catalogue stays **Limited**; no permission for exporter/shared lake migration, redistribution,
-model training, bulk backfill, or automation is inferred.
+restricts collection/storage and requires permission for sharing. Obtain relevant API-use and
+storage permission before executing; an approval for a particular destination is not permission
+to write elsewhere. The separate website terms are not a substitute for API permission.
+The catalogue remains **Limited**; no permission for redistribution, model training, provider-wide
+backfill, or automated runs is inferred.
 
-No constructor defaults, environment settings, ordinary CLI, or equity calls enable Kalshi. The only real
-entry point is an explicit, dedicated lake bound to an already configured Azure Storage
-ContainerClient. It must use the literal canonical HTTPS Azure Blob endpoint, exact approved
-account/container, and exact dedicated prefix ending `_restricted_kalshi`. Its Azure SDK client
-requires standard verified TLS with redirects and secondary-host retries disabled so the approved selector is not rewritten.
-No default live example,
-credential or endpoint override is shipped. Generic lake copy rejects this subtree whether
-targeted directly or encountered under a parent, before writing any files. This is a library
-boundary; Azure RBAC and operators still control external Azure SDK/CLI access and exports.
+The adapter uses the ordinary DataLake Storage interface. It does not inspect the caller's IP,
+location, storage provider, account, container, endpoints, credentials or approval documents.
+Kalshi applies its own access controls. The ordinary DataLake and environment configuration do
+not automatically register the adapter; the explicit factory also refuses an implicit default
+storage fallback. Python callers can select an approved destination via `kalshi_lake(root=...)`,
+`kalshi_lake(storage=...)`, or standard DataLake configuration.
+
+Candles, observations, receipts and pins are kept under the reserved `_restricted_kalshi` subtree
+independent of the backend. The generic lake-copy helper refuses it whether targeted directly or
+seen under a parent, before writing any files. This is a library boundary, not protection against
+external storage tools or users with access to the backend.
 
 Synthetic fixtures run only in a disposable local lake, use distinct source identity, accept no
-transport/storage target, and never make HTTP or Azure calls.
+transport/storage target, and never make network calls.
 
 ## Identities and facts
 
@@ -69,19 +69,16 @@ transport/storage target, and never make HTTP or Azure calls.
   environment's approved proxy settings apply; redirects, auth/access denials, rate-limit
   responses, non-JSON and invalid packets fail without bypass or fabricated data.
 - Market metadata and candles publish in one revision per market key. Receipts capture exact
-  response bodies, request paths/parameters, HTTP status, observation times and the nonsecret
-  approval in force when captured, using the shared
+  response bodies, request paths/parameters, HTTP status and observation times using the shared
   receipt/hashing mechanism. No publication timestamp is assumed. Reads using `as_of` select
   locally retained commits (not provider point-in-time history); pins and receipts use existing
   current-plus-previous retention. A historical caller never fetches or joins current outcomes.
-  Renewing approval for the same selector changes subsequent audit envelopes, not cache identity;
-  it does not replay or rewrite an existing accepted day.
 - No raw real data is checked in. The test suite exercises public DataLake query/pin and
   offline replay paths with synthetic packets, cache windows/failures, schema, identity,
-  clock semantics, Azure binding, transport denial and copy protection without network use.
+  clock semantics, portable storage and cache reuse, transport denial and copy protection without network use.
 
-The separate bounded example runner plans without constructing Azure or making API calls. It
-cannot execute without all approved storage fields and an explicit execution flag. Execution
+The separate bounded example runner plans without opening storage or making API calls. It
+requires an explicit storage configuration and execution flag. Execution
 resumes via ordinary cache coverage and is not enabled or launched by this change.
 
 ## Primary references

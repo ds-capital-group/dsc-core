@@ -229,87 +229,44 @@ def test_very_recent_window_fails_closed(build):
     assert lake.get_kalshi_candles(MKT, DAY, DAY).empty
 
 
-def azure_selector(*, host, container="fake-lake", prefix="_restricted_kalshi", **options):
-    pytest.importorskip("azure.storage.blob")
-    from azure.storage.blob import ContainerClient
-
-    from dsc_datalake.storage.azure_blob_storage import AzureBlobStorage
-
-    return AzureBlobStorage(
-        ContainerClient(f"https://{host}", container, **{"permit_redirects": False, **options}),
-        prefix=prefix,
-    )
-
-
-def approval_fixture(**overrides):
-    from dsc_datalake import KalshiAzureApproval
-
-    return KalshiAzureApproval(
-        **{
-            "account": "fixtureaccount",
-            "container": "fake-lake",
-            "prefix": "_restricted_kalshi",
-            "approval_reference": "UNIT-TEST-ONLY",
-            "approved_by": "Synthetic Test",
-            "approved_on": date(2024, 1, 1),
-            **overrides,
-        }
-    )
-
-
-def test_real_factory_does_not_connect_at_registration_and_checks_actual_storage(
-    monkeypatch, tmp_path
-):
-    from dsc_datalake import LocalStorage, kalshi_azure_lake
+def test_real_factory_uses_explicit_generic_storage_without_api_call(monkeypatch, tmp_path):
+    from dsc_datalake import LocalStorage, Settings, kalshi_lake
     from dsc_datalake.sources import kalshi
-
-    storage = azure_selector(host="fixtureaccount.blob.core.windows.net")
+    from dsc_datalake.storage.copy import walk_files
 
     def no_network(*args, **kwargs):
-        pytest.fail("Registration or rejected query must not invoke a network client")
+        pytest.fail("Registration and offline miss must not contact Kalshi")
 
     monkeypatch.setattr(kalshi, "build_opener", no_network)
-    monkeypatch.setattr(storage.container, "list_blobs", no_network)
-    lake = kalshi_azure_lake(storage, approval=approval_fixture())
+    storage = LocalStorage(tmp_path)
+    with pytest.raises(ValueError, match="destination selected"):
+        kalshi_lake(settings=Settings())
+    lake = kalshi_lake(storage=storage)
     assert set(lake.list_datasets()["source"]) == {"kalshi"}
-    lake._cache.storage = LocalStorage(tmp_path)
-    with pytest.raises(ValueError, match="storage changed"):
+    with pytest.raises(CacheMissError):
         lake.get_kalshi_candles(MKT, DAY, DAY, cache="offline")
+    assert not list(walk_files(storage))
+    with pytest.raises(ValueError, match="namespace"):
+        lake.storage.write_bytes("../escape", b"no")
 
 
-@pytest.mark.parametrize(
-    "host,container,prefix",
-    [
-        ("otheraccount.blob.core.windows.net", "fake-lake", "_restricted_kalshi"),
-        ("fixtureaccount.blob.core.windows.net.example", "fake-lake", "_restricted_kalshi"),
-        ("fixtureaccount.blob.core.windows.net:444", "fake-lake", "_restricted_kalshi"),
-        ("fixtureaccount.blob.core.windows.net", "other-lake", "_restricted_kalshi"),
-        ("fixtureaccount.blob.core.windows.net", "fake-lake", "unapproved/_restricted_kalshi"),
-    ],
-)
-def test_reject_mismatched_azure_binding(host, container, prefix):
-    from dsc_datalake import kalshi_azure_lake
-
-    storage = azure_selector(host=host, container=container, prefix=prefix)
-    with pytest.raises(ValueError, match="does not match"):
-        kalshi_azure_lake(storage, approval=approval_fixture())
-
-
-def test_copy_rejects_walking_parent_and_direct_azure_prefix(tmp_path):
-    from dsc_datalake import LocalStorage, copy_storage
+def test_copy_rejects_ancestor_and_direct_generic_restricted_paths(tmp_path):
+    from dsc_datalake import LocalStorage, copy_storage, kalshi_lake
 
     source = LocalStorage(tmp_path / "source")
     target = LocalStorage(tmp_path / "target")
     source.write_bytes("ordinary/data", b"ordinary")
-    source.write_bytes("team/_restricted_kalshi/_revisions/raw.json", b"private")
+    source.write_bytes("_restricted_kalshi/_revisions/raw.json", b"restricted")
     with pytest.raises(PermissionError, match="no files"):
         copy_storage(source, target, overwrite=True)
     assert list(target.list_folders("")) == []
-    storage = azure_selector(host="fixtureaccount.blob.core.windows.net")
-    with pytest.raises(PermissionError, match="restricted Kalshi"):
-        copy_storage(storage, target)
-    with pytest.raises(PermissionError, match="restricted Kalshi"):
-        copy_storage(target, storage)
+    direct_local = LocalStorage(tmp_path / "source" / "_restricted_kalshi")
+    portable = kalshi_lake(storage=source).storage
+    for restricted in (direct_local, portable):
+        with pytest.raises(PermissionError, match="restricted Kalshi"):
+            copy_storage(restricted, target)
+        with pytest.raises(PermissionError, match="restricted Kalshi"):
+            copy_storage(target, restricted)
 
 
 @pytest.mark.parametrize("status", [302, 401, 403, 429, 503])
@@ -331,7 +288,7 @@ def test_public_get_never_redirects_or_retries_on_rejection(monkeypatch, status)
         return Opener()
 
     monkeypatch.setattr(kalshi, "build_opener", opener)
-    getter = kalshi._PublicGet(lambda: None)
+    getter = kalshi._PublicGet()
     with pytest.raises(SourceError, match=f"HTTP {status}"):
         getter.get("/historical/cutoff", {})
     assert len(received) == 1
@@ -422,67 +379,29 @@ def test_ambiguous_or_nonstandard_json_cannot_establish_coverage(payload):
             lake.get_kalshi_candles(MKT, DAY, DAY, cache="offline")
 
 
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"secondary_hostname": "unapproved.example", "retry_to_secondary": True},
-        {"secondary_hostname": "unapproved.example"},
-        {"retry_to_secondary": True},
-        {"permit_redirects": True},
-        {"connection_verify": False},
-        {"connection_verify": "/unreviewed/custom-ca.pem"},
-    ],
-)
-def test_reject_sdk_route_changes_even_with_canonical_primary(settings):
-    from dsc_datalake import kalshi_azure_lake
-
-    storage = azure_selector(host="fixtureaccount.blob.core.windows.net", **settings)
-    assert storage.container.url == "https://fixtureaccount.blob.core.windows.net/fake-lake"
-    with pytest.raises(ValueError, match="redirects and secondary retries disabled"):
-        kalshi_azure_lake(storage, approval=approval_fixture())
-
-
-def test_same_azure_selector_renewed_approval_keeps_cache_and_original_audit(monkeypatch, tmp_path):
-    from dsc_datalake import LocalStorage, Storage, kalshi_azure_lake
+def test_portable_storage_reopens_and_resumes_without_retrieval(monkeypatch, tmp_path):
+    from dsc_datalake import LocalStorage, kalshi_lake
     from dsc_datalake.sources import kalshi
     from dsc_datalake.storage.copy import walk_files
 
-    storage = azure_selector(host="fixtureaccount.blob.core.windows.net")
-    local = LocalStorage(tmp_path)
-    # All operations are redirected to pytest's local tmp directory; no real Azure/API traffic.
-    for name in Storage.__abstractmethods__:
-        monkeypatch.setattr(storage, name, getattr(local, name))
+    storage = LocalStorage(tmp_path)
     replies = {path: fixture(item) for path, item in routes([bar(live=True)]).items()}
     calls = []
 
     def fixture_only(self, path, params):
-        self.check_binding()
         calls.append(path)
         return replies[path]
 
     monkeypatch.setattr(kalshi._PublicGet, "get", fixture_only)
-    first = kalshi_azure_lake(storage, approval=approval_fixture())
+    first = kalshi_lake(storage=storage)
     assert len(first.get_kalshi_candles(MKT, DAY, DAY)) == 1
     assert len(calls) == 4
-    before = list(walk_files(local))
-    first_receipts = [p for p in before if p.endswith("/original.bin")]
-    assert len(first_receipts) == 1
-    first_body = local.read_bytes(first_receipts[0])
-    assert json.loads(first_body)["approval"]["reference"] == "UNIT-TEST-ONLY"
-    renewed = kalshi_azure_lake(
-        storage,
-        approval=approval_fixture(
-            approval_reference="RENEWED-FIXTURE", approved_on=date(2024, 3, 1)
-        ),
-    )
-    assert len(renewed.get_kalshi_candles(MKT, DAY, DAY)) == 1
+    data_paths = [p for p in walk_files(storage) if not p.startswith("_locks/")]
+    assert data_paths
+    assert all(p.startswith("_restricted_kalshi/") for p in data_paths)
+    assert any(p.endswith("/original.bin") for p in data_paths)
+    second = kalshi_lake(root=tmp_path)
+    assert len(second.get_kalshi_candles(MKT, DAY, DAY)) == 1
+    assert len(second.get_kalshi_market_observations(MKT, DAY, DAY, cache="offline")) == 1
     assert len(calls) == 4
-    assert list(walk_files(local)) == before
-    assert local.read_bytes(first_receipts[0]) == first_body
-    assert len(renewed.get_kalshi_candles(MKT, DAY, DAY, cache="refresh")) == 1
-    assert len(calls) == 8
-    assert {
-        json.loads(local.read_bytes(p))["approval"]["reference"]
-        for p in walk_files(local)
-        if p.endswith("/original.bin")
-    } == {"UNIT-TEST-ONLY", "RENEWED-FIXTURE"}
+    assert [p for p in walk_files(storage) if not p.startswith("_locks/")] == data_paths

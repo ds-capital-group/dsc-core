@@ -7,20 +7,6 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "examples" / "kalshi_backfill.py"
 BASIC = ["--market", "SYN-MARKET", "--start", "2024-01-01", "--end", "2024-01-08"]
-APPROVAL = [
-    "--approved-account",
-    "fixtureaccount",
-    "--approved-container",
-    "fake-lake",
-    "--approved-prefix",
-    "_restricted_kalshi",
-    "--approval-reference",
-    "TEST-ONLY",
-    "--approved-by",
-    "Synthetic Fixture",
-    "--approved-on",
-    "2024-01-01",
-]
 
 
 @pytest.fixture
@@ -30,7 +16,7 @@ def cli(monkeypatch):
     def unexpected(*_):
         pytest.fail("No network or Azure constructor may be reached here")
 
-    monkeypatch.setitem(main.__globals__, "_open_lake", unexpected)
+    monkeypatch.setitem(main.__globals__, "kalshi_lake", unexpected)
     return main
 
 
@@ -43,10 +29,16 @@ def test_default_dry_run_uses_no_network_or_storage(cli, capsys):
     ]
 
 
-def test_missing_approval_stops_before_open(cli):
-    with pytest.raises(SystemExit) as e:
-        cli(BASIC + ["--execute"])
-    assert e.value.code == 2
+def test_execute_propagates_missing_configuration_without_leaking_sdk_errors(
+    cli, monkeypatch, capsys
+):
+    def unconfigured():
+        raise ValueError("TEST_SENTINEL_SECRET")
+
+    monkeypatch.setitem(cli.__globals__, "kalshi_lake", unconfigured)
+    assert cli(BASIC + ["--execute"]) == 1
+    err = capsys.readouterr().err
+    assert "storage configuration" in err and "TEST_SENTINEL_SECRET" not in err
 
 
 def test_large_selection_stops_before_open(cli):
@@ -70,9 +62,18 @@ def test_execution_uses_normal_cache_and_reports_no_credentials(cli, monkeypatch
             assert cache == "offline"
             return [1]
 
-    monkeypatch.setitem(cli.__globals__, "_open_lake", lambda _: FakeLake())
-    assert cli(BASIC + APPROVAL + ["--execute"]) == 1
+    monkeypatch.setitem(cli.__globals__, "kalshi_lake", lambda: FakeLake())
+    assert cli(BASIC + ["--execute"]) == 1
     assert len(calls) == 2
     out = capsys.readouterr()
     assert "1 observed days, 2 stored candle rows" in out.out
     assert "Stopped at" in out.err and "TEST_SENTINEL_SECRET" not in out.err
+
+
+def test_help_has_no_backend_specific_arguments(cli, capsys):
+    with pytest.raises(SystemExit) as error:
+        cli(["--help"])
+    assert error.value.code == 0
+    help_text = capsys.readouterr().out.lower()
+    assert "--execute" in help_text
+    assert "azure" not in help_text and "--approval-reference" not in help_text

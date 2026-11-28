@@ -2343,9 +2343,9 @@ lake won't ask for those days again.
 
 ## Kalshi native minute candles
 
-The default lake does not register Kalshi. This adapter is limited to existing written permission
-for the exact dedicated Azure research-storage selector; public access by itself does not qualify.
-There is no enable-by-environment, default network example, production backfill or schedule.
+The default lake does not register Kalshi. The adapter can run from any machine with access to
+the provider and a supported DataLake backend. The operator must confirm API and destination
+storage rights before live use; the adapter does not validate credentials, locations or IPs.
 See [the Kalshi design and authorization boundary](kalshi-design.md) first.
 
 In a separately authorized Kalshi lake (or the isolated synthetic fixture lake),
@@ -2363,32 +2363,26 @@ provider availability. Only the existing current and previous revisions are reta
 
 ### Plan or resume an explicitly approved capture
 
-From the repository root, preview the exact requested ticks and completed UTC days without
-opening Azure or the provider API:
+From the repository root, preview the market tickers and completed UTC days without opening
+storage or the provider API:
 
 ```bash
 uv run --project data-lake python data-lake/examples/kalshi_backfill.py \
   --market "$MARKET_TICKER" --start "$START_UTC" --end "$END_UTC"
 ```
 
-After merge and separate approval to run, and only with reviewed API permission for the actual
-Azure account and dedicated prefix, supply all approval fields and explicitly enable execution:
+After merge and separate approval to run, configure the authorized destination through the
+normal DataLake environment/.env settings (with any existing backend optional dependencies).
+Then run the same command with `--execute` to affirm the necessary permission and perform capture.
+The command refuses an implicit fallback destination. Keep credentials in the normal backend
+configuration; do not put them on the command line. A provider denial stops the run.
 
 ```bash
-uv run --project data-lake --extra azure python data-lake/examples/kalshi_backfill.py \
-  --market "$MARKET_TICKER" --start "$START_UTC" --end "$END_UTC" \
-  --approved-account "$KALSHI_AZURE_ACCOUNT" \
-  --approved-container "$KALSHI_AZURE_CONTAINER" \
-  --approved-prefix "$KALSHI_AZURE_PREFIX" \
-  --approval-reference "$KALSHI_APPROVAL_REF" \
-  --approved-by "$KALSHI_APPROVED_BY" --approved-on "$KALSHI_APPROVED_ON" --execute
+uv run --project data-lake python data-lake/examples/kalshi_backfill.py \
+  --market "$MARKET_TICKER" --start "$START_UTC" --end "$END_UTC" --execute
 ```
 
-Keep credentials in the library's existing environment/.env Azure settings; never pass them on
-the command line. The actual Azure settings must name the same account, container and dedicated
-prefix in the approval fields. The approval reference must be opaque and nonsecret. Repeat
-`--market` for another explicit ticker (no discovery). The plan is at most 31 UTC days and 70
-market-days total; it groups requests in cache windows of at most seven days and fails on the
-first problem. Rerunning the same selection resumes from already accepted windows, without
-refreshing them. A successful run confirms accepted request windows, not full-minute coverage
-or independent data reconciliation.
+Repeat `--market` for another explicit ticker (no discovery). Each plan is limited to 31 UTC days
+and 70 market-days total, grouped into at most seven-day cache windows. The first failure stops
+the run. Rerunning the same selection resumes from accepted windows without refreshing them.
+A successful run confirms accepted request windows, not full-minute coverage or reconciliation.

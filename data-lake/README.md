@@ -666,5 +666,4 @@ These are planned as separate pieces of work:
 - An MCP server so AI agents can query the lake. Ingestion stays on demand.
 
 The optional [Kalshi minute-data adapter](docs/kalshi-design.md) is not registered by default.
-Use it only in an isolated synthetic fixture lake or with specific API and dedicated Azure
-research-storage permission. It does not start a live ingestion or backfill job.
+Use it only in an isolated synthetic fixture lake or with specific API and destination-storage permission. It does not start a live ingestion or backfill job.

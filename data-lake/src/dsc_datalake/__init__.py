@@ -70,10 +70,9 @@ from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.revisions import DataIntegrityError, HistoryUnavailableError
 from dsc_datalake.settings import AzureSettings, Settings, StorageConfigError
 from dsc_datalake.sources.kalshi import (
-    KalshiAzureApproval,
     KalshiResponse,
-    kalshi_azure_lake,
     kalshi_fixture_lake,
+    kalshi_lake,
 )
 from dsc_datalake.sources.source import (
     FetchRequest,
@@ -92,8 +91,7 @@ __all__ = [
     "kalshi_id",
     "KalshiResponse",
     "kalshi_fixture_lake",
-    "kalshi_azure_lake",
-    "KalshiAzureApproval",
+    "kalshi_lake",
     "CONVENTIONS",
     "FACTOR_VERSION",
     "PARSER_VERSION",

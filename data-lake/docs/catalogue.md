@@ -368,7 +368,6 @@ back to the expiry rule. Readiness stays Limited.
 
 The native Kalshi path is separate from NSE and is not loaded by default. It has synthetic
 fixture validation only and no claim of historical coverage, production provider reconciliation
-or case-wide usage rights. Live access is restricted to an explicitly reviewed scope and exact
-dedicated Azure research-storage selector, under the
+or case-wide usage rights. Live capture requires API and destination-storage permission under the
 [Kalshi Developer Agreement](https://kalshi-public-docs.s3.amazonaws.com/Kalshi-Developer-Agreement.pdf)
 and any applicable written permission. See the [adapter design](kalshi-design.md).

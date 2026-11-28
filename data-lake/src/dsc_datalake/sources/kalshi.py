@@ -1,4 +1,4 @@
-"""Bounded Kalshi minute and market observations; opt-in approved Azure or synthetic fixtures."""
+"""Bounded Kalshi minute and market observations; explicit storage or synthetic fixtures."""
 
 from __future__ import annotations
 
@@ -12,12 +12,13 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, DecimalException
 from http.client import HTTPException
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 from time import monotonic, sleep
 from typing import TYPE_CHECKING, Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import pandas as pd
@@ -32,7 +33,6 @@ from dsc_datalake.datasets.kalshi import (
     kalshi_id,
 )
 from dsc_datalake.sources.source import FetchRequest, FetchResult, Source, SourceError
-from dsc_datalake.storage.restricted import KALSHI_RESTRICTED_PREFIX
 
 KALSHI_API = "https://external-api.kalshi.com/trade-api/v2"
 MAX_QUERY_DAYS = 7
@@ -50,7 +50,8 @@ class KalshiResponse:
 
 if TYPE_CHECKING:
     from dsc_datalake.data_lake import DataLake
-    from dsc_datalake.storage.azure_blob_storage import AzureBlobStorage
+    from dsc_datalake.settings import Settings
+    from dsc_datalake.storage.storage import Storage
 
 
 type FixtureResponses = dict[str, KalshiResponse | tuple[KalshiResponse, ...]]
@@ -114,124 +115,32 @@ def kalshi_fixture_lake(
         yield lake
 
 
-@dataclass(frozen=True)
-class KalshiAzureApproval:
-    """Attest to existing written API/internal-research storage rights for one Azure selector.
+def kalshi_lake(
+    root: str | Path | None = None,
+    *,
+    settings: Settings | None = None,
+    storage: Storage | None = None,
+) -> DataLake:
+    """Create an explicit Kalshi lake on a caller-configured storage backend.
 
-    This value is not a license; review the permission externally before providing it.
-    Only public read/capture, internal storage and internal replay are supported here.
-    No credentials or complete permission documents may be used as the reference.
-    """
-
-    account: str
-    container: str
-    prefix: str
-    approval_reference: str
-    approved_by: str
-    approved_on: date
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.account, str) or not re.fullmatch(r"[a-z0-9]{3,24}", self.account):
-            raise ValueError("Kalshi approval requires an Azure Storage account name")
-        if not isinstance(self.container, str) or not re.fullmatch(
-            r"(?!.*--)[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", self.container
-        ):
-            raise ValueError("Kalshi approval requires an Azure container name")
-        parts = self.prefix.split("/") if isinstance(self.prefix, str) else []
-        if (
-            not parts
-            or parts[-1] != KALSHI_RESTRICTED_PREFIX
-            or any(p in (".", "..") or not re.fullmatch(r"[a-zA-Z0-9_.-]+", p) for p in parts)
-        ):
-            raise ValueError("Kalshi approval requires the exact dedicated restricted prefix")
-        if (
-            type(self.approved_on) is not date
-            or not isinstance(self.approved_by, str)
-            or not self.approved_by.strip()
-            or len(self.approved_by) > 100
-            or not isinstance(self.approval_reference, str)
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{2,79}", self.approval_reference)
-        ):
-            raise ValueError(
-                "Kalshi approval requires a reviewer, date and nonsecret approval reference"
-            )
-
-
-def _check_azure(storage: AzureBlobStorage, approval: KalshiAzureApproval) -> None:
-    from azure.core.pipeline.policies import RedirectPolicy
-    from azure.core.pipeline.transport import RequestsTransport
-    from azure.storage.blob import ContainerClient, ExponentialRetry, LinearRetry
-
-    from dsc_datalake.storage.azure_blob_storage import AzureBlobStorage
-
-    if type(storage) is not AzureBlobStorage or type(approval) is not KalshiAzureApproval:
-        raise ValueError("Kalshi requires an approved AzureBlobStorage selector")
-    client = storage.container
-    if type(client) is not ContainerClient:
-        raise ValueError("Kalshi requires a real Azure ContainerClient")
-    address = urlsplit(client.url)
-    if (
-        address.scheme != "https"
-        or address.netloc != f"{approval.account}.blob.core.windows.net"
-        or address.path.rstrip("/") != f"/{approval.container}"
-        or address.fragment
-        or client.account_name != approval.account
-        or client.container_name != approval.container
-        or storage.prefix != approval.prefix
-    ):
-        raise ValueError(
-            "Actual Azure endpoint, container or restricted prefix does not match Kalshi approval"
-        )
-    # ContainerClient.url is only the primary URI; Azure retry/redirect policies can
-    # otherwise write or read through a different hostname without changing that URI.
-    canonical = f"{approval.account}.blob.core.windows.net"
-    policies = [
-        getattr(runner, "_policy", runner)
-        for runner in getattr(client._pipeline, "_impl_policies", ())
-    ]
-    redirects = [p for p in policies if type(p) is RedirectPolicy]
-    retries = [p for p in policies if type(p) in (ExponentialRetry, LinearRetry)]
-    if (
-        client.primary_hostname != canonical
-        or client.secondary_hostname != f"{approval.account}-secondary.blob.core.windows.net"
-        or client.location_mode != "primary"
-        or len(redirects) != 1
-        or redirects[0].allow is not False
-        or len(retries) != 1
-        or retries[0].retry_to_secondary is not False
-        or type(client._pipeline._transport) is not RequestsTransport
-        or client._pipeline._transport.connection_config.verify is not True
-    ):
-        raise ValueError(
-            "Kalshi Azure client requires verified HTTPS with redirects and secondary retries disabled"
-        )
-
-
-def kalshi_azure_lake(storage: AzureBlobStorage, *, approval: KalshiAzureApproval) -> DataLake:
-    """Bind the read-only Kalshi adapter to a dedicated approved Azure research prefix only.
-
-    No API requests occur at construction. Default DataLake, environment configuration
-    and the CLI never enable Kalshi. This factory accepts no transport or endpoint override.
+    This library does not inspect the machine or determine provider/storage permissions;
+    the caller must independently obtain those before using online cache modes.
+    An implicit storage fallback is not permitted for this factory.
     """
     from dsc_datalake.data_lake import DataLake
     from dsc_datalake.settings import Settings
+    from dsc_datalake.storage.restricted import KalshiScopedStorage
 
-    _check_azure(storage, approval)
-    lake = DataLake(storage=storage, settings=Settings(), add_built_in_datasets=False)
-    if approval.approved_on > lake._clock().astimezone(UTC).date():
-        raise ValueError("Kalshi approval cannot be future dated")
-
-    def check_binding() -> None:
-        if (
-            lake.storage is not storage
-            or lake._cache.storage is not storage
-            or lake._cache.revisions.storage is not storage
-        ):
-            raise ValueError("Kalshi lake storage changed after approval binding")
-        _check_azure(storage, approval)
-
-    source = _KalshiSource(api=_PublicGet(check_binding), clock=lake._clock, approval=approval)
-    _register(lake, source)
+    if root is None and storage is None:
+        settings = settings or Settings.from_environment()
+        if not settings.storage_explicitly_configured:
+            raise ValueError(
+                "Kalshi requires a destination selected by normal DataLake configuration"
+            )
+    selected = DataLake(root=root, settings=settings, storage=storage, add_built_in_datasets=False)
+    scoped = KalshiScopedStorage(selected.storage)
+    lake = DataLake(settings=selected.settings, storage=scoped, add_built_in_datasets=False)
+    _register(lake, _KalshiSource(api=_PublicGet(), clock=lake._clock))
     return lake
 
 
@@ -249,16 +158,11 @@ _API_PATH = re.compile(
 class _PublicGet:
     """Only fixed-origin public GET; no account headers, redirects or retry on denial."""
 
-    def __init__(self, binding: Callable[[], None]):
-        self._binding = binding
+    def __init__(self):
         self._lock = Lock()
         self._next_at = 0.0
 
-    def check_binding(self) -> None:
-        self._binding()
-
     def get(self, path: str, params: Mapping[str, int | str]) -> KalshiResponse:
-        self.check_binding()
         if not _API_PATH.fullmatch(path):
             raise SourceError("Kalshi source refused an unapproved endpoint")
         if path.endswith("/candlesticks"):
@@ -562,40 +466,23 @@ def _register(lake: DataLake, source: _KalshiSource) -> None:
 class _KalshiSource(Source):
     parser_version = "kalshi-minute-1"
 
-    def __init__(
-        self, *, api: _Fixtures | _PublicGet, clock: Callable[[], datetime], approval=None
-    ):
+    def __init__(self, *, api: _Fixtures | _PublicGet, clock: Callable[[], datetime]):
         self._get = api
         self._clock = clock
-        self._approval = approval
         self.name = "kalshi_fixture" if type(api) is _Fixtures else "kalshi"
 
-    def check_binding(self) -> None:
-        if type(self._get) is _PublicGet:
-            self._get.check_binding()
-
     def settings(self) -> dict[str, Any]:
-        # Only semantic settings participate in current cache identity. Approval renewals
-        # alter the audit envelope of future captures, not the meaning of existing data.
         return {
-            "mode": "approved_azure_only" if self._approval else "synthetic_fixture_only",
+            "mode": "opt_in_capture" if self.name == "kalshi" else "synthetic_fixture_only",
             "api_contract": KALSHI_API,
             "period_minutes": 1,
         }
 
     def _capture_envelope(self, capture: _Capture) -> bytes:
-        contents = {"format": 1, "mode": self.settings()["mode"], "responses": capture.responses}
-        approval = self._approval
-        if approval is not None:
-            contents["approval"] = {
-                "reference": approval.approval_reference,
-                "reviewed_by": approval.approved_by,
-                "reviewed_on": approval.approved_on.isoformat(),
-                "storage_account": approval.account,
-                "storage_container": approval.container,
-                "storage_prefix": approval.prefix,
-            }
-        return json.dumps(contents, separators=(",", ":")).encode()
+        return json.dumps(
+            {"format": 1, "mode": self.settings()["mode"], "responses": capture.responses},
+            separators=(",", ":"),
+        ).encode()
 
     def fetch(self, request: FetchRequest) -> FetchResult:
         group = {KALSHI_MINUTE_CANDLES, KALSHI_MARKET_OBSERVATIONS}
@@ -610,7 +497,6 @@ class _KalshiSource(Source):
         if _id("market", ticker) != market_id:
             raise SourceError("Kalshi expects its canonical market identity")
 
-        self.check_binding()
         capture = _Capture(self._get, self._clock)
         candle_rows: list[dict] = []
         observations: list[dict] = []

@@ -1595,5 +1595,5 @@ and partitions by market key; Kalshi adds no minute-wide generalization to the c
 The two Kalshi datasets are one fetched-together group. Metadata observations must not be
 interpreted as market facts available as of the queried candle date. See `datasets/kalshi.py` for
 Arrow schemas and identity keys and `sources/kalshi.py` for schema normalization, routing,
-fixture transport, and gated Azure access. Reserved Azure subtree detection in `copy_storage`
+fixture transport, and portable storage. Reserved subtree detection in `copy_storage`
 runs before any copy, upholding the permission boundary even for parent-level migration.

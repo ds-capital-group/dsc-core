@@ -29,7 +29,11 @@ def copy_storage(
     head pointers with the source's, silently rolling back anything newer stored there.
     `overwrite=True` copies anyway, replacing every file with the same path.
     """
-    if any(is_kalshi_restricted(getattr(backend, "prefix", "")) for backend in (source, target)):
+    if any(
+        is_kalshi_restricted(str(getattr(backend, attribute, "")))
+        for backend in (source, target)
+        for attribute in ("prefix", "root")
+    ):
         raise PermissionError("copy_storage cannot copy to or from the restricted Kalshi subtree")
     files = list(_lake_files(source))
     if any(is_kalshi_restricted(path) for path in files):

@@ -3731,16 +3731,10 @@ class DataLake:
 
     def _find(self, name: str) -> tuple[Dataset, Source]:
         try:
-            member = self._datasets[name]
+            return self._datasets[name]
         except KeyError:
             known = ", ".join(sorted(self._datasets)) or "none"
             raise KeyError(f"No dataset called {name!r}. Known datasets: {known}") from None
-        if member[1].name == "kalshi":
-            from dsc_datalake.sources.kalshi import _KalshiSource
-
-            if type(member[1]) is _KalshiSource:
-                member[1].check_binding()
-        return member
 
     def _group(self, dataset: Dataset, source: Source) -> list[Dataset]:
         """The dataset, followed by the datasets that are fetched together with it."""
