@@ -35,7 +35,7 @@ def _plan(markets: list[str], start: date, end: date, now: datetime):
         raise ValueError("Use an ordered range of at most 31 UTC days and 70 market-days")
     for first_day in range(0, total_days, MAX_QUERY_DAYS):
         first = start + timedelta(days=first_day)
-        last = min(end, first + timedelta(days=MAX_QUERY_DAYS - 1))
+        last = first + timedelta(days=min((end - first).days, MAX_QUERY_DAYS - 1))
         first, last = kalshi_window(first, last, now)
         for market_id in market_ids:
             yield market_id, first, last
@@ -81,15 +81,31 @@ def main(argv: list[str] | None = None) -> int:
 
     for market_id, first, last in windows:
         try:
-            rows = lake.get_kalshi_candles(market_id, first, last, cache="normal")
-            observations = lake.get_kalshi_market_observations(
-                market_id, first, last, cache="offline"
+            rows, observations = lake.get_kalshi_window(market_id, first, last, cache="normal")
+            expected = {first + timedelta(days=n) for n in range((last - first).days + 1)}
+            observed_days = list(observations["date"].dt.date)
+            if len(observed_days) != len(expected) or set(observed_days) != expected:
+                raise ValueError("Kalshi reporting facts do not cover the requested dates")
+            actual = rows["date"].dt.date.value_counts().to_dict()
+            expected_counts = dict(
+                zip(observed_days, observations["provider_bar_count"], strict=True)
             )
-            statuses = observations["window_status"].value_counts()
-            days_with_rows = int(statuses.get("provider_rows", 0))
-            provider_empty_days = int(statuses.get("provider_empty", 0))
-            if days_with_rows + provider_empty_days != len(observations):
-                raise ValueError("Unrecognized provider window status")
+            actual_counts = {day: actual.get(day, 0) for day in expected}
+            if set(actual) - expected or expected_counts != actual_counts:
+                raise ValueError("Kalshi reporting facts do not match stored candle counts")
+            statuses = observations["window_status"]
+            if (
+                not statuses.eq(
+                    observations["provider_bar_count"].map(
+                        lambda count: "provider_rows" if count else "provider_empty"
+                    )
+                )
+                .fillna(False)
+                .all()
+            ):
+                raise ValueError("Unrecognized or inconsistent provider window status")
+            days_with_rows = int(statuses.eq("provider_rows").sum())
+            provider_empty_days = int(statuses.eq("provider_empty").sum())
         except Exception as error:
             # Stop on first failure; fully published earlier windows will be reused on repeat.
             print(

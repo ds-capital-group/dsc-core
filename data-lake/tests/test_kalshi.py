@@ -405,3 +405,21 @@ def test_portable_storage_reopens_and_resumes_without_retrieval(monkeypatch, tmp
     assert len(second.get_kalshi_market_observations(MKT, DAY, DAY, cache="offline")) == 1
     assert len(calls) == 4
     assert [p for p in walk_files(storage) if not p.startswith("_locks/")] == data_paths
+
+
+def test_window_companion_keeps_candle_revision_across_concurrent_refresh(build, monkeypatch):
+    replies = routes([bar(live=True)])
+    replies[LIVE] = [replies[LIVE], {"ticker": MKT, "candlesticks": []}]
+    lake, _ = build(replies)
+    retained = lake._cache.read_selection
+
+    def after_refresh(*args, **kwargs):
+        assert lake.get_kalshi_candles(MKT, DAY, DAY, cache="refresh").empty
+        return retained(*args, **kwargs)
+
+    monkeypatch.setattr(lake._cache, "read_selection", after_refresh)
+    rows, facts = lake.get_kalshi_window(MKT, DAY, DAY)
+    assert len(rows) == 1
+    assert facts.window_status.tolist() == ["provider_rows"]
+    assert facts.provider_bar_count.tolist() == [1]
+    assert lake.get_kalshi_candles(MKT, DAY, DAY, cache="offline").empty
