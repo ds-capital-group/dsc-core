@@ -667,3 +667,7 @@ These are planned as separate pieces of work:
 
 The optional [Kalshi minute-data adapter](docs/kalshi-design.md) is not registered by default.
 Use it only in an isolated synthetic fixture lake or with specific API and destination-storage permission. It does not start a live ingestion or backfill job.
+
+### Crypto market data
+
+See [the crypto pilot](docs/crypto.md) for the opt-in Binance, Bybit and Deribit capture command and limits.

@@ -2387,3 +2387,7 @@ and 70 market-days total, grouped into at most seven-day cache windows. The firs
 the run. Rerunning the same selection resumes from accepted windows without refreshing them.
 The output separates days with returned candles from valid provider-empty days. A successful run
 confirms accepted request windows, not full-minute coverage or reconciliation.
+
+### Opt-in crypto market data
+
+See [the crypto pilot](crypto.md) for identifiers, datasets, the capture command and offline reads.
