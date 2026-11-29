@@ -667,3 +667,9 @@ These are planned as separate pieces of work:
 
 The optional [Kalshi minute-data adapter](docs/kalshi-design.md) is not registered by default.
 Use it only in an isolated synthetic fixture lake or with specific API and destination-storage permission. It does not start a live ingestion or backfill job.
+
+## Binance Spot test utility
+
+The [isolated Spot pilot](docs/usage.md#binance-spot-pilot) tests one approved,
+fixed-window 15-minute capture. It is not a registered production dataset and
+does not enable derivatives or other venues.
