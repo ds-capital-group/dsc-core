@@ -38,8 +38,9 @@ from dsc_datalake.sources.crypto import crypto_lake
 
 start, end = date(2026, 10, 29), date(2026, 11, 28)
 lake = crypto_lake(root="./crypto-pilot", start=start, end=end)
-bars = lake.get("crypto_15m_candles", [crypto_id("binance", "spot", "BTCUSDT")],
-                start, end, cache="offline")
+bars = lake.get(
+    "crypto_15m_candles", [crypto_id("binance", "spot", "BTCUSDT")], start, end, cache="offline"
+)
 ```
 
 - `instrument_id` is `crypto:<exchange>:<product>:<native-symbol>`; the same symbol on two venues
