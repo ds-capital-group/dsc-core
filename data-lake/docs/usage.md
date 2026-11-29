@@ -2387,3 +2387,22 @@ and 70 market-days total, grouped into at most seven-day cache windows. The firs
 the run. Rerunning the same selection resumes from accepted windows without refreshing them.
 The output separates days with returned candles from valid provider-empty days. A successful run
 confirms accepted request windows, not full-minute coverage or reconciliation.
+
+## Binance Spot pilot
+
+This test utility covers only the approved UTC window
+`[2026-10-29, 2026-11-29)` and the BTC, ETH, SOL, BNB and XRP USDT spot pairs.
+Run it only if the specific venue approval covers this access and storage.
+From `data-lake/`:
+
+```sh
+uv run python scripts/binance_spot_pilot.py \
+  --isolated-root /path/to/isolated-crypto-lake \
+  --allow-approved-sample-download
+```
+
+Use a new, dedicated local directory. The utility never uses the production lake
+configuration. It returns 0 only after all five series are complete and the
+manifest can be read back. Exit 2 means a partial capture: use the printed run
+receipt to inspect coverage. A partial run does not replace the published
+manifest. No Bybit, perpetual, futures, funding or options data is downloaded.

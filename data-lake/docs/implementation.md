@@ -1597,3 +1597,18 @@ interpreted as market facts available as of the queried candle date. See `datase
 Arrow schemas and identity keys and `sources/kalshi.py` for schema normalization, routing,
 fixture transport, and portable storage. Reserved subtree detection in `copy_storage`
 runs before any copy, upholding the permission boundary even for parent-level migration.
+
+## Isolated Binance Spot capture
+
+`scripts/binance_spot_pilot.py` is not a registered source. It calls only the
+allowlisted public Spot candle endpoint and uses fixed half-open UTC windows of
+up to 1,000 bars. It rejects off-grid, duplicate, unclosed or out-of-range bars.
+This fixed historical test does not need a live server-time endpoint.
+The script stops on access and rate-limit responses and does not switch hosts.
+
+The pilot uses `LocalStorage` with no production configuration. It publishes a
+fresh, verified manifest only after all series pass, and keeps timestamped run
+receipts separately. Parquet files are content-addressed and read back; logical
+row hashes distinguish source corrections from physical encoding changes.
+Unreferenced objects from failed attempts are not published to readers.
+Tests use synthetic fixtures and make no external requests.
