@@ -1597,3 +1597,7 @@ interpreted as market facts available as of the queried candle date. See `datase
 Arrow schemas and identity keys and `sources/kalshi.py` for schema normalization, routing,
 fixture transport, and portable storage. Reserved subtree detection in `copy_storage`
 runs before any copy, upholding the permission boundary even for parent-level migration.
+
+### Crypto source and capture limits
+
+The opt-in crypto factory in sources/crypto.py registers datasets/crypto.py with standard per-key revisions, without enabling new built-ins. It uses fixed public endpoint origins, blocks redirects, and rejects short dense grids or empty sparse captures. A completed day is UTC midnight plus five minutes. Provider history is not availability at bar-close. See [crypto pilot](crypto.md) for schemas, execution, and provider caveats.

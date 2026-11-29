@@ -1901,6 +1901,122 @@
       "prohibited_uses": [
         "No unapproved capture or storage, no redistribution, export, model training, automation or bulk backfill."
       ]
+    },
+    {
+      "dataset_id": "crypto_15m_candles",
+      "title": "Crypto 15-minute trade candles",
+      "issue": "Crypto exchange onboarding",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "kind": "market_data",
+        "source": "Binance / Bybit / Deribit public market data where supported",
+        "source_capabilities": "Binance and Bybit spot and linear perpetuals; Binance active options and Deribit instrument trade history, candles only",
+        "market": "BTC, ETH, SOL, BNB and XRP, subject to venue listings",
+        "calendar": "UTC 24/7, completed days",
+        "schema": [
+          "instrument_id",
+          "date",
+          "effective_at",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "quote_volume",
+          "price_unit",
+          "volume_unit",
+          "trade_count",
+          "fetched_at"
+        ],
+        "schema_version": 1,
+        "keys": [
+          "instrument_id",
+          "date",
+          "effective_at"
+        ],
+        "units": "Native price and quantity denomination; funding rate is a signed fraction",
+        "coverage": null,
+        "frequency": "15m bars and native funding events",
+        "latency": null,
+        "effective_at": "Bar-open or funding event time in UTC",
+        "available_at": null,
+        "fetched_at": "Local ingestion time; not provider publication",
+        "revision": "Latest plus previous per instrument/dataset",
+        "snapshot": "Standard retained DataLake revision",
+        "lineage": "Native identifier, requested days, adapter tables and endpoint routes",
+        "license": null,
+        "cost": null,
+        "quality_status": "Offline adapter fixtures; live coverage must be validated per instrument",
+        "storage": "Explicit caller-selected DataLake storage",
+        "consumer_api": "dsc_datalake.sources.crypto.crypto_lake then DataLake.get",
+        "price_basis": "Native trade prices or native funding; no mark/index substitution",
+        "missing_data_policy": "Dense candles require exact UTC grid; sparse data observed only; no empty/failed capture or interpolation",
+        "fetch_policy": "on_demand"
+      },
+      "acceptance": [
+        "Validate window, provider permissions, native identity, data quality and independent live reconciliation before promotion."
+      ],
+      "evidence": {
+        "quality_checks": "tests/test_crypto_lake.py"
+      },
+      "prohibited_uses": [
+        "No unapproved capture, bulk backfill, redistribution, or use as executable option quotes."
+      ]
+    },
+    {
+      "dataset_id": "crypto_perpetual_funding",
+      "title": "Crypto USDT perpetual realized funding",
+      "issue": "Crypto exchange onboarding",
+      "status": "Limited",
+      "metadata": {
+        "owner": null,
+        "kind": "market_data",
+        "source": "Binance / Bybit / Deribit public market data where supported",
+        "source_capabilities": "Binance and Bybit spot and linear perpetuals; Binance active options and Deribit instrument trade history, candles only",
+        "market": "BTC, ETH, SOL, BNB and XRP, subject to venue listings",
+        "calendar": "UTC 24/7, completed days",
+        "schema": [
+          "instrument_id",
+          "date",
+          "effective_at",
+          "rate",
+          "fetched_at"
+        ],
+        "schema_version": 1,
+        "keys": [
+          "instrument_id",
+          "date",
+          "effective_at"
+        ],
+        "units": "Native price and quantity denomination; funding rate is a signed fraction",
+        "coverage": null,
+        "frequency": "15m bars and native funding events",
+        "latency": null,
+        "effective_at": "Bar-open or funding event time in UTC",
+        "available_at": null,
+        "fetched_at": "Local ingestion time; not provider publication",
+        "revision": "Latest plus previous per instrument/dataset",
+        "snapshot": "Standard retained DataLake revision",
+        "lineage": "Native identifier, requested days, adapter tables and endpoint routes",
+        "license": null,
+        "cost": null,
+        "quality_status": "Offline adapter fixtures; live coverage must be validated per instrument",
+        "storage": "Explicit caller-selected DataLake storage",
+        "consumer_api": "dsc_datalake.sources.crypto.crypto_lake then DataLake.get",
+        "price_basis": "Native trade prices or native funding; no mark/index substitution",
+        "missing_data_policy": "Dense candles require exact UTC grid; sparse data observed only; no empty/failed capture or interpolation",
+        "fetch_policy": "on_demand"
+      },
+      "acceptance": [
+        "Validate window, provider permissions, native identity, data quality and independent live reconciliation before promotion."
+      ],
+      "evidence": {
+        "quality_checks": "tests/test_crypto_lake.py"
+      },
+      "prohibited_uses": [
+        "No unapproved capture, bulk backfill, redistribution, or use as executable option quotes."
+      ]
     }
   ]
 }

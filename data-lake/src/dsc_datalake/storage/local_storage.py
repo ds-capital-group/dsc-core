@@ -37,7 +37,8 @@ class LocalStorage(Storage):
         self._write_safely(path, lambda file: file.write(data))
 
     def read_table(self, path: str) -> pa.Table:
-        return pq.read_table(self._full_path(path))
+        with self._full_path(path).open("rb") as file:
+            return pq.read_table(file)
 
     def write_table(self, path: str, table: pa.Table) -> None:
         self._write_safely(path, lambda file: pq.write_table(table, file))
@@ -82,6 +83,17 @@ class LocalStorage(Storage):
         full_path = (self.root / path).resolve()
         if not full_path.is_relative_to(self.root):
             raise ValueError(f"Path {path!r} points outside the storage folder")
+        if os.name == "nt":
+            # Revisions and atomic temporary files can exceed legacy MAX_PATH.
+            # Add the namespace only after resolving and checking containment.
+            backslash = chr(92)
+            prefix = backslash * 2 + "?" + backslash
+            native = str(full_path)
+            if native.startswith(prefix):
+                return full_path
+            if native.startswith(backslash * 2):
+                return Path(prefix + "UNC" + backslash + native[2:])
+            return Path(prefix + native)
         return full_path
 
     def _write_safely(self, path: str, write: Callable[[IO[bytes]], Any]) -> None:

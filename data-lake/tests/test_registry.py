@@ -14,8 +14,9 @@ def test_inventory_covers_every_onboarding_ticket():
     assert {e.issue for e in entries.values()} == {f"DSC-{n}" for n in range(27, 42)} | {
         "DSC-47",
         "Kalshi minute-data design",
+        "Crypto exchange onboarding",
     }
-    assert len(entries) == 28
+    assert len(entries) == 30
     assert {e.metadata["fetch_policy"] for e in entries.values()} == {"on_demand"}
     assert not any(e.status == "Ready" for e in entries.values())
 
@@ -193,3 +194,17 @@ def test_malformed_catalogues_are_rejected(tmp_path, mutation):
     path.write_text(json.dumps(document))
     with pytest.raises(ValueError):
         load_registry(path)
+
+
+def test_crypto_entries_stay_limited_and_match_opt_in_datasets():
+    from dsc_datalake.datasets.crypto import crypto_15m_candles, crypto_perpetual_funding
+
+    entries = load_registry()
+    for dataset in (crypto_15m_candles, crypto_perpetual_funding):
+        entry = entries[dataset.name]
+        assert entry.status == "Limited"
+        assert entry.evidence["quality_checks"] == "tests/test_crypto_lake.py"
+        assert entry.metadata["schema"] == dataset.stored_schema.names
+        assert entry.metadata["keys"] == dataset.unique_columns
+        assert entry.metadata["coverage"] is None
+        assert entry.prohibited_uses
