@@ -226,10 +226,12 @@ def _fed_range(source: Evidence):
         + _RATE
         + r")\s+(?:percent|per cent)"
     )
+    # Statements record dissent separately; a dissenter's preferred range is not policy.
+    operative_text = re.split(r"\bVoting (?:for|against)\b", source.text, maxsplit=1, flags=re.I)[0]
     low, high = _single(
         [
             (_rate(low_text), _rate(high_text))
-            for low_text, high_text in re.findall(pattern, source.text, re.I)
+            for low_text, high_text in re.findall(pattern, operative_text, re.I)
         ],
         "Fed target range",
     )

@@ -45,7 +45,7 @@ def main() -> None:
     links = fed_calendar_links(fetch(CALENDAR), start=args.start, end=args.end)
     if not links:
         raise ValueError("no matching official Fed archive links")
-    accepted, failures = [], []
+    accepted, failures, excluded = [], [], []
     for link in links:
         kind, url = link["kind"], link["url"]
         try:
@@ -57,6 +57,12 @@ def main() -> None:
             except FileExistsError:
                 if evidence_path.read_bytes() != document.raw:
                     raise ValueError("conflicting evidence bytes") from None
+            if (
+                url.endswith("/monetary20250822a.htm")
+                and "Longer-Run Goals and Monetary Policy Strategy" in document.text
+            ):
+                excluded.append({"url": url, "reason": "policy framework, not a rate decision"})
+                continue
             parse = fed_statement if kind == "fed-statement" else fed_implementation
             accepted.append(parse(document))
         except (subprocess.CalledProcessError, ValueError) as error:
@@ -75,6 +81,7 @@ def main() -> None:
             for series in sorted({row["series"] for row in accepted})
         },
         "public_vintages_verified": 0,
+        "excluded": excluded,
         "failures": failures,
     }
     (args.out / "coverage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

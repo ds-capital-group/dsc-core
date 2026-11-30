@@ -92,6 +92,16 @@ class PolicySourceTests(unittest.TestCase):
         )
         self.assertEqual(fed_statement(source)["value"], {"low_pct": 3.75, "high_pct": 4})
 
+    def test_fed_dissent_is_not_policy(self):
+        source = Evidence(
+            FED + "20241218a.htm",
+            b"<p>December 18, 2024</p><p>For release at 2:00 p.m. EST</p>"
+            b"<p>lower the target range for the federal funds rate by 1/4 percentage point "
+            b"to 4-1/4 to 4-1/2 percent.</p><p>Voting against the action was a member "
+            b"who preferred the target range for the federal funds rate at 4-1/2 to 4-3/4 percent.",
+        )
+        self.assertEqual(fed_statement(source)["value"], {"low_pct": 4.25, "high_pct": 4.5})
+
     def test_fed_in_place_correction_cannot_inherit_old_clock(self):
         source = Evidence(
             FED + "20260916a.htm",
