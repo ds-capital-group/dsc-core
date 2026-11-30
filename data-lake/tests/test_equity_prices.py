@@ -183,16 +183,23 @@ def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http
     assert unknown["source_availability_basis"].item() == "unknown"
     assert unknown["lake_committed_at"].notna().all()
     with pytest.raises(SourceAvailabilityUnknownError):
-        make().get_equity_prices("ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z")
+        make().get_equity_prices(
+            "ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z",
+            replay="assume_original",
+        )
     flagged = make().get_equity_prices(
-        "ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z", on_unresolved="flag"
+        "ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z",
+        replay="assume_original", on_unresolved="flag"
     )
     assert flagged["known_at_status"].item() == "source_availability_unknown"
     lake = make(publication_rule())
     known = lake.get_equity_prices("ACME", WEEK[0], WEEK[0])
     assert known["source_available_at"].item() == pd.Timestamp("2024-07-03 18:30", tz=UTC)
     assert known.attrs["evidence_facts"].keys() == {"pub_rule"}
-    early = lake.get_equity_prices("ACME", WEEK[0], WEEK[0], known_at="2024-07-03T18:00:00Z")
+    early = lake.get_equity_prices(
+        "ACME", WEEK[0], WEEK[0], known_at="2024-07-03T18:00:00Z",
+        replay="assume_original",
+    )
     assert early.empty
 
 
@@ -547,8 +554,37 @@ def test_known_at_drops_factors_whose_inputs_were_not_public(make, http):
         adjust="split_adjusted",
         anchor=WEEK[2],
         known_at=moment,
+        replay="assume_original",
         on_unresolved="flag",
         on_unverified_coverage="flag",
     )
     assert frame["date"].max() <= pd.Timestamp(WEEK[1])
     assert frame["adj_close"].tolist() == frame["close"].tolist()
+
+
+def test_known_at_uses_the_archive_vintage_committed_by_cutoff(make, http, clock):
+    day = WEEK[0]
+    lake = make(publication_rule())
+    serve_session(http, day, [bar("ACME", 10.0)])
+    lake.get_equity_prices("ACME", day, day)
+    before_correction = clock()
+    clock.advance(days=10)
+    serve_session(http, day, [bar("ACME", 12.0)])
+    assert lake.get_equity_prices("ACME", day, day, cache="refresh")["close"].item() == 12.0
+    earlier = lake.get_equity_prices("ACME", day, day, known_at=before_correction)
+    assert earlier["close"].item() == 10.0
+    assert earlier["known_at_status"].item() == "observed"
+    assert earlier["replay_available_at"].item() <= before_correction
+    assert earlier["source_available_at"].isna().all()
+    later = lake.get_equity_prices("ACME", day, day, known_at=clock())
+    assert later["close"].item() == 12.0
+
+
+def test_known_at_cannot_invent_a_pre_capture_archive(make, http):
+    day = WEEK[0]
+    lake = make(publication_rule())
+    serve_session(http, day, [bar("ACME", 12.0)])
+    lake.get_equity_prices("ACME", day, day)
+    cutoff = "2024-07-04T12:00:00Z"
+    with pytest.raises(HistoryUnavailableError):
+        lake.get_equity_prices("ACME", day, day, known_at=cutoff)

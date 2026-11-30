@@ -1167,6 +1167,7 @@ class DataLake:
         series_priority: Iterable[str] = SERIES_PRIORITY,
         anchor: str | date | None = None,
         known_at: str | datetime | None = None,
+        replay: str = "observed",
         reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
         on_unresolved: str = "raise",
         on_unverified_coverage: str = "raise",
@@ -1180,8 +1181,12 @@ class DataLake:
         follows `series_priority`; `lineage_id` ties ISIN changes approved as one security.
         `source_available_at` is when NSE published the session file under the approved
         publication rule (unknown otherwise); `lake_committed_at` is when this lake stored it.
-        With `known_at`, bars and factors not provably public then are left out, and unknown
-        times raise SourceAvailabilityUnknownError (or are labelled with on_unresolved="flag").
+        With `known_at`, default `replay="observed"` reads only raw archived vintages
+        already committed to this lake by the cutoff, without modern identity overlays.
+        Missing historical revisions fail by default. For legacy diagnostics only,
+        `replay="assume_original"` evaluates source publication rules on the selected
+        archive without proving that its bytes predate the cutoff. That mode is not
+        point-in-time safe when archive revisions or identity evidence can change.
 
         `adjust` is "none" or a convention ("split_adjusted", "special_dividend_adjusted",
         "total_return"), anchored at `anchor` (default: each query's last bar). Adjusted rows
@@ -1200,6 +1205,15 @@ class DataLake:
                 raise ValueError(f"{name} must be 'raise' or 'flag'")
         if on_error not in ("raise", "skip"):
             raise ValueError("on_error must be 'raise' or 'skip'")
+        if replay not in {"observed", "assume_original"}:
+            raise ValueError("replay must be 'observed' or 'assume_original'")
+        moment = to_utc(known_at) if known_at is not None else None
+        observed = moment is not None and replay == "observed"
+        if observed and (adjust != "none" or snapshot_id is not None or cache == "refresh"):
+            raise ValueError(
+                "Observed equity replay supports raw prices only and cannot refresh or "
+                "override the cutoff with a snapshot"
+            )
         check_identifiers(identifiers, by)
         priority = tuple(normalize_series(tuple(series_priority)))
         terms = list(reviewed_terms)
@@ -1218,8 +1232,9 @@ class DataLake:
             probe_unknown_weekends=False,
             cache="offline" if snapshot_id else cache,
             snapshot_id=price_pin,
-            as_of=None,
+            as_of=moment if observed else None,
             evidence=evidence,
+            native_identity_only=observed,
         )
         sessions = run["sessions"]
         failed = sessions[sessions["file_status"].isin(FAILED_STATUSES)]
@@ -1233,17 +1248,27 @@ class DataLake:
                 f"before 22-Jun-2011) and no approved alias names {sorted(set(no_isin['query']))}"
                 "; pass on_unresolved='flag' to keep those rows labelled unresolved"
             )
-        lineages = security_lineages(evidence)
+        lineages = [] if observed else security_lineages(evidence)
         table = lineage_table(lineages)
         bars = run["bars"]
         if on_unresolved == "raise":
             check_identity(bars, run["by"], table, unresolved_option="on_unresolved='flag'")
         bars = select_series(bars, priority)
         bars = bridge_lineages(add_identity_columns(bars, table), table)
-        bars, used = add_source_times(bars, evidence)
-        used |= run["used_facts"]
-        moment = to_utc(known_at) if known_at is not None else None
-        bars = apply_known_at(bars, moment, on_unresolved)
+        used = set(run["used_facts"])
+        if observed:
+            observed_at = pd.to_datetime(bars["available_at"], utc=True)
+            bars = bars.assign(
+                source_available_at=pd.to_datetime([None] * len(bars), utc=True),
+                source_availability_basis="unknown",
+                lake_committed_at=observed_at,
+                replay_available_at=observed_at,
+                known_at_status="observed",
+            )
+        else:
+            bars, publication_facts = add_source_times(bars, evidence)
+            used.update(publication_facts)
+            bars = apply_known_at(bars, moment, on_unresolved)
         skipped = sorted(str(d.date()) for d in failed["date"])
         bars = flag_after_skipped(bars, failed["date"])
         ledger_symbols: list[str] = []
@@ -1290,6 +1315,7 @@ class DataLake:
         bars = bars.reset_index(drop=True)
         bars.attrs.update(
             dsc_frame=EQUITY_PRICES,
+            replay=replay if moment is not None else None,
             price_basis="raw" if adjust == "none" else "lake_adjusted",
             adjust=adjust,
             evidence_digest=evidence.digest,
@@ -1556,6 +1582,7 @@ class DataLake:
         as_of,
         strict_calendar=True,
         evidence: EquityEvidence | None = None,
+        native_identity_only: bool = False,
     ) -> dict:
         """Plan every day, read or fetch its session file, and match the identifiers.
 
@@ -1569,10 +1596,10 @@ class DataLake:
         queries = normalize_identifiers(identifiers, by)
         selected = normalize_series(series)
         evidence = evidence or self.equity_evidence
-        sessions_reviewed = session_facts(evidence)
+        sessions_reviewed = {} if native_identity_only else session_facts(evidence)
         aliases = [
             a
-            for a in identity_aliases(evidence)
+            for a in ([] if native_identity_only else identity_aliases(evidence))
             if (a.symbol if by == "symbol" else a.isin if by == "isin" else security_id(a.isin))
             in queries
         ]
@@ -2068,6 +2095,7 @@ class DataLake:
         cache: str = "normal",
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
+        known_at: str | datetime | None = None,
     ) -> pd.DataFrame:
         """Official daily NSE futures and options bars for [start, end], one row per contract
         and session, including contracts that have since expired.
@@ -2080,7 +2108,23 @@ class DataLake:
         multiplier, tick, settlement method, last trading date) from that session's prior
         contract master; `resolve_underlying` (default True there) controls the CM lookup of
         stock underlyings. A failed file raises; see docs/usage.md for every column.
+
+        `known_at` is a timezone-aware observed-lake cutoff, not exchange release time.
+        It selects a retained revision committed by that cutoff (or an earlier `as_of`),
+        then admits only proven completed sessions. An unavailable revision raises
+        HistoryUnavailableError. It cannot be combined with spec joins or snapshot IDs.
+        It does not assign a historical release time to a newly backfilled file.
         """
+        moment = to_utc(known_at) if known_at is not None else None
+        if moment is not None:
+            if with_specs:
+                raise ValueError("known_at is not supported with with_specs=True")
+            if snapshot_id is not None:
+                raise ValueError("known_at cannot be combined with snapshot_id")
+            if as_of is None:
+                as_of = moment
+            elif to_utc(as_of) > moment:
+                raise ValueError("as_of cannot be later than known_at")
         if resolve_underlying is not None and not with_specs:
             raise ValueError("resolve_underlying applies only with with_specs=True")
         first, last = to_date(start), to_date(end)
@@ -2105,6 +2149,13 @@ class DataLake:
                 "don't count, and none is guessed"
             )
         bars = _filter_fo(bars, instrument, expiry, option_type, strike)
+        if moment is not None:
+            known = (
+                bars["availability_basis"].eq("lake_commit")
+                & bars["available_at"].le(moment)
+                & bars["session_close_utc"].le(moment)
+            )
+            bars = bars.loc[known.fillna(False)]
         if with_specs:
             bars = self._fo_join_specs(
                 bars, run, resolve_underlying=resolve_underlying is not False

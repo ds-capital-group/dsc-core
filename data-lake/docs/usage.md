@@ -402,7 +402,7 @@ same = lake.get_equity_prices(
 ```
 
 `get_equity_prices(identifiers, start, end, *, adjust="none", by="symbol",
-series_priority=("EQ", "BE", "BZ"), anchor=None, known_at=None, reviewed_terms=(),
+series_priority=("EQ", "BE", "BZ"), anchor=None, known_at=None, replay="observed", reviewed_terms=(),
 on_unresolved="raise", on_unverified_coverage="raise", cache="normal", on_error="raise",
 snapshot_id=None)` is the canonical equity price contract. It reads the official NSE session
 files described in the next section, and adds:
@@ -418,12 +418,16 @@ files described in the next section, and adds:
   `on_unresolved="flag"`). `lineage_id` ties ISINs an approved lineage fact joins (e.g. a
   face-value split that changed the ISIN); a symbol whose ISIN changed without one raises.
   `pre_event_instrument_id` and `post_event_instrument_id` are the bar's own instrument.
-- **Times.** `source_available_at` is when NSE published the session file under the
-  approved publication rule, with `source_availability_basis`; outside it, it is null and
-  the basis is `unknown`. `lake_committed_at` is when this lake stored the file. With
-  `known_at`, rows not yet public are left out; unknown times raise
-  `SourceAvailabilityUnknownError` unless `on_unresolved="flag"` (then `known_at_status`
-  labels them). The lake's download time is never used as a publication time.
+- **Exact observed replay.** Set timezone-aware `known_at`. The default
+  `replay="observed"` selects the archive revision already committed by that cutoff
+  and exposes its `replay_available_at`. It never refreshes or applies current
+  identity overlays. It supports raw prices only, not adjustments or pinned overrides.
+  Missing or expired vintages do not become today's archive. This is not a claim
+  about when the exchange first published those bytes.
+- **Publication diagnostics.** Without a cutoff, publication-rule estimates can
+  still be inspected. With a cutoff, `replay="assume_original"` explicitly opts into
+  applying those session-level estimates to the selected archive, even when its
+  exact release time or version is unproved. Do not use it for strict backtests.
 - **Adjustment.** `adjust` is `"none"` or a convention. Adjusted calls add `adj_open` to
   `adj_volume`, `price_factor`, `volume_factor`, `continuity_break`, `factor_available_at`,
   `anchor_date` and `convention`, using NSE ledger factors plus approved reviewed terms and

@@ -1240,3 +1240,42 @@ def test_counts_up_to_int64_stay_exact_through_parsing_and_bars():
     assert bar.change_in_oi_contracts == 2**53 + 1
     with pytest.raises(InvalidArchiveError):  # beyond int64: rejected, never wrapped
         udiff([NIFTY_OCT.but(oi=str(2**63))])
+
+
+def test_known_at_excludes_same_day_and_late_backfill_for_futures_and_options(fo_lake, http, clock):
+    day = "2024-10-25"
+    serve_fo_session(http, day, [NIFTY_OCT, NIFTY_CALL])
+    historical = fo_lake.get_fo_prices("NIFTY", day, day)
+    assert set(historical["instrument"]) == {"FUTIDX", "OPTIDX"}
+    for early in (
+        f"{day}T15:30:00+05:30",
+        "2024-10-28T09:15:00+05:30",
+        pd.Timestamp(clock()) - pd.Timedelta(microseconds=1),
+    ):
+        with pytest.raises(HistoryUnavailableError):
+            fo_lake.get_fo_prices("NIFTY", day, day, known_at=early)
+    pd.testing.assert_frame_equal(
+        historical,
+        fo_lake.get_fo_prices("NIFTY", day, day, known_at=clock()),
+    )
+    with pytest.raises(ValueError, match="timezone-aware"):
+        fo_lake.get_fo_prices("NIFTY", day, day, known_at=day)
+    with pytest.raises(ValueError, match="with_specs"):
+        fo_lake.get_fo_prices("NIFTY", day, day, known_at=clock(), with_specs=True)
+
+
+def test_known_at_does_not_read_a_later_corrected_bar(fo_lake, http):
+    day = OCT_WEEK[0]
+    serve_sessions(http, OCT_WEEK[:1])
+    original = fo_lake.get_fo_prices("NIFTY", day, day)
+    cutoff = original["available_at"].max()
+    correct(http, "10.50")
+    corrected = fo_lake.get_fo_prices("NIFTY", day, day, cache="refresh")
+    assert corrected.set_index("contract_key").loc[NIFTY_OCT_KEY, "close"] == 10.5
+    pd.testing.assert_frame_equal(
+        original, fo_lake.get_fo_prices("NIFTY", day, day, known_at=cutoff)
+    )
+    with pytest.raises(ValueError, match="later than known_at"):
+        fo_lake.get_fo_prices("NIFTY", day, day, as_of=corrected["available_at"].max(), known_at=cutoff)
+    with pytest.raises(ValueError, match="snapshot_id"):
+        fo_lake.get_fo_prices("NIFTY", day, day, snapshot_id="not-read", known_at=cutoff)
