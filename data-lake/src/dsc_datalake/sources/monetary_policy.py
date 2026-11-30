@@ -46,7 +46,7 @@ class _Body(HTMLParser):
     @property
     def value(self):
         text = " ".join(self.parts)
-        text = text.replace("–", "-").replace("—", "-").replace("−", "-")
+        text = text.replace("–", "-").replace("—", "-").replace("−", "-").replace(chr(0x2011), "-")
         return re.sub(r"\s+", " ", text).strip()
 
 
@@ -219,7 +219,8 @@ def _fed_release(source: Evidence, day: date):
 
 def _fed_range(source: Evidence):
     pattern = (
-        r"target range (?:for the federal funds rate )?(?:to|at|of) ("
+        r"target range (?:for the federal funds rate )?"
+        r"(?:by [0-9/]+ percentage points? )?(?:to|at|of) ("
         + _RATE
         + r")\s+(?:to|-)\s+("
         + _RATE

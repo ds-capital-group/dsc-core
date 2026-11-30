@@ -81,6 +81,17 @@ class PolicySourceTests(unittest.TestCase):
         self.assertEqual(row["effective_date"], "2025-04-09")
         self.assertEqual(row["published_at"], "2025-04-09T18:30:00+00:00")
 
+    def test_fed_rate_change_wording_and_nonbreaking_hyphen(self):
+        source = Evidence(
+            FED + "20260916a.htm",
+            (
+                b"<p>September 16, 2026</p><p>For release at 2:00 p.m. EDT</p>"
+                b"<p>raise the target range for the federal funds rate by 1/4 percentage point "
+                b"to 3&#8209;3/4 to 4 percent</p>"
+            ),
+        )
+        self.assertEqual(fed_statement(source)["value"], {"low_pct": 3.75, "high_pct": 4})
+
     def test_fed_in_place_correction_cannot_inherit_old_clock(self):
         source = Evidence(
             FED + "20260916a.htm",
