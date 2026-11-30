@@ -17,7 +17,7 @@ from fake_source import (
     expected_values,
 )
 
-from dsc_datalake import FetchFailedError
+from dsc_datalake import FetchFailedError, PriceQualityError
 from dsc_datalake.storage.folder_names import to_folder_name
 
 
@@ -36,6 +36,43 @@ def lake(make_lake, source):
 
 def get_apples(lake, dataset="daily_values", start="2025-01-01", end="2025-01-05", **options):
     return lake.get(dataset, keys="apple", start=start, end=end, **options)
+
+
+def test_strict_equity_price_quality_refuses_an_explicitly_skipped_open_session(make_lake, clock):
+    from corporate_action_fixtures import FakeHttp
+    from nse_equity_fixtures import CalendarFiles, bar, equity_lake, serve_session
+
+    http = FakeHttp()
+    lake = equity_lake(make_lake, clock, http, CalendarFiles())
+    serve_session(http, "2024-07-03", [bar("ACME", 10)])
+    args = ("ACME", "2024-07-03", "2024-07-04")
+    flagged = lake.get_equity_prices(*args, on_error="skip", price_quality="flag")
+    assert flagged["backtest_eligible"].tolist() == [True]
+    assert flagged.attrs["session_gaps"] == {"2024-07-04": "archive_missing_open"}
+    with pytest.raises(PriceQualityError, match="2024-07-04.*archive_missing_open"):
+        lake.get_equity_prices(*args, on_error="skip", price_quality="strict")
+
+
+def test_skip_cannot_discard_observed_bars_on_a_conflicting_closure(make_lake, clock):
+    from corporate_action_fixtures import FakeHttp
+    from nse_calendar_fixtures import TRADING_2024, master_json
+    from nse_equity_fixtures import CalendarFiles, bar, equity_lake, serve_session
+
+    from dsc_datalake import SessionEvidenceConflictError
+    from dsc_datalake.sources.nse_exchange_calendar import master_url
+
+    day = "2024-10-25"
+    http, calendar = FakeHttp(), CalendarFiles()
+    lake = equity_lake(make_lake, clock, http, calendar)
+    serve_session(http, day, [bar("ACME", 10)])
+    lake.get_equity_prices("ACME", day, day)
+    clock.advance(seconds=1)
+    calendar.payloads[master_url("trading", 2024)] = master_json(
+        [*TRADING_2024, ("25-Oct-2024", "Fixture holiday")]
+    )
+    lake.get_exchange_calendar(day, day, cache="refresh")
+    with pytest.raises(SessionEvidenceConflictError, match=day):
+        lake.get_equity_prices("ACME", day, day, known_at=clock(), on_error="skip")
 
 
 def test_a_new_dataset_version_counts_as_a_miss(make_lake, source, caplog):
@@ -843,3 +880,22 @@ def test_holdings_across_a_rights_issue_need_approved_terms_and_a_policy():
         ledger.entitlements, {"NSE:ACME": 8}, terms=approved, rights_policy="lapse"
     )
     assert held["holder_event"].dropna().tolist() == ["rights_entitlement_receipt", "lapse"]
+
+
+def test_observed_nse_contract_terms_never_fetch_a_late_backfill(make_lake, clock):
+    from corporate_action_fixtures import FakeHttp
+    from nse_fo_fixtures import fo_lake, future, serve_day
+
+    from dsc_datalake import HistoryUnavailableError
+
+    http = FakeHttp()
+    lake = fo_lake(make_lake, clock, http)
+    serve_day(http, "2024-10-25", "2024-10-24", [future("NIFTY", "2024-10-31", lot=25)])
+    with pytest.raises(HistoryUnavailableError):
+        lake.get_fo_contract_specs(
+            "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
+            "2024-10-25",
+            known_at="2024-10-25T10:00+05:30",
+            resolve_underlying=False,
+        )
+    assert http.calls == []

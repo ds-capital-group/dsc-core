@@ -68,6 +68,7 @@ flowchart TD
 | `datasets/nse_fo_contracts.py` | The two stored F&O datasets, their checks (`check_session_prices` for the session file's raw prices), `expiry_session`, and the contract identity model (`contract_key`, `contract_id`, `strike_paise`, `index_underlying_id`). |
 | `sources/nse_fo_contracts.py` | Contract-master and F&O bhavcopy URLs, parsers (identity plus raw prices) and sources; a 404 counts only on a closed FO day. |
 | `datasets/nse_fo_prices.py` | Pure logic for daily F&O bars: `FO_UNITS`, `FO_BAR_SCHEMA`, `build_fo_bars` (untraded rows, zero markers, settlement rules, unit normalisation), `SPEC_JOIN_COLUMNS` and `FoPriceCoverage`/`build_fo_price_coverage`. Stores nothing. |
+| `datasets/nse_price_quality.py` | Shared read-time checks for NSE equity and F&O backtest OHLC, with diagnostics and strict refusal. |
 | `sources/nse_fo_evidence.py` | Hand-reviewed, hash-pinned F&O circulars: index symbols, value per point, lot revisions, the RELIANCE bonus adjustment, expiry re-datings (one deferred) and monthly-futures weekday rules. |
 | `datasets/fo_contract_specs.py` | Pure logic: merge a session's files, build specs with statuses, aliases, amendments, and the `fo_notional`/`fo_tick_value`/`fo_premium_value`/`requires_delivery` calculations. Stores nothing. |
 | `datasets/fo_rolls.py` | Pure logic for futures rolls: `RollInputs`, the roll state machine (`build_roll_map`), PnL and the forward-anchored series (`build_continuous_futures`), `ROLL_MAP_SCHEMA`, `CONTINUOUS_SCHEMA`, `ROLL_VERSION`. Stores nothing. |
@@ -98,7 +99,8 @@ For each key, in a thread pool of `max_parallel_fetches` workers (`Cache._for_ea
    days, then `find_problems`. Any error raises before anything is written.
 6. **History check.** Compare the re-fetched overlap rows with the stored ones. If they differ,
    fetch and replace everything for that key (see [Rewritten history](#rewritten-history)).
-7. **Save.** Merge kept rows with new rows, stage changed monthly files, publish one group
+7. **Save.** Merge kept rows with new rows. Date-range datasets with `append_observations`
+   keep earlier rows in the fetched range. Stage changed monthly files, publish one group
    manifest through the atomic head pointer, then prune to current plus previous.
 8. **Read** what's stored and return the rows for `wanted`. Then `DataLake` runs `after_read`.
 
@@ -424,6 +426,12 @@ listing, weekend, annual-list conflict, regular weekday. What goes wrong without
 
 - An empty trading document (any year before 2011) would cache a year of open weekdays. It
   raises `SourceError` instead; an empty clearing document only makes settlement unknown.
+  An empty CM or FO trading list inside a nonempty document fails for the same reason.
+  An empty clearing segment is omitted, so its weekday settlement status stays unknown;
+  returning an empty dictionary for that segment would assert no settlement holidays.
+  `NseExchangeCalendarSource.settings()["parser_version"] = 2` invalidates current coverage
+  from the older parser. Historical reads still reproduce their selected calendar; they do
+  not retroactively repair an older source response.
 - The trading master listed the 02-Mar-2024 Saturday live session as a holiday, and omits some
   Muhurat weekdays entirely (01-Nov-2024 and seven earlier years). Session-like descriptions
   (`SESSION_WORDS`) become unknown unless a reviewed circular says otherwise, and listed
@@ -480,11 +488,16 @@ What goes wrong without each guard in `sources/nse_corporate_actions.py`:
 - The default query returns only recent rows; `from_date=01-01-1990` and a `to_date` a year
   ahead return the whole history and announced future ex-dates.
 - `caBroadcastDate` is always null, and `isin`/`faceVal` are not event-time values (HDFCBANK's
-  2023 records show its pre-2011 ISIN with today's face value). They are stored as reported
-  and never used for timing, identity or percent-dividend amounts.
+  2023 records show its pre-2011 ISIN with today's face value). They are stored as reported.
+  Observed factor matching checks the action's reported ISIN against the ex-date file.
+  A mismatch leaves the factor unresolved.
 - Records for another symbol reject the response, so a server-side mix-up can't enter a key.
 - Announcements are fetched from 120 days before the earliest action date. Only action-related
   categories become rows; the whole response is archived in the receipt.
+- The observation log includes the SHA-256 of the exact announcement response in
+  `completeness_evidence`. Equal action bytes and notice counts can still hide a different
+  announcement response, even when neither response becomes a notice row. The unique
+  observation timestamp then rejects the conflicting fetched-together group before publishing.
 - Keep `NseCorporateActionSource.settings()` and the two datasets' `version` stable. A change
   makes every stored observation day outdated, and those days can never be fetched again.
   Change parsing in `build_ledger` (bump `PARSER_VERSION`) instead.
@@ -521,17 +534,21 @@ three stages so that nothing is merged before its identity is decided:
    continues its chain; one lost record plus one new record in the same observation is a
    correction (`same_key_replacement`); a key with no records withdraws its chains; anything
    else starts a new chain. Chains served alongside another record of the same key are
-   `co_present`. With one chain, the action ID is the key's (so IDs from `nse-subject-1`
-   survive); with several, the first record's hash is added.
+   `co_present` from the first joint observation. The first chain keeps the key's action ID.
+   Additional chains add their first record hash. Reviving a withdrawn chain preserves the
+   withdrawn state on its previous revision.
 3. `canonicalize`: builds revisions, applies approved facts (`corroborates` and
    `contradicts` name assertion IDs), adds facts that stand alone, selects at `known_at` and
    flags unlinked overlaps.
 
 Notice matching needs the record date (or book-closure start) written in a
 record-date/book-closure notice, plus the action's purpose word, unless only one action shares
-that date.
+that date. A match dates the announcement. `known_at` uses published corroborating terms or
+the first observation of the exact record to determine when its terms were known.
 
-The log has one row per observation even when NSE lists nothing. Without it an empty answer
+The log has one row per observation even when NSE lists nothing. Each fetched-together member
+keeps observations within an India day, using `observed_at` in the unique key. The log rejects
+conflicting responses at the same instant as one failed group write. Without the log an empty answer
 leaves no row: earlier actions would stay `active`, offline reads couldn't tell "observed,
 nothing there" from "never observed", and an action-free symbol would be fetched on every call.
 `build_ledger` takes observation times from the log; the lake uses it for freshness and coverage.
@@ -734,10 +751,18 @@ re-downloaded.
   session (`_expiry_conflicts`), so an amendment is never `reviewed` for a date the
   specifications reject. A weekday-only check accepted a Wednesday in the next month or on a
   holiday. Deferred circulars (NSE/FAOP/66938) never explain anything.
-- **Knowledge time.** Under `known_at` the prior master counts from the session open (NSE:
-  load before trading), the session bhavcopy and the same-session CM bhavcopy only from their
-  lake commit, circulars from the next India day. Identity is resolved after that filter, so
-  an early query can't see a contract, token or underlying ISIN from that day's later files.
+- **Knowledge time.** `get_fo_contract_specs(known_at=...)` defaults to `replay="observed"`:
+  it passes the cutoff as `as_of` into `_fo_run`, including its calendar and CM underlying
+  reads. A caller's earlier `as_of` is allowed; a later one, pin override or refresh is refused.
+  `_fo_run` masks calendar evidence at that cutoff before using it to choose the prior master.
+  When the cutoff precedes the verified session close, observed specs plan no session file
+  or same-day CM join. This lets the prior master supply terms from the session open.
+  `_known_observations` additionally hides the prior master before the session open and session
+  files committed after the cutoff, and `build_specs` filters circulars by publication.
+  `replay="assume_original"` explicitly preserves the legacy diagnostic assumption that the
+  selected master's bytes were public at the open. It is not strict replay: a later correction
+  must never be backdated merely because the original master was meant to be loaded before
+  trading. The result's `replay` attribute distinguishes these modes when a cutoff is present.
 - **Reproducibility.** `snapshot_fo_contracts` bundles per-file pins (masters from 14 days
   before `start`), the CM files, the FO calendar and `FO_EVIDENCE_VERSION`; another version
   refuses to read. Pinned and `as_of` reads raise `HistoryUnavailableError` when a dependency
@@ -763,6 +788,9 @@ is stored, for the reason in decision 38.
   5-Feb-2024 logged `fo_coverage_unresolved` for masters it never needed, and an offline read
   raised for an unstored master. `parts[day]` keeps its four-item shape with `None` masters,
   because `_parts_in_order` and `_known_observations` unpack it.
+  It also omits the 14-day prior-session calendar lookback. Raw prices need only their own
+  dates; at a year boundary the lookback otherwise made an unnecessary prior-year holiday
+  request and added irrelevant calendar-unavailable notes.
 - **Evidence version.** `require_evidence_version=False` skips the pin's `FO_EVIDENCE_VERSION`
   check for price-only reads: raw bars don't depend on reviewed circulars, so a later review
   must not expire every price pin. `with_specs=True` enforces it.
@@ -813,6 +841,12 @@ is stored, for the reason in decision 38.
   version bump, "not stored" sent users looking for files that were there.
 - **Adjustment.** `_check_basis` refuses `attrs["dsc_frame"] == "nse_fo_prices"` as well as F&O
   columns, so bars reshaped to look like equity prices can't be equity-adjusted.
+- **Observed cutoff.** `get_fo_prices(known_at=...)` selects retained revisions at or before
+  the cutoff and checks session completion. Null `session_close_utc` raises
+  `SourceAvailabilityUnknownError`; a null comparison previously evaluated false and silently
+  erased valid bars. A known later close still excludes an incomplete session. Observed price
+  and spec runs set `_fo_run(allow_reviewed_gaps=False)`: today's gap approvals cannot exempt
+  a missing historical vintage. Other reads keep their existing gap reporting and pin rules.
 
 ## Futures rolls are built when reading
 
@@ -842,6 +876,9 @@ in `datasets/fo_rolls.py`.
   latches the target from S's candidates, and a latch without a target takes one as soon as S
   lists exactly one; `_pending` names why it can't trade at D's settlement. Entries and restarts use `_entry_pick`. `canonical`
   turns on after the first expiry session processed.
+  An unverified interval before D or before its decision file S resets OI comparison memory:
+  D uses S's OI, so the gap check must follow that one-session lag. Clearing only on the
+  first session after a gap let the next row compare across the same gap and roll incorrectly.
 - **PnL and series** (`_pnl`, `_continuous`) run over the same rows; the reference price is
   carried across re-datings and reset by rolls, entries and closed positions. Warm-up rows are
   computed (they supply the first returned row's reference) and then dropped.
@@ -861,6 +898,12 @@ in `datasets/fo_rolls.py`.
   get a new `contract_id`; without the amendment link they look like a held contract that
   vanished.
 
+The builders enforce session ordering on selected archive vintages, not historical byte
+availability. Every frame is labelled `replay="retrospective"` and `point_in_time_safe=False`;
+the calendar's `point_in_time` basis describes its published session-count evidence only.
+`available_at` records when all selected inputs reached this lake. A pin proves reproduction,
+not a historical opportunity to trade at the model's settlement. `ROLL_VERSION` is `"3"`.
+
 ## The equity temporal model
 
 `temporal.py` names the timestamps every derived equity row keeps apart. None stands in for
@@ -869,12 +912,12 @@ another:
 | Column | Meaning | Used by |
 | --- | --- | --- |
 | `effective_at` (`ex_date`, `date`) | When the event or session happened | the adjustment itself |
-| `source_available_at`, `source_availability_basis` | When it became public; null means unknown | `known_at` |
-| `lake_committed_at` (`available_at` on bars) | When this lake stored the input | `as_of`, `snapshot_id` |
+| `source_available_at`, `source_availability_basis` | When it became public; null means unknown | ledger/factor `known_at`, publication diagnostics |
+| `lake_committed_at` (`available_at` on bars) | When this lake stored the input | `as_of`, `snapshot_id`, observed `known_at` replay |
 | `reviewed_at`, `approved_at` | Evidence governance | nothing time-related |
-| `factor_available_at` | Latest `source_available_at` of everything a factor needs | `known_at` on factors |
+| `factor_available_at` | Latest availability of the action, any reference and reviewed terms | `known_at` on factors |
 
-`known_at` never reads a lake time: an unknown public time raises
+In source-publication diagnostics, an unknown public time raises
 `SourceAvailabilityUnknownError` (or flags the row), because substituting the download time
 would make an old backtest depend on when this installation happened to fetch. NSE doesn't
 publish a time per bhavcopy, so a session file's public time comes only from an approved
@@ -882,6 +925,13 @@ publish a time per bhavcopy, so a session file's public time comes only from an 
 The current rule (`nse_cm_bhavcopy_publication_auto_signoff`, next India day after the session,
 1994-11-03 to 2099-12-31) is an owner's auto sign-off, not exchange evidence; see
 `dsc-evidences/README.md`.
+Canonical raw equity replay defaults to observed lake knowledge instead: `known_at` selects
+retained archive commits and exposes `replay_available_at`, while `source_available_at` stays
+unknown. F&O raw prices and default contract-spec replay also select retained commits. Only
+explicit `replay="assume_original"` uses the publication diagnostic assumptions on potentially
+later archive bytes. Observed factor calls select retained ledger and reference revisions.
+The standalone ledger keeps its source-publication model. Canonical observed equity prices
+support raw prices only.
 A reviewed fact is public from its documents' publication (`published_at`, or 00:00 India time
 on the day after `published_on`), never from when someone reviewed or approved it.
 
@@ -919,6 +969,10 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   made before a gap was approved keeps its `not_in_snapshot`. `FO_EVIDENCE_VERSION` isn't
   bumped, so existing F&O pins keep reading. `market_files_complete` stays strict;
   `market_files_complete_except_reviewed_gaps` is the flag a "clean pass" (DSC-45) checks.
+  The packaged 30-Mar-2021 evidence is unapproved. With the open calendar and the bhavcopy
+  missing it therefore remains `archive_missing_open`. The alternate market-activity and
+  open-interest reports do not supply the bhavcopy's rows. The exact-date regression uses
+  the retained holiday rules and synthetic archive responses.
 
 ## Canonical equity prices: identity, lineage, coverage and pins
 
@@ -949,9 +1003,10 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   informational: the NSE feed reaching back is not proof it is complete.
 - **Factor context.** `get_adjustment_factors` merges approved `price_adjustment_terms` with
   caller terms (`merge_terms` raises on disagreement), then `add_factor_context` sets
-  `lineage_id`, pre/post-event instruments, `reference_available_at` (the publication rule
-  for the reference session) and `factor_available_at`. Under `known_at` a factor whose
-  inputs weren't public yet is `not_known_at` and not applied.
+  `lineage_id`, pre/post-event instruments, `reference_available_at` and
+  `factor_available_at`. With observed replay the reference time comes from its selected lake
+  commit and the action time from the selected ledger. The publication rule still applies in
+  source-publication diagnostics.
 - **Composite pins.** `snapshot_adjusted_equity_prices` bundles the session-file pin (with
   calendar), the corporate-action observation pin, the evidence manifest digest and the digest
   of each fact used, the parser/factor/coverage/identity versions, the convention, the anchor
@@ -1011,6 +1066,11 @@ methods and running `tests/test_storage_contract.py` against it. Things a backen
 `LocalStorage._full_path` refuses paths that escape the root. `_replace_file` retries
 `os.replace` a few times because Windows refuses it for a moment while a virus scanner has the
 file open.
+On Windows, `Path.resolve()` can return the extended `\\?\` namespace after a parallel worker
+creates an ancestor. Containment compares both resolved paths with that namespace removed,
+including the equivalent UNC form, then uses the extended path for I/O. Symlinks/junctions
+are resolved before comparison; string-prefix containment would allow an escape. Comparing
+one extended spelling with one ordinary spelling falsely rejected valid concurrent reads.
 
 `DataLake.__init__` picks the backend: `storage=` wins, then `root=` (which also clears
 `settings.azure`), then `Settings.azure`, then `settings.root`. With `storage=` or `root=` it
@@ -1046,6 +1106,12 @@ malformed credentials, or an unreachable account. Secrets are `repr=False` field
   `storage_lock_lost` and raises `LockLostError` on exit; the work under the lock can't be
   interrupted safely, so this reports rather than prevents. Waiting polls every ~0.5 s with
   jitter and raises `filelock.Timeout`, as `LocalStorage` does.
+  A first-use race can create and lease the blob between another worker's initial 404 and
+  create. The create then returns `LeaseIdMissing` (409/412), not `BlobAlreadyExists`.
+  `_create_lock_blob` treats only that specific lease response as an existing blob and retries
+  acquisition; permission and unrelated precondition errors still raise. It never overwrites
+  or breaks a holder's lease. Thread tests collect futures and require every worker to finish;
+  checking only for overlapping workers previously let crashed workers produce a false pass.
 - **Retries and logs.** The SDK's retry is shortened (`_RETRY`: 4 tries, 3 s to 17 s back-off)
   so a wrong account fails in seconds, not minutes. Its per-request INFO logger is set to
   WARNING unless the caller set a level.
@@ -1093,6 +1159,10 @@ and the folder README.
   (`multiplier`, `failures`, `unknown_keys`, `first_day`, ...) make it misbehave on demand.
 - `test_safety.py` holds one test per safety rule in the README. A new safety rule needs a test
   there.
+- `test_nse_replay_audit.py` exercises observed cutoffs, corrected master/CM joins, missing
+  completion evidence, empty trading lists, reviewed-gap isolation, bounded retention,
+  token/ticker reuse, option settlements and OI gaps through the public lake API. Its market
+  records are synthetic; passing it is not live-source acceptance.
 - `tests/nse_calendar_fixtures.py` has the real 2024 trading/clearing holiday-master rows and
   `master_json`, which encodes rows like NSE does. `test_exchange_calendar.py` calls
   `session_row` directly for single-day rules and uses a monkeypatched `_download` for cache tests.
@@ -1550,10 +1620,10 @@ you make a choice a future reader might otherwise undo.
 109. **A cut-off archive is `incomplete_download`, not `invalid_file` (DSC-47).** One status
     can't mean both "this file is wrong" and "this copy was cut off": the second must be
     retried, the first must not.
-110. **A missing provider file can be reviewed, not filled (DSC-47).** `source_file_gap` labels
-    30-Mar-2021 `provider_gap_reviewed` so a 10-year range can pass
-    `market_files_complete_except_reviewed_gaps`, while `market_files_complete` stays strict.
-    The market-activity report (traded contracts only) was not ingested as a partial day.
+110. **A missing provider file can be reviewed, not filled (DSC-47).** Approved
+    `source_file_gap` evidence can support `provider_gap_reviewed` and
+    `market_files_complete_except_reviewed_gaps`. The 30-Mar-2021 candidate is unapproved,
+    and the market-activity report (traded contracts only) was not ingested as a partial day.
 111. **Renames are followed only through ISIN-verified hops, and pins replay them (DSC-47).**
     The rename list has no identifiers and NSE reuses tickers. Factors keep the requested
     symbol so they still join the caller's prices. Version 0.3.0: new statuses, a new
@@ -1562,6 +1632,60 @@ you make a choice a future reader might otherwise undo.
 112. **The rename lookup fails safe (DSC-47 review).** Prices of a stock that was never
     renamed must not depend on whether NSE's rename list is stored or reachable. Without
     this, offline reads of merged-away stocks broke the moment 0.3.0 was installed.
+113. **Contract-spec cutoffs select archived vintages.** The previous assumption that any
+    selected prior master was public at the session open leaked later tick/lot corrections.
+    Observed replay selects every file join by lake commit; source-time diagnostics require
+    `replay="assume_original"`. Missing observed history cannot be excused by current gap facts.
+114. **Unknown completion is an error, not an empty result.** Null F&O session hours previously
+    dropped every known-at bar through a false timestamp comparison. Raise the existing
+    availability error with affected dates; never invent a close or weaken retained selection.
+115. **Unverified days reset OI memory.** A potentially missing session breaks consecutive
+    comparisons, including calendar-unknown weekends. Check the gap before the decision file
+    as well as before execution, because the OI input is lagged. `ROLL_VERSION` 3 expires older roll pins.
+    Roll outputs explicitly state their retrospective archive model; settlement execution and
+    historical source-byte availability remain unverified.
+116. **A leased lock blob already exists.** Azure can report `LeaseIdMissing` to a concurrent
+    create instead of `BlobAlreadyExists`; retry normal lease acquisition for that code only.
+    Disabling overwrite and preserving the existing lease keeps mutual exclusion intact.
+117. **Corporate-action observations have an intraday key.** The three fetched-together tables
+    append observations so corrections and withdrawals survive later same-day refreshes. The
+    earlier format remains readable. Rows already removed by a prior refresh need retained
+    evidence to recover.
+118. **Publication evidence must cover the fields it releases.** A record-date notice dates
+    an announcement. The exact action terms require a corroborating publication or an observed
+    record, and a capital-event factor needs its own reviewed terms publication. The ledger
+    parser and factor version changes invalidate older adjusted equity pins.
+119. **Backtest checks run on the selected, published OHLC.** Copy fields before zero
+    markers and carried prices are normalized. Apply the gate after query selection, so a
+    different equity series or contract cannot affect eligibility. Strict reads fail on
+    unverified files, including approved provider gaps. Settlement remains valuation-only.
+    The optional columns use retained raw file values, so no stored schema or pin changes.
+120. **A historical closure depends on the selected calendar.** A stored empty bhavcopy
+    carries no price coverage. If a newer calendar revision says the session is open,
+    historical equity and F&O price reads report missing history. An earlier cutoff with
+    the closed calendar still returns an empty frame.
+121. **Observed factor references use the selected bhavcopy commit.** A refresh can change
+    `prev_close` after a cutoff. Select both the ledger and reference vintages before computing
+    the factor, and use the reference file's commit for availability. Canonical diagnostic
+    adjusted reads still use the explicit source-publication path.
+122. **Observed closures and trades can conflict.** Check the whole-market retained bhavcopy
+    revisions no later than the selected calendar/file cutoff. Positive volume contradicts a
+    closure even if a retained closure marker is newer or a query would filter out those trades.
+    The conflict identifies the segment, date and archive hash. A genuinely closed day needs
+    no bhavcopy. Expired revisions cannot supply either prices or a detected conflict.
+123. **Price eligibility ends after the effective expiry.** For both futures and options, use
+    the actual expiry from the bhavcopy when present and its published expiry otherwise.
+    Diagnostic bars keep the raw values and label post-expiry rows.
+124. **Observed factors bind the action and prices to the same issuer and include both commits.**
+    Match the reported ISIN per action and refuse an ambiguous match. A ticker reused by a
+    different issuer cannot provide the reference. Missing or invalid reference prices cannot
+    apply a factor. `factors-4` invalidates older adjusted-price pins because the validity
+    rules changed. The action timestamp is bounded by the selected group manifest's commit,
+    which can be later than its first observation.
+125. **Same-time corporate-action replies must agree on announcement bytes.** The action
+    digest and counts alone cannot identify the response. The log stores the announcement
+    digest in its existing evidence text so historical observations stay readable. An old
+    log without the digest cannot establish an identical retry at exactly the same timestamp.
 
 ## Pilot preflight
 

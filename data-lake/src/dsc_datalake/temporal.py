@@ -5,12 +5,16 @@ Every derived equity row keeps these apart; none ever stands in for another.
 - `effective_at`: when the market event or session happened (ex-date, session date).
 - `source_available_at`: when the information became public, with
   `source_availability_basis` saying how that is known. Null means unknown.
-- `lake_committed_at`: when this lake stored the input. Only `as_of` uses it.
+- `lake_committed_at`: when this lake stored the input. `as_of`, snapshots and observed
+  `known_at` replay use it to select archived vintages.
 - `reviewed_at` / `approved_at`: evidence governance. They never move public knowledge.
-- `factor_available_at`: the latest `source_available_at` of everything a factor needs.
+- `factor_available_at`: the latest availability of the action, reference and terms a
+  factor needs. Observed factor replay uses the selected reference bhavcopy's lake commit.
 
-`known_at` filters by `source_available_at` / `factor_available_at`; `as_of` and `snapshot_id`
-select the lake's own revisions; evidence versions govern interpretation.
+The publication helpers here filter by `source_available_at` / `factor_available_at` for
+ledgers, factors and explicit `replay="assume_original"` diagnostics. Canonical raw-price,
+F&O-spec and factor observed replay first select revisions committed by the cutoff. Source-publication
+estimates never prove which archive bytes existed then; evidence versions govern interpretation.
 """
 
 from __future__ import annotations
@@ -30,6 +34,19 @@ DATE_ONLY_NEXT_DAY = "document_date_next_india_day"
 
 class SourceAvailabilityUnknownError(LookupError):
     """`known_at` was asked about an input whose public availability time is not known."""
+
+
+class SessionEvidenceConflictError(LookupError):
+    """A selected calendar closure contradicts a retained positive-volume session file."""
+
+    def __init__(self, segment: str, session: str, archive_sha256: str):
+        self.segment = segment
+        self.session = session
+        self.archive_sha256 = archive_sha256
+        super().__init__(
+            f"NSE {segment} session {session}: the selected calendar says closed, but the "
+            f"retained bhavcopy reports positive volume (SHA-256 {archive_sha256})"
+        )
 
 
 def to_utc(moment: str | datetime | pd.Timestamp) -> pd.Timestamp:

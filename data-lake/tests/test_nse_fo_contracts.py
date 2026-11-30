@@ -731,8 +731,12 @@ def test_known_at_hides_evidence_published_later(fo_lake, http):
     april_2024(http)
     may = "NSE:FO:IDX:NIFTY:FUT:2024-05-30"
     with pytest.raises(UnknownIdentityError, match="known at"):  # no file published yet
-        fo_lake.get_fo_contract_specs(may, "2024-04-26", known_at="2024-04-26T09:00+05:30")
-    opened = fo_lake.get_fo_contract_specs(may, "2024-04-26", known_at="2024-04-26T09:20+05:30")
+        fo_lake.get_fo_contract_specs(
+            may, "2024-04-26", known_at="2024-04-26T09:00+05:30", replay="assume_original"
+        )
+    opened = fo_lake.get_fo_contract_specs(
+        may, "2024-04-26", known_at="2024-04-26T09:20+05:30", replay="assume_original"
+    )
     row = opened.iloc[0]
     assert (row.units_per_contract, row.lot_status) == (25, "contract_master")  # not the bhavcopy
     assert row.session_url is None and row.lot_evidence == "NSE/FAOP/61415"
@@ -1077,8 +1081,12 @@ def test_known_at_never_uses_identity_from_that_days_later_files(fo_lake, http):
     during = "2024-10-25T10:00+05:30"  # master loaded before the open; bhavcopies come later
     assert fo_lake.resolve_fo_contract(36000, "2024-10-25").expiry_date == date(2025, 1, 30)
     with pytest.raises(UnknownIdentityError, match="known at"):
-        fo_lake.get_fo_contract_specs(36000, "2024-10-25", known_at=during)
-    spec = fo_lake.get_fo_contract_specs(40241, "2024-10-25", known_at=during).iloc[0]
+        fo_lake.get_fo_contract_specs(
+            36000, "2024-10-25", known_at=during, replay="assume_original"
+        )
+    spec = fo_lake.get_fo_contract_specs(
+        40241, "2024-10-25", known_at=during, replay="assume_original"
+    ).iloc[0]
     assert spec.underlying_status == "not_known_at" and spec.underlying_id is None
     assert spec.lot_status == "contract_master" and spec.session_url is None
     later = fo_lake.get_fo_contract_specs(40241, "2024-10-25").iloc[0]
@@ -1197,25 +1205,21 @@ def test_calculation_inputs_numpy_signs_and_prices():
 
 
 def test_value_per_point_stays_resolved_after_the_review_window(make_lake, clock, http, caplog):
-    from nse_calendar_fixtures import master_json
+    from nse_fo_fixtures import calendar_with
 
-    from dsc_datalake.sources.nse_exchange_calendar import master_url as calendar_url
-
-    files = CalendarFiles()
-    for kind in ("trading", "clearing"):
-        files.payloads[calendar_url(kind, 2026)] = master_json([])
+    files = calendar_with(2026)
     clock.set_india_time(2026, 10, 21, 23)
     lake = build_fo_lake(make_lake, clock, http, files)
     contract = future("NIFTY", "2026-10-27", token=48704, lot=65, start="2026-07-29", tick=10)
     serve_day(http, "2026-10-19", "2026-10-16", [contract])
-    serve_day(http, "2026-10-20", "2026-10-19", [contract])
+    serve_day(http, "2026-10-21", "2026-10-19", [contract])  # 20-Oct is a holiday.
     inside = lake.get_fo_contract_specs(48704, "2026-10-19").iloc[0]
-    after = lake.get_fo_contract_specs(48704, "2026-10-20").iloc[0]
+    after = lake.get_fo_contract_specs(48704, "2026-10-21").iloc[0]
     assert inside.multiplier_status == "reviewed_contract_value_rule"
     assert after.multiplier_status == "contract_value_rule_unreviewed_since_window"
     assert after.value_per_price_unit == Decimal(1) and after.spec_status == "resolved"
     assert fo_notional(after, 25000) == fo_notional(inside, 25000) == Decimal("1625000")
     assert fo_tick_value(after) == Decimal("6.50")
     assert caplog.text.count("fo_evidence_review_stale") == 1
-    lake.get_fo_contract_specs(48704, "2026-10-20")
+    lake.get_fo_contract_specs(48704, "2026-10-21")
     assert caplog.text.count("fo_evidence_review_stale") == 1  # once per lake

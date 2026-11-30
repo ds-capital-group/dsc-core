@@ -385,6 +385,7 @@ def build_bars(
     presence: pd.DataFrame,
     *,
     by: str,
+    include_published: bool = False,
 ) -> pd.DataFrame:
     """Turn matched file rows into the canonical bar frame (see `BAR_COLUMNS`).
 
@@ -393,8 +394,10 @@ def build_bars(
     """
     frames = [frame for frame in matched if not frame.empty]
     if not frames:
-        return _typed(pd.DataFrame(columns=BAR_COLUMNS))
+        return _typed(pd.DataFrame(columns=BAR_COLUMNS), include_published)
     rows = pd.concat(frames, ignore_index=True)
+    if include_published:
+        rows = rows.assign(**rows[PRICE_FIELDS].add_prefix("published_"))
     rows["date"] = pd.to_datetime(rows["trade_date"])
     info = sessions.set_index("date")
     for column in ("calendar_status", "session_type", "session_open_utc", "session_close_utc"):
@@ -466,8 +469,7 @@ def build_bars(
     rows = rows.sort_values(UNIQUE, ignore_index=True)
     _continuity_flags(rows, sessions, presence)
     rows["quality_flags"] = [";".join(f) for f in rows["_flags"]]
-    frame = _typed(rows)
-    return frame
+    return _typed(rows, include_published)
 
 
 def _continuity_flags(rows: pd.DataFrame, sessions: pd.DataFrame, presence: pd.DataFrame):
@@ -516,12 +518,15 @@ def _continuity_flags(rows: pd.DataFrame, sessions: pd.DataFrame, presence: pd.D
                     rows.at[index, "_flags"].append("after_unverified_session")
 
 
-def _typed(frame: pd.DataFrame) -> pd.DataFrame:
-    frame = frame.loc[:, BAR_COLUMNS].copy()
+def _typed(frame: pd.DataFrame, include_published: bool) -> pd.DataFrame:
+    schema = BAR_SCHEMA
+    if include_published:
+        schema = pa.schema([*schema, *[(f"published_{c}", pa.float64()) for c in PRICE_FIELDS]])
+    frame = frame.reindex(columns=schema.names)
     frame["date"] = pd.to_datetime(frame["date"]).dt.date
     for column in ("volume", "trades"):
         frame[column] = frame[column].astype("Float64").astype("Int64")
-    table = pa.Table.from_pandas(frame, schema=BAR_SCHEMA, preserve_index=False, safe=True)
+    table = pa.Table.from_pandas(frame, schema=schema, preserve_index=False, safe=True)
     result = table.to_pandas(types_mapper={pa.int64(): pd.Int64Dtype()}.get)
     result["date"] = pd.to_datetime(result["date"])
     result.attrs = {

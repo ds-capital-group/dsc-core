@@ -186,6 +186,24 @@ def test_short_notice_closure_is_known_only_from_its_circular_date():
     assert as_known_at(calendar, "2024-01-20T00:00:00+05:30").trading_status.tolist() == ["closed"]
 
 
+def test_known_calendar_hides_unpublished_evidence_and_untimed_clearing(calendar_lake):
+    fields = ["holiday_name", "status_evidence", "status_evidence_url", "status_evidence_sha256"]
+    early = calendar_lake.get_exchange_calendar(
+        "2024-01-22", "2024-01-22", segments="FO", known_at="2024-01-19T12:00+05:30"
+    )
+    assert early["trading_status"].item() == "unknown"
+    assert early[fields + ["status_available_at", "available_at"]].isna().all().all()
+    assert early[["settlement_holiday", "settlement_holiday_name"]].isna().all().all()
+    later = calendar_lake.get_exchange_calendar(
+        "2024-01-22", "2024-01-22", segments="FO", known_at="2024-01-20T00:00+05:30"
+    )
+    assert later["trading_status"].item() == "closed"
+    assert later["status_evidence"].item().startswith("NSE/FAOP/60337")
+    assert later["settlement_holiday"].isna().all()
+    latest = calendar_lake.get_exchange_calendar("2024-01-22", "2024-01-22", segments="FO")
+    assert latest["settlement_holiday"].item()
+
+
 def test_saturday_live_session_listed_as_a_holiday_is_open_with_a_break():
     session = row("2024-03-02", trading=lists(TRADING_2024))
     assert (session["trading_status"], session["session_type"]) == ("open", "special")
@@ -774,9 +792,11 @@ def test_unknown_rows_and_unreviewed_changes_are_logged(calendar_lake, nse, capl
 
 
 def test_rows_after_the_review_horizon_are_called_out(make_lake, clock, monkeypatch, caplog):
+    from nse_fo_fixtures import calendar_with
+
     assert evidence.EXCEPTIONS_REVIEWED_THROUGH < date(2026, 11, 14)
     source = NseExchangeCalendarSource()
-    monkeypatch.setattr(source, "_download", lambda url: master_json([]))
+    monkeypatch.setattr(source, "_download", calendar_with(2026))
     clock.set_india_time(2026, 11, 20, 12, 0)
     lake = make_lake()
     lake.add_dataset(exchange_calendar, source)

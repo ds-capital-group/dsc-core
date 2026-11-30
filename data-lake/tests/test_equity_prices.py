@@ -17,6 +17,7 @@ from dsc_datalake import (
     AmbiguousIdentityError,
     HistoryUnavailableError,
     IncompatibleAdjustmentError,
+    PriceQualityError,
     UnknownIdentityError,
     to_wide,
 )
@@ -113,6 +114,49 @@ def test_one_row_per_date_by_series_priority(make, http):
     assert to_wide(frame, "close")["ACME"].tolist() == [10.0, 11.0]
 
 
+@pytest.mark.parametrize("method", ["get_equity_prices", "get_nse_equity_prices"])
+def test_nse_price_quality_preserves_published_values_in_raw_and_pinned_reads(make, http, method):
+    first, last = WEEK[:2]
+    serve_session(http, first, [bar("ACME", 10, open="", low=0, last=9.8)])
+    serve_session(http, last, [bar("ACME", 12, open=8, high=11, low=9, last=10.5)])
+    lake = make()
+    read = getattr(lake, method)
+    raw = read("ACME", first, last)
+    pin = lake.snapshot_nse_equity_prices(first, last)
+    flagged = read("ACME", first, last, snapshot_id=pin, price_quality="flag")
+    assert "published_open" not in raw and "backtest_eligible" not in raw
+    pd.testing.assert_frame_equal(raw, flagged[raw.columns])
+    assert pd.isna(flagged.loc[0, "published_open"]) and flagged.loc[0, "published_low"] == 0
+    assert pd.isna(flagged.loc[0, "low"])
+    assert flagged[["published_close", "published_last"]].values.tolist() == [
+        [10, 9.8],
+        [12, 10.5],
+    ]
+    assert flagged["price_quality_reasons"].tolist() == [
+        "missing:open;nonpositive:low",
+        "outside_high_low:open;outside_high_low:close",
+    ]
+    assert flagged["backtest_eligible"].tolist() == [False, False]
+    with pytest.raises(PriceQualityError, match=f"{last} ACME .*outside_high_low:close") as error:
+        read("ACME", first, last, cache="offline", price_quality="strict")
+    assert (
+        error.value.rows["price_quality_reasons"].tolist()
+        == flagged["price_quality_reasons"].tolist()
+    )
+
+
+def test_strict_price_quality_checks_the_selected_equity_series(make, http):
+    day = WEEK[0]
+    serve_session(http, day, [bar("ACME", 10), bar("ACME", 9, series="BE", open=0)])
+    lake = make()
+    bars = lake.get_equity_prices("ACME", day, day, price_quality="strict")
+    assert bars["series"].item() == "EQ" and bars["backtest_eligible"].item()
+    with pytest.raises(PriceQualityError, match="nonpositive:open"):
+        lake.get_equity_prices(
+            "ACME", day, day, series_priority=("BE", "EQ"), price_quality="strict"
+        )
+
+
 def test_skipped_sessions_are_recorded(make, http):
     serve_session(http, WEEK[0], [bar("ACME", 10.0)])
     serve_session(http, WEEK[2], [bar("ACME", 12.0)])
@@ -183,16 +227,33 @@ def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http
     assert unknown["source_availability_basis"].item() == "unknown"
     assert unknown["lake_committed_at"].notna().all()
     with pytest.raises(SourceAvailabilityUnknownError):
-        make().get_equity_prices("ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z")
+        make().get_equity_prices(
+            "ACME",
+            WEEK[0],
+            WEEK[0],
+            known_at="2025-01-01T00:00:00Z",
+            replay="assume_original",
+        )
     flagged = make().get_equity_prices(
-        "ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z", on_unresolved="flag"
+        "ACME",
+        WEEK[0],
+        WEEK[0],
+        known_at="2025-01-01T00:00:00Z",
+        replay="assume_original",
+        on_unresolved="flag",
     )
     assert flagged["known_at_status"].item() == "source_availability_unknown"
     lake = make(publication_rule())
     known = lake.get_equity_prices("ACME", WEEK[0], WEEK[0])
     assert known["source_available_at"].item() == pd.Timestamp("2024-07-03 18:30", tz=UTC)
     assert known.attrs["evidence_facts"].keys() == {"pub_rule"}
-    early = lake.get_equity_prices("ACME", WEEK[0], WEEK[0], known_at="2024-07-03T18:00:00Z")
+    early = lake.get_equity_prices(
+        "ACME",
+        WEEK[0],
+        WEEK[0],
+        known_at="2024-07-03T18:00:00Z",
+        replay="assume_original",
+    )
     assert early.empty
 
 
@@ -547,8 +608,37 @@ def test_known_at_drops_factors_whose_inputs_were_not_public(make, http):
         adjust="split_adjusted",
         anchor=WEEK[2],
         known_at=moment,
+        replay="assume_original",
         on_unresolved="flag",
         on_unverified_coverage="flag",
     )
     assert frame["date"].max() <= pd.Timestamp(WEEK[1])
     assert frame["adj_close"].tolist() == frame["close"].tolist()
+
+
+def test_known_at_uses_the_archive_vintage_committed_by_cutoff(make, http, clock):
+    day = WEEK[0]
+    lake = make(publication_rule())
+    serve_session(http, day, [bar("ACME", 10.0)])
+    lake.get_equity_prices("ACME", day, day)
+    before_correction = clock()
+    clock.advance(days=10)
+    serve_session(http, day, [bar("ACME", 12.0)])
+    assert lake.get_equity_prices("ACME", day, day, cache="refresh")["close"].item() == 12.0
+    earlier = lake.get_equity_prices("ACME", day, day, known_at=before_correction)
+    assert earlier["close"].item() == 10.0
+    assert earlier["known_at_status"].item() == "observed"
+    assert earlier["replay_available_at"].item() <= before_correction
+    assert earlier["source_available_at"].isna().all()
+    later = lake.get_equity_prices("ACME", day, day, known_at=clock())
+    assert later["close"].item() == 12.0
+
+
+def test_known_at_cannot_invent_a_pre_capture_archive(make, http):
+    day = WEEK[0]
+    lake = make(publication_rule())
+    serve_session(http, day, [bar("ACME", 12.0)])
+    lake.get_equity_prices("ACME", day, day)
+    cutoff = "2024-07-04T12:00:00Z"
+    with pytest.raises(HistoryUnavailableError):
+        lake.get_equity_prices("ACME", day, day, known_at=cutoff)

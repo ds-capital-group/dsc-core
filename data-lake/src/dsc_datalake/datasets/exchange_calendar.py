@@ -127,8 +127,8 @@ def as_known_at(calendar: pd.DataFrame, known_at: str | datetime) -> pd.DataFram
     """Hide evidence not yet published at `known_at`.
 
     Rows whose status publication time is unknown or later become "unknown". Open rows whose
-    hours were published later keep their status but lose their hours. This is conservative:
-    it never reconstructs what an earlier, since-replaced announcement said.
+    hours were published later keep their status. Hide the withheld values and their evidence.
+    Clearing status has no independent publication timestamp, so it is always withheld here.
     """
     moment = pd.Timestamp(known_at)
     if moment.tzinfo is None:
@@ -143,10 +143,18 @@ def as_known_at(calendar: pd.DataFrame, known_at: str | datetime) -> pd.DataFram
     )
     frame.loc[status_unknown, ["trading_status", "session_type"]] = "unknown"
     frame.loc[status_unknown, "status_basis"] = "not_known_at"
+    frame.loc[
+        status_unknown,
+        ["holiday_name", "status_evidence", "status_evidence_url", "status_evidence_sha256"],
+    ] = None
+    frame.loc[status_unknown, "status_available_at"] = pd.NaT
     for column in HOURS_COLUMNS:
         frame.loc[status_unknown | hours_unknown, column] = pd.NaT
-    frame.loc[status_unknown | hours_unknown, ["breaks", "hours_note"]] = None
+    frame.loc[status_unknown | hours_unknown, ["breaks", "hours_note", "hours_evidence"]] = None
     frame.loc[status_unknown | hours_unknown, "hours_basis"] = "not_known_at"
+    frame.loc[status_unknown | hours_unknown, ["hours_available_at", "available_at"]] = pd.NaT
+    frame["settlement_holiday"] = pd.Series(pd.NA, index=frame.index, dtype="boolean")
+    frame["settlement_holiday_name"] = None
     return frame
 
 
@@ -203,7 +211,7 @@ def adjust_expiry(
         target = session(notice.effective)
         if target["trading_status"] != "open":
             raise SessionUnknownError(f"Circular expiry day {notice.effective} is not open")
-        times = [_published(notice.circular.published), target["available_at"]]
+        times = [_published(notice.circular.published), target["status_available_at"]]
         return ExpiryAdjustment(
             name,
             day,
@@ -219,7 +227,7 @@ def adjust_expiry(
         row = session(when)
         consulted.append(row)
         if row["trading_status"] == "open" and row["session_type"] == "regular":
-            times = [r["available_at"] for r in consulted]
+            times = [r["status_available_at"] for r in consulted]
             refs = dict.fromkeys(r["status_evidence"] for r in consulted)
             return ExpiryAdjustment(
                 name,

@@ -75,6 +75,7 @@ rows, and TtlTrfVal / VAL_INLAKH about 100,000."""
 
 TURNOVER_TO_INR = {"inr": 1.0, "inr_lakh": 100_000.0}
 TRADED_PRICES = ["open", "high", "low", "close", "last", "prev_close", "underlying_price"]
+PUBLISHED_PRICES = [*TRADED_PRICES, "settlement_price"]
 NOT_IN_LEGACY = {"last", "prev_close", "underlying_price", "trades"}
 """Fields legacy files don't have: null, but not flagged as unpublished."""
 
@@ -188,7 +189,9 @@ UNITS = {
 """Unit of every quantity column; a value naming another column means "the unit it gives"."""
 
 
-def build_fo_bars(rows: pd.DataFrame, sessions: pd.DataFrame) -> pd.DataFrame:
+def build_fo_bars(
+    rows: pd.DataFrame, sessions: pd.DataFrame, *, include_published: bool = False
+) -> pd.DataFrame:
     """Label stored session-file rows as bars (see `FO_BAR_COLUMNS`). Values are never adjusted.
 
     `rows` are `nse_fo_session_contracts` rows (with `fetched_at`) for any number of sessions;
@@ -196,8 +199,10 @@ def build_fo_bars(rows: pd.DataFrame, sessions: pd.DataFrame) -> pd.DataFrame:
     hours, the revision and its commit time.
     """
     if rows is None or rows.empty:
-        return _typed(pd.DataFrame(columns=FO_BAR_COLUMNS))
+        return _typed(pd.DataFrame(columns=FO_BAR_COLUMNS), include_published)
     rows = rows.reset_index(drop=True).copy()
+    if include_published:
+        rows = rows.assign(**rows[PUBLISHED_PRICES].add_prefix("published_"))
     flags: list[list[str]] = [[] for _ in range(len(rows))]
 
     def flag(mask, label: str) -> None:
@@ -303,7 +308,7 @@ def build_fo_bars(rows: pd.DataFrame, sessions: pd.DataFrame) -> pd.DataFrame:
     rows["available_at"] = committed.where(committed.notna(), rows["fetched_at"])
     rows["quality_flags"] = [";".join(f) for f in flags]
     rows = rows.sort_values(["session_date", "contract_key"], ignore_index=True)
-    return _typed(rows)
+    return _typed(rows, include_published)
 
 
 # ----- Coverage -----
@@ -471,17 +476,20 @@ def _side(option_type) -> str | None:
     return "call" if str(option_type).startswith("C") else "put"
 
 
-def _typed(frame: pd.DataFrame) -> pd.DataFrame:
-    frame = frame.loc[:, FO_BAR_COLUMNS].copy()
+def _typed(frame: pd.DataFrame, include_published: bool) -> pd.DataFrame:
+    schema = FO_BAR_SCHEMA
+    if include_published:
+        schema = pa.schema([*schema, *[(f"published_{c}", pa.float64()) for c in PUBLISHED_PRICES]])
+    frame = frame.reindex(columns=schema.names)
     for column in DATE_COLUMNS:
         frame[column] = pd.to_datetime(frame[column]).dt.date
     for column in ("session_open_utc", "session_close_utc", "fetched_at", "available_at"):
         frame[column] = pd.to_datetime(frame[column], utc=True)
-    for name in FO_BAR_SCHEMA.names:
-        if FO_BAR_SCHEMA.field(name).type == pa.int64():
+    for name in schema.names:
+        if schema.field(name).type == pa.int64():
             frame[name] = exact_int64(frame[name])
     frame["expiry_session"] = frame["expiry_session"].astype(bool)
-    table = pa.Table.from_pandas(frame, schema=FO_BAR_SCHEMA, preserve_index=False, safe=True)
+    table = pa.Table.from_pandas(frame, schema=schema, preserve_index=False, safe=True)
     result = table.to_pandas(types_mapper={pa.int64(): pd.Int64Dtype()}.get)
     for column in DATE_COLUMNS:
         result[column] = pd.to_datetime(result[column]).astype("datetime64[ns]")

@@ -4,14 +4,17 @@ Nothing here is stored. `DataLake.get_fo_roll_map` and `DataLake.get_continuous_
 one underlying's futures bars (with each session's terms), the FO calendar and the reviewed
 amendments, and these functions turn them into rows. See docs/usage.md for every column.
 
-**Rows.** One row per session that lists at least one future of the underlying.
+**Rows.** One row per valid whole-market session, including an explicit break when it
+does not list the underlying.
 `held_contract_id` is the position at the session's open (held from the previous settlement);
 `roll` means it moves into `target_contract_id` at this session's settlement;
 `held_after_contract_id` is the position after the settlement.
 
-**No future information.** The decision for session D uses only the previous session's file
+**Session ordering.** The decision for session D uses only the previous session's file
 (S): its listed futures, their expiries and open interest, and the FO calendar as published by
 00:00 India time on D. D's own file supplies only the settlement prices the switch trades at.
+These are selected archive vintages, which may have been corrected or downloaded later.
+The model does not prove their bytes were available at the historical decision time.
 
 **Rules.** "expiry" rolls once at most N trading sessions *provably* remain before the held
 contract's last trading date: a day the calendar can't prove closed counts as a possible
@@ -42,10 +45,12 @@ from dsc_datalake.datasets.exchange_calendar import INDIA_TIMEZONE
 from dsc_datalake.datasets.fo_contract_specs import RESOLVED_LOT, RESOLVED_MULTIPLIER
 from dsc_datalake.datasets.nse_fo_prices import exact_int64
 
-ROLL_VERSION = "2"
+ROLL_VERSION = "3"
 """Bump when a rule, status, column or equation changes; pins made under another version refuse.
 2: every valid session is a row, OI crossovers per target, successors taken when listed,
-calendar lineage, exact Decimal INR (QA fixes before the first merge)."""
+calendar lineage, exact Decimal INR (QA fixes before the first merge).
+3: reset OI comparison memory across days with no file and no proof of closure;
+label archive-based results as retrospective rather than strict point-in-time replay."""
 ROLL_WARMUP_DAYS = 45
 """Calendar days read before `start`: longer than the longest gap between monthly expiries."""
 ROLLS_FROM = date(2015, 1, 1)
@@ -422,6 +427,11 @@ def _simulate(inputs: RollInputs, rule: str, sessions_before: int) -> list[dict]
         row["unverified_days_before"] = (
             sum(1 for d in unresolved if previous < d < day) if previous else 0
         )
+        decision_gap = rows[-1]["unverified_days_before"] if rows else 0
+        if row["unverified_days_before"] or decision_gap:
+            # D compares S's OI with the earlier file's OI. A gap before S invalidates
+            # that comparison too, even when S and D themselves are consecutive.
+            prior = None
         _lineage(row, day, previous, today_rows, before_rows, sessions, masters.get(day))
 
         # Candidates come from S's file; a reviewed re-dating on D carries their identity over.
@@ -868,6 +878,8 @@ def _attrs(kind: str, inputs: RollInputs, rule: str, sessions_before: int) -> di
         "currency": "INR",
         "execution_model": EXECUTION_MODEL,
         "executable": False,
+        "replay": "retrospective",
+        "point_in_time_safe": False,
         "units": dict(UNITS),
     }
 

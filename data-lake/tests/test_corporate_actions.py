@@ -19,11 +19,14 @@ from corporate_action_fixtures import (
     record,
     udiff_zip,
 )
+from nse_equity_fixtures import BETA
 
 from dsc_datalake import (
     CacheMissError,
+    EvidenceRef,
     FetchFailedError,
     HistoryUnavailableError,
+    PriceAdjustmentTerms,
     UnresolvedAdjustmentError,
     parse_subject,
 )
@@ -204,7 +207,7 @@ def test_issuer_actions_and_security_entitlements_are_separate_tables():
     assert set(ledger.entitlements["identity_basis"]) == {"unverified"}
     assert ledger.entitlements["action_id"].unique().tolist() == [action["action_id"]]
     assert pd.isna(action["payment_date"]) and pd.isna(action["effective_date"])
-    assert action["parser_version"] == "nse-subject-3"
+    assert action["parser_version"] == "nse-subject-4"
 
 
 def test_action_ids_are_stable_across_observations_and_machines():
@@ -300,11 +303,9 @@ def test_a_record_date_notice_gives_the_exchange_dissemination_time():
     ledger = ledger_from((DAY3, [record(DIV, "20-Jan-2025")], [RECORD_NOTICE]))
     action = ledger.actions.iloc[0]
     published = pd.Timestamp("2025-01-06 20:04:09", tz="Asia/Kolkata").tz_convert(UTC)
-    assert action["announced_at"] == published == action["source_available_at"]
-    assert (action["timestamp_confidence"], action["source_availability_basis"]) == (
-        "exchange_dissemination",
-        "record_date_notice",
-    )
+    assert action["announced_at"] == published
+    assert action["timestamp_confidence"] == "exchange_dissemination"
+    assert pd.isna(action["source_available_at"])
     assert action["ex_date"] == pd.Timestamp("2025-01-20")  # effectiveness is separate
 
 
@@ -317,7 +318,7 @@ def test_after_close_availability_maps_to_the_next_session_and_hides_earlier():
     )
     assert hidden.actions.empty
     available = ledger_from((DAY3, [record(DIV, "20-Jan-2025")], [RECORD_NOTICE])).actions.iloc[0][
-        "source_available_at"
+        "announced_at"
     ]
     calendar = pd.DataFrame(
         {
@@ -342,7 +343,8 @@ def test_date_only_notices_count_from_the_next_india_day():
     ledger = ledger_from((DAY1, [record(DIV, "20-Jan-2017")], [old]))
     action = ledger.actions.iloc[0]
     expected = pd.Timestamp("2017-01-07", tz="Asia/Kolkata").tz_convert(UTC)
-    assert action["source_available_at"] == expected
+    assert action["announced_at"] == expected
+    assert pd.isna(action["source_available_at"])
     assert action["timestamp_confidence"] == "announcement_date_only"
 
 
@@ -388,8 +390,8 @@ def test_a_notice_for_another_purpose_on_a_shared_date_is_not_matched():
     )
     records = [record(DIV, "20-Jan-2025"), record("Bonus 1:1", "20-Jan-2025")]
     actions = ledger_from((DAY3, records, [bonus_notice])).actions.set_index("action_type")
-    assert actions.loc["bonus", "source_availability_basis"] == "record_date_notice"
-    assert actions.loc["cash_dividend", "source_availability_basis"] == "unknown"
+    assert pd.notna(actions.loc["bonus", "announced_at"])
+    assert pd.isna(actions.loc["cash_dividend", "announced_at"])
 
 
 # ----- Sources -----
@@ -598,6 +600,125 @@ def test_todays_bhavcopy_waits_for_the_session_and_publication(ca_lake, http, cl
     assert http.calls == []
 
 
+def test_known_at_factors_use_the_retained_reference_revision(ca_lake, http, clock):
+    day = "2025-01-08"
+    url, _ = bhavcopy_url(date.fromisoformat(day))
+    serve(http, [record(DIV, "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    before_reference = clock()
+    clock.advance(seconds=1)
+    http.payloads[url] = udiff_zip(day, [("ACME", 98.5, 100.0, ISIN)])
+    ca_lake.get_bhavcopy(day)
+    first_cutoff = clock()
+    first = ca_lake.get_adjustment_factors("ACME", known_at=first_cutoff)
+    assert first["price_factor"].item() == pytest.approx(0.98)
+
+    clock.advance(seconds=1)
+    http.payloads[url] = udiff_zip(day, [("ACME", 198.5, 200.0, ISIN)])
+    ca_lake.get_bhavcopy(day, cache="refresh")
+    later_cutoff = clock()
+    calls = list(http.calls)
+    replay = ca_lake.get_adjustment_factors("ACME", known_at=first_cutoff)
+    pd.testing.assert_frame_equal(first, replay)
+    assert replay.attrs["reference_availability_basis"] == "lake_commit"
+    assert replay["reference_available_at"].item() == pd.Timestamp(first_cutoff)
+    assert replay["factor_available_at"].item() == pd.Timestamp(first_cutoff)
+    with pytest.raises(HistoryUnavailableError, match=day):
+        ca_lake.get_adjustment_factors("ACME", known_at=before_reference)
+    unresolved = ca_lake.get_adjustment_factors("ACME", known_at=before_reference, on_error="skip")
+    assert unresolved["status"].item() == "unresolved"
+    assert pd.isna(unresolved["price_factor"].item())
+    latest = ca_lake.get_adjustment_factors("ACME", known_at=later_cutoff)
+    assert latest["price_factor"].item() == pytest.approx(0.99)
+    assert latest["reference_available_at"].item() == pd.Timestamp(later_cutoff)
+    earlier = ca_lake.get_adjustment_factors("ACME", known_at=later_cutoff, as_of=first_cutoff)
+    pd.testing.assert_frame_equal(first, earlier)
+    with pytest.raises(ValueError, match="as_of cannot be later than known_at"):
+        ca_lake.get_adjustment_factors("ACME", known_at=first_cutoff, as_of=later_cutoff)
+    assert http.calls == calls
+
+
+@pytest.mark.parametrize(
+    ("old_symbols", "reference_failure"),
+    [
+        ([], "reference_identity_mismatch"),
+        (["OLDNAME"], None),
+        (["OLDNAME", "OTHEROLD"], "reference_ambiguous_identity"),
+    ],
+    ids=["reused_ticker", "renamed_issuer", "ambiguous_issuer"],
+)
+def test_observed_dividend_reference_follows_reported_isin(
+    ca_lake, http, clock, old_symbols, reference_failure
+):
+    day = "2025-01-08"
+    serve(http, [record(DIV, "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    rows = [("ACME", 198.5, 200.0, BETA)]
+    rows.extend((symbol, 98.5, 100.0, ISIN) for symbol in old_symbols)
+    http.payloads[bhavcopy_url(date.fromisoformat(day))[0]] = udiff_zip(day, rows)
+    ca_lake.get_bhavcopy(day)
+    factor = ca_lake.get_adjustment_factors("ACME", known_at=clock()).iloc[0]
+    if reference_failure is None:
+        assert factor["price_factor"] == pytest.approx(0.98)
+        assert factor["isin"] == ISIN
+    else:
+        assert factor["status"] == "unresolved"
+        assert factor["status_reason"] == reference_failure
+        assert pd.isna(factor["price_factor"])
+
+
+@pytest.mark.parametrize(("price", "reason"), [("", "missing"), ("0", "invalid")])
+def test_observed_dividend_requires_a_finite_positive_reference(
+    ca_lake, http, clock, price, reason
+):
+    day = "2025-01-08"
+    serve(http, [record(DIV, "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    http.payloads[bhavcopy_url(date.fromisoformat(day))[0]] = udiff_zip(
+        day, [("ACME", 98.5, price, ISIN)]
+    )
+    ca_lake.get_bhavcopy(day)
+    factor = ca_lake.get_adjustment_factors("ACME", known_at=clock()).iloc[0]
+    assert factor["status"] == "unresolved"
+    assert factor["status_reason"] == f"reference_price_{reason}"
+    assert pd.isna(factor["price_factor"])
+
+
+def test_matching_invalid_isin_cannot_prove_dividend_reference_identity(ca_lake, http, clock):
+    day = "2025-01-08"
+    invalid = "INVALID-ISIN"
+    serve(http, [record(DIV, "08-Jan-2025", isin=invalid)])
+    ca_lake.get_corporate_action_ledger("ACME")
+    http.payloads[bhavcopy_url(date.fromisoformat(day))[0]] = udiff_zip(
+        day, [("ACME", 98.5, 100.0, invalid)]
+    )
+    ca_lake.get_bhavcopy(day)
+    factor = ca_lake.get_adjustment_factors("ACME", known_at=clock()).iloc[0]
+    assert factor["status"] == "unresolved"
+    assert factor["status_reason"] == "reference_invalid_reported_isin"
+    assert pd.isna(factor["price_factor"])
+
+
+def test_observed_dividend_availability_waits_for_action_commit(ca_lake, http, clock, monkeypatch):
+    day = "2025-01-08"
+    http.payloads[bhavcopy_url(date.fromisoformat(day))[0]] = udiff_zip(
+        day, [("ACME", 98.5, 100.0, ISIN)]
+    )
+    ca_lake.get_bhavcopy(day)
+    observed = clock()
+    committed = observed + timedelta(seconds=10)
+    monkeypatch.setattr(ca_lake._cache.revisions, "clock", lambda: committed)
+    serve(http, [record(DIV, "08-Jan-2025")])
+    action = ca_lake.get_corporate_action_ledger("ACME").actions.iloc[0]
+    assert action["first_seen_at"] == observed
+    with pytest.raises(HistoryUnavailableError):
+        ca_lake.get_adjustment_factors("ACME", known_at=observed)
+    factor = ca_lake.get_adjustment_factors("ACME", known_at=committed).iloc[0]
+    assert factor["price_factor"] == pytest.approx(0.98)
+    assert factor["reference_available_at"] == observed
+    assert factor["factor_available_at"] == committed
+
+
 def test_ledger_factors_end_to_end_with_one_reused_file_per_ex_date(ca_lake, http):
     serve(http, [record(DIV, "08-Jan-2025"), record("Rights 1:4 @ Premium Rs 40/-", "06-Jan-2025")])
     http.payloads[bhavcopy_url(date(2025, 1, 8))[0]] = udiff_zip(
@@ -701,6 +822,124 @@ def test_a_withdrawal_after_the_ex_date_is_unresolved_not_silently_dropped(ca_la
         "withdrawn_after_ex_date",
         True,
     )
+
+
+def test_same_day_refresh_preserves_corrections_and_withdrawals(ca_lake, http, clock):
+    first = clock()
+    serve(http, [record(DIV, "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    clock.advance(hours=1)
+    serve(http, [record("Dividend - Rs 3 Per Share", "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME", cache="refresh")
+    clock.advance(hours=1)
+    withdrawn = clock()
+    serve(http, [])
+    ca_lake.get_corporate_action_ledger("ACME", cache="refresh")
+    clock.advance(hours=1)
+    serve(http, [record("Dividend - Rs 4 Per Share", "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME", cache="refresh")
+
+    history = ca_lake.get_corporate_action_ledger("ACME", cache="offline", include_history=True)
+    assert history.entitlements["cash_amount"].tolist() == [2.0, 3.0, 4.0]
+    assert history.actions["record_status"].tolist() == ["superseded", "withdrawn", "active"]
+    assert history.actions["revision"].tolist() == [1, 2, 3]
+    known = ca_lake.get_corporate_action_ledger("ACME", known_at=first, cache="offline")
+    assert known.entitlements["cash_amount"].item() == 2.0
+    assert known.actions["record_status"].item() == "active"
+    gap = ca_lake.get_corporate_action_ledger("ACME", known_at=withdrawn, cache="offline")
+    assert gap.actions["record_status"].item() == "withdrawn"
+    assert gap.actions["withdrawn_at"].item() == pd.Timestamp(withdrawn)
+    with pytest.raises(HistoryUnavailableError):
+        ca_lake.get_corporate_action_ledger("ACME", as_of=first)
+
+
+def test_conflicting_refresh_at_the_same_observation_time_fails_atomically(ca_lake, http):
+    serve(http, [record(DIV, "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    ca_lake.get_corporate_action_ledger("ACME", cache="refresh")  # same bytes at the same time
+    serve(http, [])  # the second answer cannot be ordered at this exact timestamp
+    with pytest.raises(FetchFailedError, match="appear more than once"):
+        ca_lake.get_corporate_action_ledger("ACME", cache="refresh")
+    kept = ca_lake.get_corporate_action_ledger("ACME", cache="offline", include_history=True)
+    assert kept.actions["record_status"].item() == "active"
+    assert kept.entitlements["cash_amount"].item() == 2.0
+
+
+@pytest.mark.parametrize("category", ["Record Date", "Investor Meeting"])
+def test_same_timestamp_notice_payload_must_match(ca_lake, http, clock, category):
+    action = record(DIV, "08-Jan-2025")
+    first = notice("Original text", "07-Jan-2025 20:00:00", category=category)
+    serve(http, [action], [first])
+    ca_lake.get_corporate_action_ledger("ACME")
+    ca_lake.get_corporate_action_ledger("ACME", cache="refresh")
+    history = ca_lake.history("corporate_action_observation_log", "ACME")
+    args = ("corporate_action_notices", "ACME", clock().date(), clock().date())
+    old_notices = ca_lake.get(*args, cache="offline")
+    assert len(old_notices) == int(category == "Record Date")
+    serve(http, [action], [first | {"attchmntText": "Conflicting text"}])
+    with pytest.raises(FetchFailedError, match="appear more than once"):
+        ca_lake.get_corporate_action_ledger("ACME", cache="refresh")
+    pd.testing.assert_frame_equal(
+        history, ca_lake.history("corporate_action_observation_log", "ACME")
+    )
+    pd.testing.assert_frame_equal(old_notices, ca_lake.get(*args, cache="offline"))
+
+
+def test_record_date_notice_does_not_publish_the_observed_bonus_ratio(ca_lake, http):
+    published = notice(
+        "Record date for the purpose of Bonus is 20-Jan-2025.", "06-Jan-2025 20:04:09"
+    )
+    serve(http, [record("Bonus 5:1", "20-Jan-2025")], [published])
+    cutoff = india(2025, 1, 7, 10)
+    ledger = ca_lake.get_corporate_action_ledger("ACME", known_at=cutoff)
+    assert ledger.actions["announced_at"].item() < cutoff
+    assert ledger.entitlements["known_at_status"].item() == "source_availability_unknown"
+    factors = ca_lake.get_adjustment_factors(
+        "ACME", convention="split_adjusted", known_at=cutoff, replay="assume_original"
+    )
+    assert factors["status"].item() == "unresolved"
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_reviewed_price_factors_wait_for_the_terms_publication(ca_lake, http, clock, dated):
+    serve(http, [record("Demerger", "20-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    cutoff = clock()
+    publication = pd.Timestamp(cutoff + timedelta(days=1))
+    doc = (EvidenceRef("NSE circular", "https://example.test/notice.pdf", "a" * 64),)
+    terms = PriceAdjustmentTerms(
+        "NSE:ACME",
+        date(2025, 1, 20),
+        "demerger",
+        "exchange_price_discovery",
+        doc,
+        doc,
+        price_factor=0.8,
+        source_available_at=publication if dated else None,
+    )
+
+    def read(known_at):
+        return ca_lake.get_adjustment_factors(
+            "ACME", known_at=known_at, reviewed_terms=[terms]
+        ).iloc[0]
+
+    early = read(cutoff)
+    assert early.status == "unresolved" and early.in_convention and pd.isna(early.price_factor)
+    if dated:
+        assert read(publication).price_factor == pytest.approx(0.8)
+
+
+def test_later_co_presence_does_not_make_the_only_observed_action_ambiguous():
+    first = (DAY1, [record(DIV, "20-Jan-2025")], ())
+    later = (DAY2, [record(DIV, "20-Jan-2025"), record("Dividend Rs 5", "20-Jan-2025")], ())
+    before = ledger_from(first, known_at=DAY1).actions.iloc[0]
+    after = ledger_from(first, later, known_at=DAY1).actions
+    first_action = after.loc[after["original_description"] == DIV].iloc[0]
+    assert (first_action["record_status"], first_action["action_id"]) == (
+        "active",
+        before["action_id"],
+    )
+    assert set(ledger_from(first, later).actions["record_status"]) == {"ambiguous"}
 
 
 def test_a_cached_empty_history_is_served_offline_and_not_refetched(ca_lake, http):

@@ -349,7 +349,7 @@ flowchart TD
 
 10. **Missing calendar evidence is never a closed session.** Unreviewed weekends, Muhurat days
    and session-like holiday rows are `unknown`; years without an NSE holiday list fail and store
-   nothing; hours apply only from dated circulars.
+   nothing, including empty CM or FO trading lists; hours apply only from dated circulars.
 
 11. **Session evidence can delay daily completeness, never advance it.** A late session (such as
    Muhurat) holds back that day's prices until close plus publication lag. Holidays, unknown
@@ -366,8 +366,9 @@ flowchart TD
 14. **An empty or missing answer is not "no actions".** An empty NSE action list is stored only
    for a symbol listed today, and a missing bhavcopy only for a session the calendar shows closed.
 
-15. **Point-in-time ledgers never see later information.** `known_at` uses notice dissemination
-   times or the lake's first sight of each revision, never an ex-date.
+15. **Corporate-action terms have their own publication cutoff.** `known_at` uses corroborating
+   publications or the first observation of the exact record. Record-date notices date the
+   announcement. Same-day refreshes preserve each accepted observation.
 
 16. **Official NSE bars are never filled, fabricated or relabelled.** A missing file on an open
    session is an error; an absent instrument has no bar; NSE's `0` placeholders are NaN, not
@@ -389,9 +390,11 @@ flowchart TD
    option's settlement field (the underlying's price) moves to `underlying_settlement_price`.
    F&O bars are never equity-adjusted.
 
-21. **A roll decision never uses its own session's or later data.** Whether to roll on session
+21. **A roll trigger uses the previous session's data.** Whether to roll on session
    D, and into which contract, comes from the previous session's file and the calendar as
-   published by 00:00 India time on D; D's file only prices the switch.
+   published by 00:00 India time on D; D's file only prices the switch. These archive-based
+   models are labelled `replay="retrospective"`, `point_in_time_safe=False`: selected files
+   may have been corrected or downloaded later. Unverified days reset OI comparison memory.
 
 22. **A continuous futures value is never a contract price.** The held contract's actual
    settlement sits beside it, frames say `executable=False` (theoretical settlement
@@ -409,6 +412,24 @@ flowchart TD
    absence of Azure settings keeps the lake on disk. Partial or wrong settings, a missing
    container or an unreachable account raise `StorageConfigError` before anything is written,
    and the lake never creates a container.
+
+26. **Observed NSE cutoffs never backdate an archive.** Raw equity/F&O prices and F&O contract
+   specs and adjustment-factor references select retained vintages committed by `known_at`; missing history raises without
+   fetching. Current reviewed gap exemptions cannot hide a missing observed F&O vintage.
+   Missing F&O session-completion hours raise an availability error, never a silent empty
+   result. From the open until the verified close, observed specs can use the prior master on
+   its own. A selected closure that conflicts with retained trades raises
+   `SessionEvidenceConflictError`. Observed factors use the selected action and reference commits.
+   Spec and factor publication diagnostics require explicit `replay="assume_original"`.
+
+27. **Strict NSE OHLC checks refuse unusable bars and unresolved files.** On raw equity
+   and F&O reads, `price_quality="strict"` requires positive reported volume and complete,
+   positive, in-range OHLC. F&O sessions after effective expiry are ineligible.
+   Use `price_quality="flag"` to inspect reasons and published values.
+   F&O settlement prices are for valuation. [Backtest price-quality guide](docs/usage.md#backtest-price-quality-for-nse-equity-and-fo)
+
+28. **Corporate-action retries must agree on both response bodies.** At one observation
+   timestamp, a changed action or announcement response fails without publishing the group.
 
 **Logs**
 
@@ -592,12 +613,13 @@ src/dsc_datalake/
   datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors,
                       official NSE equity bars and coverage (nse_equity_prices.py), F&O contract
                       identity (nse_fo_contracts.py), specifications (fo_contract_specs.py),
-                      daily F&O bars and coverage (nse_fo_prices.py) and futures rolls,
+                      daily F&O bars and coverage (nse_fo_prices.py), NSE backtest price checks
+                      (nse_price_quality.py) and futures rolls,
                       continuous series and PnL (fo_rolls.py)
 tests/                unit tests, plus live tests marked "live"
 examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, F&O prices,
                       futures rolls, and the live reconciliations
-docs/                 usage guide and implementation notes
+docs/                 usage guide, implementation notes and nse-replay-audit.md
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
 ```

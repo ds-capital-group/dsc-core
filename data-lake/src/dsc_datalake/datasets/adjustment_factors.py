@@ -51,12 +51,12 @@ from dsc_datalake.datasets.corporate_actions import (
     ReviewedTerms,
 )
 from dsc_datalake.datasets.equity_identity import lineage_of
-from dsc_datalake.datasets.security_master import listing_id, security_id
+from dsc_datalake.datasets.security_master import clean_isin, listing_id, security_id
 from dsc_datalake.temporal import SourceAvailabilityUnknownError, known_by, latest
 
-FACTOR_VERSION = "factors-2"
+FACTOR_VERSION = "factors-4"
 """Version of the factor methodology. Independent of PARSER_VERSION and dataset versions.
-2: rights keep the parent share's volume factor at 1.0; price terms record their method."""
+4: require a finite positive reference; observed factors also bind references to each action."""
 
 CONVENTIONS = ("split_adjusted", "special_dividend_adjusted", "total_return")
 PRICE_BASES = ("raw", "provider_adjusted")
@@ -100,6 +100,7 @@ FACTOR_COLUMNS = [
     "post_event_instrument_id",
     "action_source_available_at",
     "reference_available_at",
+    "terms_available_at",
     "factor_available_at",
     "fact_ids",
     "convention",
@@ -145,16 +146,18 @@ def reference_prices(
     entitlements: pd.DataFrame,
     bhavcopies: Mapping[str, pd.DataFrame | Exception],
     reported_isins: Mapping[str, str | None] | None = None,
+    *,
+    match_issuer: bool = False,
 ) -> pd.DataFrame:
     """Raw reference closes per (symbol, ex-date) from ex-date bhavcopies keyed by ISO date.
 
-    Matches the ticker and series first, then a unique row for the record's reported ISIN.
-    A failed or missing file yields a status, never a guessed price.
+    Observed replay binds each action to its reported ISIN when available, including across a
+    rename. The diagnostic path keeps the ticker-and-series lookup with a unique ISIN fallback.
+    Missing or ambiguous evidence yields a status.
     """
     rows = []
-    wanted = entitlements.dropna(subset=["ex_date"]).drop_duplicates(
-        ["symbol", "ex_date", "series"]
-    )
+    keys = ["action_id"] if match_issuer else ["symbol", "ex_date", "series"]
+    wanted = entitlements.dropna(subset=["ex_date"]).drop_duplicates(keys)
     for entitlement in wanted.itertuples():
         day = pd.Timestamp(entitlement.ex_date).date().isoformat()
         base = {
@@ -162,6 +165,8 @@ def reference_prices(
             "ex_date": pd.Timestamp(entitlement.ex_date),
             **dict.fromkeys(REFERENCE_COLUMNS[3:]),
         }
+        if match_issuer:
+            base["action_id"] = entitlement.action_id
         file = bhavcopies.get(day)
         if file is None or isinstance(file, Exception):
             rows.append({**base, "reference_status": "unavailable"})
@@ -173,19 +178,39 @@ def reference_prices(
         match = file[(file["symbol"] == ticker) & (file["series"] == entitlement.series)]
         how = "symbol"
         isin = (reported_isins or {}).get(entitlement.action_id)
-        if match.empty and isin:
+        if match_issuer and pd.notna(isin):
+            try:
+                isin = clean_isin(isin)
+            except ValueError:
+                rows.append({**base, "reference_status": "invalid_reported_isin"})
+                continue
+            at_ticker = match
+            match = file[file["isin"].astype("string").str.upper().eq(isin)]
+            if match.empty and not at_ticker.empty:
+                rows.append({**base, "reference_status": "identity_mismatch"})
+                continue
+            if len(match) > 1:
+                in_series = match[match["series"] == entitlement.series]
+                if not in_series.empty:
+                    match = in_series
+                at_symbol = match[match["symbol"] == ticker]
+                if not at_symbol.empty:
+                    match = at_symbol
+            how = "reported_isin"
+        elif match.empty and pd.notna(isin):
             match = file[file["isin"] == isin]
             how = "reported_isin"
         if len(match) != 1:
-            rows.append({**base, "reference_status": "not_in_bhavcopy"})
+            status = "ambiguous_identity" if match_issuer and len(match) > 1 else "not_in_bhavcopy"
+            rows.append({**base, "reference_status": status})
             continue
         row = match.iloc[0]
         rows.append(
             {
                 **base,
                 "reference_status": "found",
-                "reference_close": float(row["prev_close"]),
-                "ex_date_close": float(row["close"]),
+                "reference_close": row["prev_close"],
+                "ex_date_close": row["close"],
                 "reference_symbol": row["symbol"],
                 "reference_series": row["series"],
                 "reference_isin": None if pd.isna(row["isin"]) else row["isin"],
@@ -194,7 +219,16 @@ def reference_prices(
                 "reference_sha256": row["evidence_sha256"],
             }
         )
-    return pd.DataFrame(rows, columns=REFERENCE_COLUMNS)
+    columns = [*REFERENCE_COLUMNS, "action_id"] if match_issuer else REFERENCE_COLUMNS
+    return pd.DataFrame(rows, columns=columns)
+
+
+def _reference_price_problem(price) -> str | None:
+    if pd.isna(price):
+        return "reference_price_missing"
+    if not math.isfinite(price) or price <= 0:
+        return "reference_price_invalid"
+    return None
 
 
 def _identity(isin: str | None) -> tuple[str | None, str | None, str | None, str]:
@@ -237,8 +271,12 @@ def event_factors(
         raise ValueError("extraordinary_threshold must be a fraction between 0 and 1")
     reviewed = {(t.symbol, pd.Timestamp(t.ex_date), t.entitlement_type): t for t in reviewed_terms}
     refs = {}
+    by_action = reference is not None and "action_id" in reference.columns
     if reference is not None and not reference.empty:
-        refs = {(r.symbol, pd.Timestamp(r.ex_date)): r for r in reference.itertuples()}
+        refs = {
+            r.action_id if by_action else (r.symbol, pd.Timestamp(r.ex_date)): r
+            for r in reference.itertuples()
+        }
     share_days = {
         (r.symbol, pd.Timestamp(r.ex_date))
         for r in entitlements.itertuples()
@@ -250,8 +288,9 @@ def event_factors(
     rows = []
     for e in entitlements.itertuples():
         ex = pd.Timestamp(e.ex_date) if pd.notna(e.ex_date) else pd.NaT
-        ref = refs.get((e.symbol, ex))
+        ref = refs.get(e.action_id if by_action else (e.symbol, ex))
         reference_close = None if ref is None else ref.reference_close
+        reference_problem = _reference_price_problem(reference_close)
         instrument, listing, isin, basis = _identity(None if ref is None else ref.reference_isin)
         kind = e.dividend_kind
         class_basis = "nse_label" if e.entitlement_type == "cash_dividend" else None
@@ -286,6 +325,7 @@ def event_factors(
             "post_event_instrument_id": instrument,
             "action_source_available_at": getattr(e, "source_available_at", None),
             "reference_available_at": None,
+            "terms_available_at": None,
             "factor_available_at": None,
             "fact_ids": getattr(e, "fact_ids", None) or "[]",
             "convention": convention,
@@ -296,7 +336,7 @@ def event_factors(
             e.entitlement_type == "cash_dividend"
             and e.status == "supported"
             and extraordinary_threshold is not None
-            and reference_close
+            and reference_problem is None
             and e.cash_amount / reference_close >= extraordinary_threshold
             and kind != "special"
         ):
@@ -347,12 +387,11 @@ def event_factors(
             row["volume_factor"] = 1.0
             if (e.symbol, ex) in share_days:
                 row["status_reason"] = "same_day_cash_and_share_event"
-            elif not reference_close:
-                row["status_reason"] = (
-                    "reference_price_missing"
-                    if ref is None
-                    else f"reference_{ref.reference_status}"
-                )
+            elif reference_problem is not None:
+                if ref is not None and ref.reference_status != "found":
+                    row["status_reason"] = f"reference_{ref.reference_status}"
+                else:
+                    row["status_reason"] = reference_problem
             elif e.cash_amount >= reference_close:
                 row["status_reason"] = "dividend_not_below_reference"
             else:
@@ -376,7 +415,8 @@ def event_factors(
     # Dividends on one ex-date are combined as 1 - sum(D)/P, so each one being below P is not
     # enough: the sum must be too, whatever the convention applies.
     cash = (frame["entitlement_type"] == "cash_dividend") & frame["price_factor"].notna()
-    totals = frame[cash].groupby(["symbol", "ex_date"])["cash_amount"].transform("sum")
+    group = ["symbol", "ex_date", "isin"] if by_action else ["symbol", "ex_date"]
+    totals = frame[cash].groupby(group, dropna=False)["cash_amount"].transform("sum")
     over = totals >= frame.loc[cash, "reference_close"]
     over = over[over].index
     frame.loc[over, "price_factor"] = None
@@ -427,11 +467,12 @@ def add_factor_context(
     lineages: Iterable = (),
     reference_times: Mapping | None = None,
     moment: pd.Timestamp | None = None,
+    action_commits: Mapping | None = None,
 ) -> pd.DataFrame:
     """Lineage, factor availability and point-in-time state for each factor row.
 
-    `factor_available_at` is the latest public time of everything the factor needs: the
-    action, the reference bhavcopy (when a reference close was used) and approved terms.
+    `factor_available_at` is the latest availability time of the action, any reference
+    bhavcopy and approved terms. Observed reference time includes ex-date identity evidence.
     Under `known_at`, a factor whose inputs weren't public yet is `not_known_at` (not applied
     and not needed), and one whose input times can't be shown is unresolved.
     """
@@ -441,9 +482,15 @@ def add_factor_context(
     reference_times = reference_times or {}
     lineages = list(lineages)
     known = {}
+    action_times = {}
+    observed = action_commits is not None
     if "known_at_status" in entitlements:
         known = dict(
             zip(entitlements["entitlement_id"], entitlements["known_at_status"], strict=True)
+        )
+    if observed:
+        action_times = dict(
+            zip(entitlements["entitlement_id"], entitlements["available_at"], strict=True)
         )
     for index, row in frame.iterrows():
         isin = row["isin"]
@@ -458,19 +505,50 @@ def add_factor_context(
         uses_reference = row["entitlement_type"] == "cash_dividend" or (
             row["entitlement_type"] == "rights" and row["status"] == "applied"
         )
-        needed = [row["action_source_available_at"]]
+        uses_reference |= observed and row["identity_basis"] == "nse_bhavcopy_isin_on_ex_date"
+        needed = [action_times.get(row["entitlement_id"], row["action_source_available_at"])]
+        action_commit = action_commits.get(row["symbol"]) if observed else None
+        if observed:
+            needed.append(action_commit)
         reference_time = None
         if uses_reference and row["reference_status"] == "found":
             reference_time = reference_times.get(pd.Timestamp(row["ex_date"]).date())
             frame.at[index, "reference_available_at"] = reference_time
             needed.append(reference_time)
+        uses_terms = pd.notna(row["terms_method"])
+        if uses_terms:
+            needed.append(row["terms_available_at"])
         frame.at[index, "factor_available_at"] = latest(needed)
         if moment is None or row["status"] not in ("applied", "unresolved"):
             continue
+        if uses_terms:
+            terms_state = known_by(row["terms_available_at"], moment)
+            if terms_state != "known":
+                frame.at[index, "status"] = "unresolved"
+                frame.at[index, "status_reason"] = (
+                    "terms_not_yet_public"
+                    if terms_state == "not_known_at"
+                    else "terms_time_unknown"
+                )
+                frame.loc[
+                    index,
+                    [
+                        "price_factor",
+                        "volume_factor",
+                        "evidence_ref",
+                        "terms_method",
+                        "terms_fact_id",
+                        "terms_available_at",
+                        "factor_available_at",
+                    ],
+                ] = None
+                continue
         action_state = known.get(row["entitlement_id"])
         states = [
             "known" if action_state == "known" else action_state or "source_availability_unknown"
         ]
+        if observed:
+            states.append(known_by(action_commit, moment))
         if uses_reference and row["reference_status"] == "found":
             states.append(known_by(reference_time, moment))
         if "not_known_at" in states:
@@ -506,6 +584,7 @@ def _apply_reviewed(
         row["evidence_ref"] = terms.describe()
         row["terms_method"] = terms.method
         row["terms_fact_id"] = terms.fact_id
+        row["terms_available_at"] = terms.source_available_at
     else:
         row["evidence_ref"] = (
             f"{terms.evidence_ref} ({terms.evidence_url}, sha256 {terms.evidence_sha256})"
@@ -519,8 +598,8 @@ def _apply_reviewed(
             volume_factor=1.0,
         )
         return
-    if not reference_close:
-        row["status_reason"] = "reference_price_missing"
+    if problem := _reference_price_problem(reference_close):
+        row["status_reason"] = problem
         return
     held, new, issue = terms.rights_held, terms.rights_new, terms.issue_price
     terp = (held * reference_close + new * issue) / (held + new)

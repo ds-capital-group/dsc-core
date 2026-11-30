@@ -35,7 +35,7 @@ from dsc_datalake.sources.source import (
     retry_with_backoff,
 )
 
-HOLIDAY_MASTER = "https://www.nseindia.com/api/holiday-master"
+HOLIDAY_MASTER = "https://www.nseindia.in/api/holiday-master"
 KINDS = ("trading", "clearing")
 INDIA = ZoneInfo(INDIA_TIMEZONE)
 SESSION_WORDS = ("live trading", "trading session", "muhurat", "laxmi", "*")
@@ -72,6 +72,13 @@ def parse_holiday_master(raw: bytes, *, kind: str, year: int) -> dict[str, dict[
             rows = document.get(segment)
             if not isinstance(rows, list):
                 raise ValueError
+            if kind == "trading" and not rows:
+                raise SourceError(
+                    f"NSE holiday master has no {year} {segment} trading calendar; "
+                    "coverage unavailable"
+                )
+            if kind == "clearing" and not rows:
+                continue  # Missing evidence, not proof of a year with no settlement holidays.
             days: dict[date, str] = {}
             for row in rows:
                 day = datetime.strptime(row["tradingDate"].strip(), "%d-%b-%Y").date()
@@ -265,6 +272,7 @@ class NseExchangeCalendarSource(Source):
 
     def settings(self) -> dict:
         return {
+            "parser_version": 2,
             "segments": list(evidence.SEGMENTS),
             "evidence_version": evidence.EVIDENCE_VERSION,
             "exceptions_reviewed": [

@@ -59,6 +59,7 @@ from dsc_datalake.datasets.nse_fo_contracts import contract_id as fo_contract_id
 from dsc_datalake.datasets.nse_fo_contracts import contract_key as fo_contract_key
 from dsc_datalake.datasets.nse_fo_contracts import strike_paise
 from dsc_datalake.datasets.nse_fo_prices import FO_UNITS, FoPriceCoverage
+from dsc_datalake.datasets.nse_price_quality import PriceQualityError
 from dsc_datalake.datasets.security_master import (
     AmbiguousIdentityError,
     SecurityIdentity,
@@ -83,7 +84,7 @@ from dsc_datalake.sources.source import (
     UnknownKeyError,
 )
 from dsc_datalake.storage import LocalStorage, Storage, copy_storage
-from dsc_datalake.temporal import SourceAvailabilityUnknownError
+from dsc_datalake.temporal import SessionEvidenceConflictError, SourceAvailabilityUnknownError
 
 __version__ = "0.3.0"
 
@@ -114,6 +115,7 @@ __all__ = [
     "EvidenceError",
     "load_equity_evidence",
     "SourceAvailabilityUnknownError",
+    "SessionEvidenceConflictError",
     "compare_provider_actions",
     "event_factors",
     "holding_entitlements",
@@ -123,6 +125,7 @@ __all__ = [
     "FoContractCoverage",
     "FO_UNITS",
     "FoPriceCoverage",
+    "PriceQualityError",
     "ROLL_VERSION",
     "UnresolvedContractTermsError",
     "fo_contract_id",

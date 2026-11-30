@@ -186,13 +186,13 @@ from dsc_datalake.datasets.nse_fo_contracts import (
 )
 from dsc_datalake.datasets.nse_fo_contracts import contract_id as fo_contract_id
 from dsc_datalake.datasets.nse_fo_prices import (
-    FO_BAR_COLUMNS,
     NSE_FO_PRICES,
     SPEC_JOIN_COLUMNS,
     FoPriceCoverage,
     build_fo_bars,
     build_fo_price_coverage,
 )
+from dsc_datalake.datasets.nse_price_quality import assess_price_quality, check_price_quality_mode
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     AmbiguousIdentityError,
@@ -242,7 +242,11 @@ from dsc_datalake.sources.nse_http import IncompleteDownloadError
 from dsc_datalake.sources.source import Source, SourceError, UnknownKeyError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
-from dsc_datalake.temporal import to_utc
+from dsc_datalake.temporal import (
+    SessionEvidenceConflictError,
+    SourceAvailabilityUnknownError,
+    to_utc,
+)
 
 Keys = str | dict[str, str] | Iterable[str | dict[str, str]] | None
 
@@ -912,13 +916,15 @@ class DataLake:
                         raise FetchFailedError(CORPORATE_ACTION_OBSERVATIONS, hinted) from error
                     failed = set(error.failures)
         frames, notices, logs = [], [], []
+        action_commits = {}
         for key in keys:
             if key_label(key) in failed:
                 continue
             stored = self._cache.read_stored(
                 group, source, key, snapshot_id=snapshot_id, as_of=as_of
             )
-            if stored[CORPORATE_ACTION_OBSERVATION_LOG].empty and cache == "offline":
+            log = stored[CORPORATE_ACTION_OBSERVATION_LOG]
+            if log.empty and cache == "offline":
                 if on_error == "raise":
                     raise CacheMissError(
                         f"No corporate-action observation stored for {key_label(key)}"
@@ -926,7 +932,9 @@ class DataLake:
                 continue
             frames.append(stored[CORPORATE_ACTION_OBSERVATIONS])
             notices.append(stored[CORPORATE_ACTION_NOTICES])
-            logs.append(stored[CORPORATE_ACTION_OBSERVATION_LOG])
+            logs.append(log)
+            if as_of is not None:
+                action_commits[key["symbol"]] = log.attrs.pop("_dsc_committed_at", None)
         evidence = evidence or self.equity_evidence
         wanted = {key["symbol"] for key in keys}
         facts = [
@@ -964,6 +972,8 @@ class DataLake:
                 actions.set_index(["action_id", "revision"]).index
             )
         ].reset_index(drop=True)
+        if as_of is not None:
+            actions.attrs["lake_committed_at_by_symbol"] = action_commits
         return CorporateActionLedger(actions, rows, ledger.evidence_digest)
 
     def get_bhavcopy(
@@ -997,6 +1007,7 @@ class DataLake:
         by: str = "symbol",
         series: str | Iterable[str] = DEFAULT_EQUITY_SERIES,
         identity: str = "strict",
+        price_quality: str = "raw",
         probe_unknown_weekends: bool = False,
         cache: str = "normal",
         on_error: str = "raise",
@@ -1013,7 +1024,10 @@ class DataLake:
         out. Failed sessions raise (or are skipped with on_error="skip"); calendar-unknown days
         without a file are logged as `session_coverage_unresolved`. See
         `nse_equity_coverage` for the full picture and `docs/usage.md` for the columns.
+        Use `price_quality="flag"` to inspect published prices and backtest eligibility,
+        or `price_quality="strict"` to refuse unusable OHLC or unverified session files.
         """
+        check_price_quality_mode(price_quality)
         if on_error not in ("raise", "skip"):
             raise ValueError("on_error must be 'raise' or 'skip'")
         if identity not in IDENTITY_MODES:
@@ -1028,6 +1042,7 @@ class DataLake:
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
+            include_published=price_quality != "raw",
         )
         sessions = run["sessions"]
         failed = sessions[sessions["file_status"].isin(FAILED_STATUSES)]
@@ -1073,7 +1088,7 @@ class DataLake:
             )
         if identity == "strict":
             check_identity(run["bars"], run["by"])
-        return run["bars"]
+        return _nse_price_quality(run["bars"], sessions, price_quality)
 
     def nse_equity_coverage(
         self,
@@ -1163,10 +1178,12 @@ class DataLake:
         end: str | date,
         *,
         adjust: str = "none",
+        price_quality: str = "raw",
         by: str = "symbol",
         series_priority: Iterable[str] = SERIES_PRIORITY,
         anchor: str | date | None = None,
         known_at: str | datetime | None = None,
+        replay: str = "observed",
         reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
         on_unresolved: str = "raise",
         on_unverified_coverage: str = "raise",
@@ -1180,8 +1197,12 @@ class DataLake:
         follows `series_priority`; `lineage_id` ties ISIN changes approved as one security.
         `source_available_at` is when NSE published the session file under the approved
         publication rule (unknown otherwise); `lake_committed_at` is when this lake stored it.
-        With `known_at`, bars and factors not provably public then are left out, and unknown
-        times raise SourceAvailabilityUnknownError (or are labelled with on_unresolved="flag").
+        With `known_at`, default `replay="observed"` reads only raw archived vintages
+        already committed to this lake by the cutoff, without modern identity overlays.
+        Missing historical revisions fail by default. For legacy diagnostics only,
+        `replay="assume_original"` evaluates source publication rules on the selected
+        archive without proving that its bytes predate the cutoff. That mode is not
+        point-in-time safe when archive revisions or identity evidence can change.
 
         `adjust` is "none" or a convention ("split_adjusted", "special_dividend_adjusted",
         "total_return"), anchored at `anchor` (default: each query's last bar). Adjusted rows
@@ -1189,9 +1210,14 @@ class DataLake:
         ActionCoverageError unless `on_unverified_coverage="flag"`. `snapshot_id` takes a pin
         from `snapshot_adjusted_equity_prices` (or, for adjust="none",
         `snapshot_nse_equity_prices`). See docs/usage.md for every column.
+        For raw prices use `price_quality="flag"` to inspect published values and backtest
+        eligibility, or `price_quality="strict"` to refuse unusable OHLC or unverified files.
         """
         if adjust not in ADJUSTMENTS:
             raise ValueError(f"adjust must be one of {ADJUSTMENTS}, not {adjust!r}")
+        check_price_quality_mode(price_quality)
+        if price_quality != "raw" and adjust != "none":
+            raise ValueError("price_quality='flag' and 'strict' require adjust='none'")
         for name, value in (
             ("on_unresolved", on_unresolved),
             ("on_unverified_coverage", on_unverified_coverage),
@@ -1200,6 +1226,15 @@ class DataLake:
                 raise ValueError(f"{name} must be 'raise' or 'flag'")
         if on_error not in ("raise", "skip"):
             raise ValueError("on_error must be 'raise' or 'skip'")
+        if replay not in {"observed", "assume_original"}:
+            raise ValueError("replay must be 'observed' or 'assume_original'")
+        moment = to_utc(known_at) if known_at is not None else None
+        observed = moment is not None and replay == "observed"
+        if observed and (adjust != "none" or snapshot_id is not None or cache == "refresh"):
+            raise ValueError(
+                "Observed equity replay supports raw prices only and cannot refresh or "
+                "override the cutoff with a snapshot"
+            )
         check_identifiers(identifiers, by)
         priority = tuple(normalize_series(tuple(series_priority)))
         terms = list(reviewed_terms)
@@ -1218,8 +1253,10 @@ class DataLake:
             probe_unknown_weekends=False,
             cache="offline" if snapshot_id else cache,
             snapshot_id=price_pin,
-            as_of=None,
+            as_of=moment if observed else None,
             evidence=evidence,
+            observed=observed,
+            include_published=price_quality != "raw",
         )
         sessions = run["sessions"]
         failed = sessions[sessions["file_status"].isin(FAILED_STATUSES)]
@@ -1233,17 +1270,27 @@ class DataLake:
                 f"before 22-Jun-2011) and no approved alias names {sorted(set(no_isin['query']))}"
                 "; pass on_unresolved='flag' to keep those rows labelled unresolved"
             )
-        lineages = security_lineages(evidence)
+        lineages = [] if observed else security_lineages(evidence)
         table = lineage_table(lineages)
         bars = run["bars"]
         if on_unresolved == "raise":
             check_identity(bars, run["by"], table, unresolved_option="on_unresolved='flag'")
         bars = select_series(bars, priority)
         bars = bridge_lineages(add_identity_columns(bars, table), table)
-        bars, used = add_source_times(bars, evidence)
-        used |= run["used_facts"]
-        moment = to_utc(known_at) if known_at is not None else None
-        bars = apply_known_at(bars, moment, on_unresolved)
+        used = set(run["used_facts"])
+        if observed:
+            observed_at = pd.to_datetime(bars["available_at"], utc=True)
+            bars = bars.assign(
+                source_available_at=pd.to_datetime([None] * len(bars), utc=True),
+                source_availability_basis="unknown",
+                lake_committed_at=observed_at,
+                replay_available_at=observed_at,
+                known_at_status="observed",
+            )
+        else:
+            bars, publication_facts = add_source_times(bars, evidence)
+            used.update(publication_facts)
+            bars = apply_known_at(bars, moment, on_unresolved)
         skipped = sorted(str(d.date()) for d in failed["date"])
         bars = flag_after_skipped(bars, failed["date"])
         ledger_symbols: list[str] = []
@@ -1290,6 +1337,7 @@ class DataLake:
         bars = bars.reset_index(drop=True)
         bars.attrs.update(
             dsc_frame=EQUITY_PRICES,
+            replay=replay if moment is not None else None,
             price_basis="raw" if adjust == "none" else "lake_adjusted",
             adjust=adjust,
             evidence_digest=evidence.digest,
@@ -1299,7 +1347,7 @@ class DataLake:
             ledger_symbols=sorted(set(ledger_symbols)),
             symbol_lineage={k: [v[0], v[1]] for k, v in sorted(lineage_rows.items())},
         )
-        return bars
+        return _nse_price_quality(bars, sessions, price_quality)
 
     def _adjust_equity_query(
         self,
@@ -1360,6 +1408,7 @@ class DataLake:
             last,
             convention=adjust,
             known_at=known_at,
+            replay="assume_original",
             reviewed_terms=reviewed_terms,
             cache=cache,
             on_error=on_error,
@@ -1556,6 +1605,8 @@ class DataLake:
         as_of,
         strict_calendar=True,
         evidence: EquityEvidence | None = None,
+        observed: bool = False,
+        include_published: bool = False,
     ) -> dict:
         """Plan every day, read or fetch its session file, and match the identifiers.
 
@@ -1569,10 +1620,10 @@ class DataLake:
         queries = normalize_identifiers(identifiers, by)
         selected = normalize_series(series)
         evidence = evidence or self.equity_evidence
-        sessions_reviewed = session_facts(evidence)
+        sessions_reviewed = {} if observed else session_facts(evidence)
         aliases = [
             a
-            for a in identity_aliases(evidence)
+            for a in ([] if observed else identity_aliases(evidence))
             if (a.symbol if by == "symbol" else a.isin if by == "isin" else security_id(a.isin))
             in queries
         ]
@@ -1645,6 +1696,9 @@ class DataLake:
         def read(record: dict) -> tuple[dict, pd.DataFrame | None, Exception | None]:
             day = record["date"].date()
             key = {"session": day.isoformat()}
+            if record["file_status"] == CLOSED:
+                self._check_observed_closure("CM", dataset, source, key, as_of)
+                return record, None, None
             status = record["calendar_status"]
             weekday = day.weekday() < 5
             known_open = status in ("open", "open_reviewed")
@@ -1703,6 +1757,10 @@ class DataLake:
             record["revision_id"] = revision_id
             record["available_at"] = pd.Timestamp(published_at) if published_at else pd.NaT
             if frame.empty:
+                if historical and known_open:
+                    error = _stored_closure_error(key["session"])
+                    record.update(file_status=HISTORY_UNAVAILABLE, detail=str(error))
+                    return record, None, error
                 record["file_status"] = STORED_EMPTY
                 record["detail"] = "stored empty when the calendar showed the day closed"
                 return record, None, None
@@ -1719,7 +1777,11 @@ class DataLake:
 
         days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
         planned = [plan(day) for day in days]
-        todo = [record for record in planned if record["file_status"] is None]
+        todo = [
+            record
+            for record in planned
+            if record["file_status"] is None or (observed and record["file_status"] == CLOSED)
+        ]
         workers = max(1, min(self.settings.max_parallel_fetches, len(todo) or 1))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(read, todo))
@@ -1741,7 +1803,9 @@ class DataLake:
             presence,
             columns=["query", "date", "instrument_status", "symbols", "series", "isins", "bars"],
         )
-        bars = build_bars(matched, sessions, presence_frame, by=by)
+        bars = build_bars(
+            matched, sessions, presence_frame, by=by, include_published=include_published
+        )
         return {
             "queries": queries,
             "by": by,
@@ -1755,7 +1819,9 @@ class DataLake:
             "used_facts": used_facts,
         }
 
-    def _cm_calendar(self, first: date, last: date, *, mode, pin, as_of, strict=True, segment="CM"):
+    def _cm_calendar(
+        self, first: date, last: date, *, mode, pin, as_of, strict=True, segment="CM", known_at=None
+    ):
         """Calendar rows of one segment (CM unless told) by date, read year by year in one mode.
 
         Returns (rows, notes, unavailable years). A missing or failed year adds a note; its
@@ -1797,6 +1863,8 @@ class DataLake:
                 notes.append(f"{year}: {segment} calendar unavailable ({type(error).__name__}).")
                 unavailable.add(year)
                 continue
+            if known_at is not None:
+                frame = as_known_at(frame, known_at)
             for record in frame.to_dict("records"):
                 rows[record["session_date"].date()] = record
         return rows, notes, unavailable
@@ -1870,6 +1938,7 @@ class DataLake:
         on: str | date,
         *,
         known_at: str | datetime | None = None,
+        replay: str = "observed",
         resolve_underlying: bool = True,
         cache: str = "normal",
         snapshot_id: str | None = None,
@@ -1879,13 +1948,25 @@ class DataLake:
 
         `contracts` takes contract IDs, contract keys, tokens, trading symbols, FoContract
         objects or a frame with a `contract_id` column. Every field the dated evidence doesn't
-        prove is null, with its reason in `unresolved_fields`. `known_at` keeps only exchange
-        evidence published by then; `as_of`/`snapshot_id` pick the lake's retained revisions.
+        prove is null, with its reason in `unresolved_fields`. `known_at` defaults to observed
+        replay: all file joins select retained revisions committed by that cutoff. Diagnostic
+        `replay="assume_original"` uses source-time assumptions on selected archive bytes;
+        it does not prove those bytes existed then. `as_of`/`snapshot_id` select revisions.
         Stock underlyings are resolved from that session's CM bhavcopy unless
         `resolve_underlying=False`. See docs/usage.md for every column.
         """
         day = to_date(on)
         moment = to_moment(known_at)
+        if replay not in {"observed", "assume_original"}:
+            raise ValueError("replay must be 'observed' or 'assume_original'")
+        observed = moment is not None and replay == "observed"
+        if observed:
+            if snapshot_id is not None:
+                raise ValueError("known_at cannot be combined with snapshot_id in observed replay")
+            if as_of is None:
+                as_of = moment
+            elif to_utc(as_of) > moment:
+                raise ValueError("as_of cannot be later than known_at")
         identifiers = _fo_identifiers(contracts)
         run = self._fo_run(
             _fo_key_symbols(identifiers),
@@ -1894,6 +1975,8 @@ class DataLake:
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
+            observed=observed,
+            observed_specs_at=moment if observed else None,
         )
         self._raise_fo_failures(run)
         observations = run["observations"]
@@ -1918,10 +2001,12 @@ class DataLake:
         stocks = sorted(
             set(rows.loc[rows["instrument"].isin(["FUTSTK", "OPTSTK"]), "underlying_symbol"])
         )
-        if resolve_underlying:
-            underlyings = self._fo_underlyings(stocks, day, run, known_at=moment)
-        else:
+        if not resolve_underlying:
             underlyings = {symbol: (None, "not_requested", None) for symbol in stocks}
+        elif observed and run["sessions"]["session_file_status"].eq(NOT_YET_AVAILABLE).all():
+            underlyings = resolve_stock_underlyings(None, stocks, "not_known_at")
+        else:
+            underlyings = self._fo_underlyings(stocks, day, run, known_at=moment)
         specs = build_specs(
             rows,
             today=run["reference_day"],
@@ -1933,6 +2018,7 @@ class DataLake:
         self._warn_fo_review_stale(specs)
         specs.attrs["dsc_frame"] = "nse_fo_contract_specs"
         specs.attrs["evidence_version"] = FO_EVIDENCE_VERSION
+        specs.attrs["replay"] = replay if moment is not None else None
         return specs
 
     def fo_contract_coverage(
@@ -2062,12 +2148,14 @@ class DataLake:
         expiry: str | date | None = None,
         option_type: str | None = None,
         strike=None,
+        price_quality: str = "raw",
         with_specs: bool = False,
         resolve_underlying: bool | None = None,
         probe_unknown_weekends: bool = False,
         cache: str = "normal",
         snapshot_id: str | None = None,
         as_of: str | datetime | None = None,
+        known_at: str | datetime | None = None,
     ) -> pd.DataFrame:
         """Official daily NSE futures and options bars for [start, end], one row per contract
         and session, including contracts that have since expired.
@@ -2080,7 +2168,28 @@ class DataLake:
         multiplier, tick, settlement method, last trading date) from that session's prior
         contract master; `resolve_underlying` (default True there) controls the CM lookup of
         stock underlyings. A failed file raises; see docs/usage.md for every column.
+
+        `known_at` is a timezone-aware observed-lake cutoff, not exchange release time.
+        It selects a retained revision committed by that cutoff (or an earlier `as_of`),
+        then admits only proven completed sessions. An unavailable revision raises
+        HistoryUnavailableError. It cannot be combined with spec joins or snapshot IDs.
+        It does not assign a historical release time to a newly backfilled file.
+
+        `price_quality="flag"` exposes published prices and backtest eligibility.
+        `price_quality="strict"` refuses unusable OHLC or unverified session files.
+        Settlement remains a valuation field and is never used in the OHLC check.
         """
+        check_price_quality_mode(price_quality)
+        moment = to_utc(known_at) if known_at is not None else None
+        if moment is not None:
+            if with_specs:
+                raise ValueError("known_at is not supported with with_specs=True")
+            if snapshot_id is not None:
+                raise ValueError("known_at cannot be combined with snapshot_id")
+            if as_of is None:
+                as_of = moment
+            elif to_utc(as_of) > moment:
+                raise ValueError("as_of cannot be later than known_at")
         if resolve_underlying is not None and not with_specs:
             raise ValueError("resolve_underlying applies only with with_specs=True")
         first, last = to_date(start), to_date(end)
@@ -2095,6 +2204,8 @@ class DataLake:
             probe_unknown_weekends=probe_unknown_weekends,
             with_specs=with_specs,
             strict=True,
+            observed=moment is not None,
+            include_published=price_quality != "raw",
         )
         self._raise_fo_failures(run)
         unknown = [given for _, given, required in missing if required]
@@ -2105,6 +2216,22 @@ class DataLake:
                 "don't count, and none is guessed"
             )
         bars = _filter_fo(bars, instrument, expiry, option_type, strike)
+        if moment is not None:
+            uncertain = bars["session_close_utc"].isna()
+            if uncertain.any():
+                days = sorted(set(bars.loc[uncertain, "session_date"].dt.strftime("%Y-%m-%d")))
+                raise SourceAvailabilityUnknownError(
+                    "Cannot prove session completion for NSE F&O sessions "
+                    f"{_few(days)} at {moment}: retained calendar hours are unavailable. "
+                    "Inspect fo_price_coverage and the retained exchange_calendar; "
+                    "missing evidence cannot be returned as an empty price selection"
+                )
+            known = (
+                bars["availability_basis"].eq("lake_commit")
+                & bars["available_at"].le(moment)
+                & bars["session_close_utc"].le(moment)
+            )
+            bars = bars.loc[known.fillna(False)]
         if with_specs:
             bars = self._fo_join_specs(
                 bars, run, resolve_underlying=resolve_underlying is not False
@@ -2112,7 +2239,7 @@ class DataLake:
         bars.attrs.update({"dsc_frame": NSE_FO_PRICES, "price_basis": "raw", "granularity": "1d"})
         if with_specs:
             bars.attrs["evidence_version"] = FO_EVIDENCE_VERSION
-        return bars
+        return _nse_price_quality(bars, sessions, price_quality, derivatives=True)
 
     def fo_price_coverage(
         self,
@@ -2413,6 +2540,8 @@ class DataLake:
         probe_unknown_weekends,
         with_specs,
         strict,
+        observed=False,
+        include_published=False,
     ):
         """(run, sessions table, bars of the requested contracts, requested but unseen).
 
@@ -2434,9 +2563,10 @@ class DataLake:
             masters=with_specs,
             require_evidence_version=with_specs,
             coverage_call="fo_price_coverage",
+            observed=observed,
         )
         sessions = self._fo_price_sessions(run)
-        bars = build_fo_bars(_fo_session_rows(run), sessions)
+        bars = build_fo_bars(_fo_session_rows(run), sessions, include_published=include_published)
         missing = []
         if wanted:
             seen = set(bars["contract_id"])
@@ -2502,7 +2632,7 @@ class DataLake:
             )
             self._warn_fo_review_stale(specs)
         joined = bars.merge(specs[[*keys, *SPEC_JOIN_COLUMNS]], on=keys, how="left")
-        joined = joined.loc[:, [*FO_BAR_COLUMNS, *SPEC_JOIN_COLUMNS]]
+        joined = joined.loc[:, [*bars.columns, *SPEC_JOIN_COLUMNS]]
         joined.attrs = dict(bars.attrs)
         return joined
 
@@ -2598,6 +2728,8 @@ class DataLake:
         require_evidence_version=True,
         coverage_call="fo_contract_coverage",
         instruments=None,
+        observed=False,
+        observed_specs_at=None,
     ) -> dict:
         """Plan each day, read its bhavcopy and previous-session master, and merge them.
 
@@ -2621,7 +2753,7 @@ class DataLake:
             raise ValueError("Use snapshot_id or as_of, not both")
         if (snapshot_id is not None or as_of is not None) and cache == "refresh":
             raise ValueError("Historical reads never refresh or fetch")
-        session_dataset, _ = self._find(NSE_FO_SESSION_CONTRACTS)
+        session_dataset, session_source = self._find(NSE_FO_SESSION_CONTRACTS)
         self._find(NSE_FO_CONTRACT_MASTER)
         pin, mode = None, cache
         now = self._clock()
@@ -2650,13 +2782,14 @@ class DataLake:
         historical = mode in ("snapshot", "as_of")
         today = date.max if historical else reference_day
         calendar, notes, unavailable = self._cm_calendar(
-            first - timedelta(days=14),
+            first - timedelta(days=14) if masters else first,
             min(last, today),
             mode=mode,
             pin=pin,
             as_of=as_of,
             strict=strict,
             segment="FO",
+            known_at=observed_specs_at,
         )
 
         def plan(day: date) -> dict:
@@ -2685,6 +2818,8 @@ class DataLake:
                 record["session_file_status"] = BEFORE_SEGMENT
             elif status == "closed":
                 record["session_file_status"] = CLOSED
+            elif observed_specs_at is not None and pd.notna(close) and close > observed_specs_at:
+                record["session_file_status"] = NOT_YET_AVAILABLE
             elif day == today and not _session_final(now, status, close):
                 record["session_file_status"] = NOT_YET_AVAILABLE
             if day > today:
@@ -2709,6 +2844,14 @@ class DataLake:
 
         days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
         planned = [plan(day) for day in days]
+        open_sessions = {
+            r["date"].date().isoformat() for r in planned if r["calendar_status"] == "open"
+        }
+        closed_sessions = {
+            r["date"].date().isoformat()
+            for r in planned
+            if observed and r["session_file_status"] == CLOSED
+        }
         session_jobs = [
             (
                 NSE_FO_SESSION_CONTRACTS,
@@ -2718,7 +2861,7 @@ class DataLake:
                 or (r["calendar_status"] == "calendar_unavailable" and r["date"].weekday() < 5),
             )
             for r in planned
-            if r["session_file_status"] is None
+            if r["session_file_status"] is None or r["date"].date().isoformat() in closed_sessions
         ]
         master_jobs = [
             (NSE_FO_CONTRACT_MASTER, key, True, True)
@@ -2726,10 +2869,15 @@ class DataLake:
         ]
         jobs = session_jobs + master_jobs
 
-        gaps = self._fo_reviewed_gaps(mode, pin)
+        gaps = {} if observed else self._fo_reviewed_gaps(mode, pin)
 
         def read(job):
             name, key, required, expected = job
+            if name == NSE_FO_SESSION_CONTRACTS and key in closed_sessions:
+                self._check_observed_closure(
+                    "FO", session_dataset, session_source, {"session": key}, as_of
+                )
+                return job, None
             result = self._fo_read(
                 name,
                 key,
@@ -2741,6 +2889,14 @@ class DataLake:
                 probe=probe_unknown_weekends,
                 gap=gaps.get(key) if name == NSE_FO_SESSION_CONTRACTS else None,
             )
+            if (
+                historical
+                and name == NSE_FO_SESSION_CONTRACTS
+                and result["status"] == STORED_EMPTY
+                and key in open_sessions
+            ):
+                error = _stored_closure_error(key)
+                result.update(status=HISTORY_UNAVAILABLE, detail=str(error), error=error)
             frame = result["frame"]
             if frame is not None and symbols is not None:
                 # Keep only what was asked for: holding every whole-market file until the run
@@ -2835,6 +2991,26 @@ class DataLake:
             "as_of": as_of,
             "reference_day": reference_day,
         }
+
+    def _check_observed_closure(self, segment, dataset, source, key, as_of) -> None:
+        """A closed day needs no file, but visible positive volume contradicts closure."""
+        if not self._cache.has_history(dataset, source, key):
+            return
+        retained = self._cache.history(dataset, source, [key])
+        commits = pd.to_datetime(
+            retained.loc[retained["rows"] > 0, "published_at"], format="ISO8601", utc=True
+        )
+        for committed in commits[commits <= to_utc(as_of)]:
+            # A later empty entry is a closure marker and cannot disprove retained trades.
+            try:
+                rows = self._cache.historical(dataset, source, [key], None, None, as_of=committed)
+            except HistoryUnavailableError:
+                continue  # This revision left retention while the file was being checked.
+            traded = rows["volume"].gt(0).fillna(False)
+            if traded.any():
+                raise SessionEvidenceConflictError(
+                    segment, key["session"], rows.loc[traded, "evidence_sha256"].iloc[0]
+                )
 
     def _fo_price_sessions(self, run: dict) -> pd.DataFrame:
         """The run's session-file outcomes per day in the equity `SESSION_COLUMNS` shape.
@@ -3078,6 +3254,7 @@ class DataLake:
         *,
         convention: str = "total_return",
         known_at: str | datetime | None = None,
+        replay: str = "observed",
         reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
         extraordinary_threshold: float | None = None,
         verify_identity: bool = False,
@@ -3100,11 +3277,23 @@ class DataLake:
         ex-date files for share events, so each factor carries the ISIN NSE reported that day.
         Approved price-adjustment facts from the reviewed evidence apply with `reviewed_terms`;
         the two must agree. Each factor carries its `lineage_id` and `factor_available_at`;
-        under `known_at`, factors whose inputs weren't provably public are not applied.
+        under `known_at`, default `replay="observed"` selects retained ledger and reference
+        revisions at or before the cutoff and uses the reference's actual lake commit time.
+        `replay="assume_original"` uses the source-publication model for diagnostics.
         `reference_snapshot_id` reads reference files from a bhavcopy pin and `evidence`
         replaces the packaged manifest; both are for reproducing pins. See
         `adjustment_factors.event_factors` for the columns and statuses.
         """
+        if replay not in ("observed", "assume_original"):
+            raise ValueError("replay must be 'observed' or 'assume_original'")
+        moment = to_utc(known_at) if known_at is not None else None
+        observed = moment is not None and replay == "observed"
+        if observed:
+            if snapshot_id is not None or reference_snapshot_id is not None or cache == "refresh":
+                raise ValueError("Observed factor replay cannot use snapshots or refresh")
+            as_of = moment if as_of is None else to_utc(as_of)
+            if as_of > moment:
+                raise ValueError("as_of cannot be later than known_at in observed factor replay")
         if follow_renames:
             _refuse_pinned_renames(snapshot_id)
             renames = self._follow_renames(
@@ -3116,6 +3305,7 @@ class DataLake:
                 end,
                 convention=convention,
                 known_at=known_at,
+                replay=replay,
                 reviewed_terms=reviewed_terms,
                 extraordinary_threshold=extraordinary_threshold,
                 verify_identity=verify_identity,
@@ -3149,7 +3339,7 @@ class DataLake:
             evidence=evidence,
         )
         rows = ledger.entitlements
-        dataset, _ = self._find(NSE_CM_BHAVCOPY)
+        dataset, source = self._find(NSE_CM_BHAVCOPY)
         today = self._clock().astimezone(dataset.timezone).date()
         needs = rows["record_status"].eq("active") & rows["ex_date"].notna()
         if not verify_identity:
@@ -3171,24 +3361,46 @@ class DataLake:
         if policy == "refresh":
             policy = "normal"
         files: dict[str, pd.DataFrame | Exception] = {}
+        reference_times, rule_facts = {}, set()
         for session in sessions:
+            day = session.isoformat()
             try:
-                if reference_snapshot_id is not None:
-                    files[session.isoformat()] = self.get(
+                if observed:
+                    frame = self._cache.historical(
+                        dataset, source, [{"session": day}], None, None, as_of=as_of
+                    )
+                    if frame.empty:
+                        raise _stored_closure_error(day)
+                    parts = frame.attrs.pop("_dsc_selection", [])
+                    _, committed = (
+                        self._cache.selection_revision(parts[0]) if parts else (None, None)
+                    )
+                    if committed is None:
+                        raise HistoryUnavailableError(
+                            f"NSE CM reference bhavcopy {day} has no retained commit time"
+                        )
+                    reference_times[session] = committed
+                    files[day] = frame
+                elif reference_snapshot_id is not None:
+                    files[day] = self.get(
                         NSE_CM_BHAVCOPY,
-                        keys=session.isoformat(),
+                        keys=day,
                         snapshot_id=reference_snapshot_id,
                     )
                 else:
-                    files[session.isoformat()] = self.get_bhavcopy(
+                    files[day] = self.get_bhavcopy(
                         session, cache=policy, as_of=None if snapshot_id else as_of
                     )
             except (FetchFailedError, CacheMissError, HistoryUnavailableError) as error:
                 if on_error == "raise":
+                    if observed and isinstance(error, HistoryUnavailableError):
+                        raise HistoryUnavailableError(
+                            f"NSE CM reference bhavcopy {day} unavailable at {as_of}: {error}"
+                        ) from error
                     raise
-                files[session.isoformat()] = error
+                files[day] = error
         isins = dict(zip(ledger.actions["action_id"], ledger.actions["reported_isin"], strict=True))
-        reference = reference_prices(rows, files, isins)
+        reference = reference_prices(rows, files, isins, match_issuer=observed)
         factors = event_factors(
             rows,
             reference,
@@ -3197,19 +3409,22 @@ class DataLake:
             extraordinary_threshold=extraordinary_threshold,
         )
         lineages = security_lineages(evidence)
-        published, rule_facts = {}, set()
-        for session in sessions:
-            when, _, fact_id = evidence.publication_time(NSE_CM_BHAVCOPY, session)
-            published[session] = when
-            if fact_id:
-                rule_facts.add(fact_id)
+        if not observed:
+            for session in sessions:
+                when, _, fact_id = evidence.publication_time(NSE_CM_BHAVCOPY, session)
+                reference_times[session] = when
+                if fact_id:
+                    rule_facts.add(fact_id)
         factors = add_factor_context(
             factors,
             rows,
             lineage_table=lineage_table(lineages),
             lineages=lineages,
-            reference_times=published,
-            moment=to_utc(known_at) if known_at is not None else None,
+            reference_times=reference_times,
+            moment=moment,
+            action_commits=ledger.actions.attrs.get("lake_committed_at_by_symbol", {})
+            if observed
+            else None,
         )
         used = set(rule_facts)
         for ids in factors["fact_ids"]:
@@ -3217,6 +3432,8 @@ class DataLake:
         used.update(f for f in factors["terms_fact_id"].dropna())
         factors.attrs["evidence_digest"] = evidence.digest
         factors.attrs["evidence_facts"] = evidence.used(used)
+        if observed:
+            factors.attrs["reference_availability_basis"] = "lake_commit"
         return factors
 
     def get_adjusted_prices(
@@ -3775,6 +3992,8 @@ class DataLake:
                 raise ValueError("Fetched-together datasets must declare the same complete group")
             if partner.cache_mode != dataset.cache_mode:
                 raise ValueError("Fetched-together datasets must use the same cache mode")
+            if partner.append_observations != dataset.append_observations:
+                raise ValueError("Fetched-together datasets must agree on append_observations")
             group.append(partner)
         return group
 
@@ -4283,6 +4502,23 @@ def _fo_unresolved(specs: pd.DataFrame) -> pd.DataFrame:
         last_session=("session_date", "max"),
     )
     return result.loc[:, columns].sort_values(["contract_key", "field"], ignore_index=True)
+
+
+def _nse_price_quality(
+    bars: pd.DataFrame, sessions: pd.DataFrame, mode: str, *, derivatives: bool = False
+) -> pd.DataFrame:
+    if mode == "raw":
+        return bars
+    gaps = sessions.loc[sessions["file_status"].isin(FAILED_STATUSES | UNRESOLVED_STATUSES)]
+    statuses = dict(zip(gaps["date"].dt.strftime("%Y-%m-%d"), gaps["file_status"], strict=True))
+    return assess_price_quality(bars, mode, statuses, derivatives=derivatives)
+
+
+def _stored_closure_error(day: str) -> HistoryUnavailableError:
+    return HistoryUnavailableError(
+        f"Session {day} requires a bhavcopy, but the retained item was stored empty "
+        "when the calendar showed the day closed"
+    )
 
 
 def _failure_status(error: Exception, known_open: bool) -> str:
