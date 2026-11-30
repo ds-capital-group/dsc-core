@@ -186,6 +186,24 @@ def test_short_notice_closure_is_known_only_from_its_circular_date():
     assert as_known_at(calendar, "2024-01-20T00:00:00+05:30").trading_status.tolist() == ["closed"]
 
 
+def test_known_calendar_hides_unpublished_evidence_and_untimed_clearing(calendar_lake):
+    fields = ["holiday_name", "status_evidence", "status_evidence_url", "status_evidence_sha256"]
+    early = calendar_lake.get_exchange_calendar(
+        "2024-01-22", "2024-01-22", segments="FO", known_at="2024-01-19T12:00+05:30"
+    )
+    assert early["trading_status"].item() == "unknown"
+    assert early[fields + ["status_available_at", "available_at"]].isna().all().all()
+    assert early[["settlement_holiday", "settlement_holiday_name"]].isna().all().all()
+    later = calendar_lake.get_exchange_calendar(
+        "2024-01-22", "2024-01-22", segments="FO", known_at="2024-01-20T00:00+05:30"
+    )
+    assert later["trading_status"].item() == "closed"
+    assert later["status_evidence"].item().startswith("NSE/FAOP/60337")
+    assert later["settlement_holiday"].isna().all()
+    latest = calendar_lake.get_exchange_calendar("2024-01-22", "2024-01-22", segments="FO")
+    assert latest["settlement_holiday"].item()
+
+
 def test_saturday_live_session_listed_as_a_holiday_is_open_with_a_break():
     session = row("2024-03-02", trading=lists(TRADING_2024))
     assert (session["trading_status"], session["session_type"]) == ("open", "special")

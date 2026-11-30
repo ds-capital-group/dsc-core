@@ -1782,7 +1782,9 @@ class DataLake:
             "used_facts": used_facts,
         }
 
-    def _cm_calendar(self, first: date, last: date, *, mode, pin, as_of, strict=True, segment="CM"):
+    def _cm_calendar(
+        self, first: date, last: date, *, mode, pin, as_of, strict=True, segment="CM", known_at=None
+    ):
         """Calendar rows of one segment (CM unless told) by date, read year by year in one mode.
 
         Returns (rows, notes, unavailable years). A missing or failed year adds a note; its
@@ -1824,6 +1826,8 @@ class DataLake:
                 notes.append(f"{year}: {segment} calendar unavailable ({type(error).__name__}).")
                 unavailable.add(year)
                 continue
+            if known_at is not None:
+                frame = as_known_at(frame, known_at)
             for record in frame.to_dict("records"):
                 rows[record["session_date"].date()] = record
         return rows, notes, unavailable
@@ -1918,7 +1922,8 @@ class DataLake:
         moment = to_moment(known_at)
         if replay not in {"observed", "assume_original"}:
             raise ValueError("replay must be 'observed' or 'assume_original'")
-        if moment is not None and replay == "observed":
+        observed = moment is not None and replay == "observed"
+        if observed:
             if snapshot_id is not None:
                 raise ValueError("known_at cannot be combined with snapshot_id in observed replay")
             if as_of is None:
@@ -1933,7 +1938,8 @@ class DataLake:
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
-            allow_reviewed_gaps=moment is None or replay != "observed",
+            allow_reviewed_gaps=not observed,
+            observed_specs_at=moment if observed else None,
         )
         self._raise_fo_failures(run)
         observations = run["observations"]
@@ -1958,10 +1964,12 @@ class DataLake:
         stocks = sorted(
             set(rows.loc[rows["instrument"].isin(["FUTSTK", "OPTSTK"]), "underlying_symbol"])
         )
-        if resolve_underlying:
-            underlyings = self._fo_underlyings(stocks, day, run, known_at=moment)
-        else:
+        if not resolve_underlying:
             underlyings = {symbol: (None, "not_requested", None) for symbol in stocks}
+        elif observed and run["sessions"]["session_file_status"].eq(NOT_YET_AVAILABLE).all():
+            underlyings = resolve_stock_underlyings(None, stocks, "not_known_at")
+        else:
+            underlyings = self._fo_underlyings(stocks, day, run, known_at=moment)
         specs = build_specs(
             rows,
             today=run["reference_day"],
@@ -2676,6 +2684,7 @@ class DataLake:
         coverage_call="fo_contract_coverage",
         instruments=None,
         allow_reviewed_gaps=True,
+        observed_specs_at=None,
     ) -> dict:
         """Plan each day, read its bhavcopy and previous-session master, and merge them.
 
@@ -2735,6 +2744,7 @@ class DataLake:
             as_of=as_of,
             strict=strict,
             segment="FO",
+            known_at=observed_specs_at,
         )
 
         def plan(day: date) -> dict:
@@ -2763,6 +2773,8 @@ class DataLake:
                 record["session_file_status"] = BEFORE_SEGMENT
             elif status == "closed":
                 record["session_file_status"] = CLOSED
+            elif observed_specs_at is not None and pd.notna(close) and close > observed_specs_at:
+                record["session_file_status"] = NOT_YET_AVAILABLE
             elif day == today and not _session_final(now, status, close):
                 record["session_file_status"] = NOT_YET_AVAILABLE
             if day > today:
@@ -3853,6 +3865,8 @@ class DataLake:
                 raise ValueError("Fetched-together datasets must declare the same complete group")
             if partner.cache_mode != dataset.cache_mode:
                 raise ValueError("Fetched-together datasets must use the same cache mode")
+            if partner.append_observations != dataset.append_observations:
+                raise ValueError("Fetched-together datasets must agree on append_observations")
             group.append(partner)
         return group
 

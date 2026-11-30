@@ -54,7 +54,7 @@ from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.security_master import listing_id, security_id
 from dsc_datalake.temporal import SourceAvailabilityUnknownError, known_by, latest
 
-FACTOR_VERSION = "factors-2"
+FACTOR_VERSION = "factors-3"
 """Version of the factor methodology. Independent of PARSER_VERSION and dataset versions.
 2: rights keep the parent share's volume factor at 1.0; price terms record their method."""
 
@@ -100,6 +100,7 @@ FACTOR_COLUMNS = [
     "post_event_instrument_id",
     "action_source_available_at",
     "reference_available_at",
+    "terms_available_at",
     "factor_available_at",
     "fact_ids",
     "convention",
@@ -286,6 +287,7 @@ def event_factors(
             "post_event_instrument_id": instrument,
             "action_source_available_at": getattr(e, "source_available_at", None),
             "reference_available_at": None,
+            "terms_available_at": None,
             "factor_available_at": None,
             "fact_ids": getattr(e, "fact_ids", None) or "[]",
             "convention": convention,
@@ -464,9 +466,34 @@ def add_factor_context(
             reference_time = reference_times.get(pd.Timestamp(row["ex_date"]).date())
             frame.at[index, "reference_available_at"] = reference_time
             needed.append(reference_time)
+        uses_terms = pd.notna(row["terms_method"])
+        if uses_terms:
+            needed.append(row["terms_available_at"])
         frame.at[index, "factor_available_at"] = latest(needed)
         if moment is None or row["status"] not in ("applied", "unresolved"):
             continue
+        if uses_terms:
+            terms_state = known_by(row["terms_available_at"], moment)
+            if terms_state != "known":
+                frame.at[index, "status"] = "unresolved"
+                frame.at[index, "status_reason"] = (
+                    "terms_not_yet_public"
+                    if terms_state == "not_known_at"
+                    else "terms_time_unknown"
+                )
+                frame.loc[
+                    index,
+                    [
+                        "price_factor",
+                        "volume_factor",
+                        "evidence_ref",
+                        "terms_method",
+                        "terms_fact_id",
+                        "terms_available_at",
+                        "factor_available_at",
+                    ],
+                ] = None
+                continue
         action_state = known.get(row["entitlement_id"])
         states = [
             "known" if action_state == "known" else action_state or "source_availability_unknown"
@@ -506,6 +533,7 @@ def _apply_reviewed(
         row["evidence_ref"] = terms.describe()
         row["terms_method"] = terms.method
         row["terms_fact_id"] = terms.fact_id
+        row["terms_available_at"] = terms.source_available_at
     else:
         row["evidence_ref"] = (
             f"{terms.evidence_ref} ({terms.evidence_url}, sha256 {terms.evidence_sha256})"

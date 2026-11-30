@@ -108,6 +108,13 @@ class Dataset:
     after it happened is provisional. With revalidate_cached=True it is fetched again after
     the next day completes; otherwise coverage is reused until an explicit refresh."""
 
+    append_observations: bool = field(default=False, kw_only=True)
+    """Keep previously accepted observations when the same date range is fetched again.
+
+    `unique_columns` must distinguish observations within the same day. Identical rows can
+    repeat, but conflicting rows with the same key fail the fetch.
+    """
+
     # ----- For SNAPSHOT datasets -----
 
     snapshot_max_age: timedelta = timedelta(days=1)
@@ -192,6 +199,10 @@ class Dataset:
             raise ValueError(
                 f"{self.name}: history_check_columns needs keep_one_continuous_range=True"
             )
+        if self.append_observations and (
+            self.cache_mode is not CacheMode.DATE_RANGE or self.keep_one_continuous_range
+        ):
+            raise ValueError(f"{self.name}: append_observations needs a non-continuous date range")
         if self.publication_lag < timedelta(0):
             raise ValueError(f"{self.name}: publication_lag can't be negative")
         if self.session_segment is not None and self.cache_mode is not CacheMode.DATE_RANGE:

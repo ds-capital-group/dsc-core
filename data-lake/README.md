@@ -366,8 +366,9 @@ flowchart TD
 14. **An empty or missing answer is not "no actions".** An empty NSE action list is stored only
    for a symbol listed today, and a missing bhavcopy only for a session the calendar shows closed.
 
-15. **Point-in-time ledgers never see later information.** `known_at` uses notice dissemination
-   times or the lake's first sight of each revision, never an ex-date.
+15. **Corporate-action terms have their own publication cutoff.** `known_at` uses corroborating
+   publications or the first observation of the exact record. Record-date notices date the
+   announcement. Same-day refreshes preserve each accepted observation.
 
 16. **Official NSE bars are never filled, fabricated or relabelled.** A missing file on an open
    session is an error; an absent instrument has no bar; NSE's `0` placeholders are NaN, not
@@ -416,7 +417,8 @@ flowchart TD
    specs select retained vintages committed by `known_at`; missing history raises without
    fetching. Current reviewed gap exemptions cannot hide a missing observed F&O vintage.
    Missing F&O session-completion hours raise an availability error, never a silent empty
-   result. Spec publication diagnostics require explicit `replay="assume_original"`.
+   result. From the open until the verified close, observed specs can use the prior master on
+   its own. Spec publication diagnostics require explicit `replay="assume_original"`.
 
 **Logs**
 

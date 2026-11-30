@@ -985,8 +985,9 @@ unknown rather than asserting no settlement holidays. Calendar parser version 2 
 made with older source settings; historical pins still reproduce their original evidence.
 
 **Two kinds of time.** `known_at` (also available as the pure helper `as_known_at(frame,
-known_at)`) hides NSE evidence published after that moment: those rows become `unknown`, or keep
-their status and lose their hours if only the hours came later. A circular is treated as
+known_at)`) hides NSE evidence published after that moment. Withheld statuses and hours lose
+their holiday names, source references and publication timestamps. Clearing fields are null in
+this view because clearing lists have no separate publication timestamp in the schema. A circular is treated as
 published at the start of the India day after its date. `as_of` and `snapshot_id` instead pick
 the lake's own stored revisions, by when this lake downloaded them. Only the current and
 previous revisions are kept.
@@ -1167,8 +1168,10 @@ follow_renames=False)`
   deliberate `cache="refresh"` (re-observe today). A changed record becomes a new revision of
   the same action; a record missing from a later observation becomes `withdrawn` from then on,
   including when NSE lists nothing at all. Every observation, empty or not, is recorded in
-  `corporate_action_observation_log`. A same-day refresh replaces that day's observation; the
-  replaced view stays readable only through the previous revision (`as_of`).
+  `corporate_action_observation_log`. A same-day refresh appends another observation. Identical
+  rows at the same timestamp are reused. Different answers at the same timestamp fail the
+  refresh because their order is unknown. A reappearance starts a new revision and preserves the
+  period when the preceding revision was withdrawn.
 - A withdrawal on or after the ex-date (an event that already took effect) is not treated as a
   cancellation: its factor is `unresolved` with `withdrawn_after_ex_date`, so adjusted series
   raise or flag it instead of silently dropping it. A withdrawal before the ex-date is `inactive`.
@@ -1181,7 +1184,7 @@ follow_renames=False)`
 - Only NSE symbols are accepted; `BSE:` raises `ValueError` before any download.
 
 **Two kinds of history.** An action's revisions and withdrawal are *event facts*: every stored
-observation day stays in the current dataset revision. The lake's own *dataset revisions* are
+observation stays in the current dataset revision. The lake's own *dataset revisions* are
 still only current plus one previous; a pin taken before two later observations expires with
 `HistoryUnavailableError`, while the facts it saw remain in today's ledger (`include_history=True`).
 
@@ -1189,7 +1192,7 @@ still only current plus one previous; a pin taken before two later observations 
 
 | Column | Meaning |
 | --- | --- |
-| `action_id` | Stable ID from provider, listing symbol, series, effective date and action family (plus the first record's hash when NSE served two different records for one key). Same on every machine and observation. A symbol rename gives new IDs. Actions from reviewed facts get an ID from the fact. |
+| `action_id` | ID from provider, listing symbol, series, effective date and action family. If additional actions share the same key, each additional action's ID includes its first record hash. A symbol rename gives new IDs. Actions from reviewed facts get an ID from the fact. |
 | `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so), `ambiguous` (NSE served another record for the same symbol, date and family alongside it, and no reviewed fact settles which is right) or `contradicted` (an approved fact says this record is wrong). |
 | `assertion_id`, `link_basis` | The assertion this revision is: `ast_<record hash>` for an NSE record, the fact ID for a reviewed fact. How it was linked to the revision before: `first`, `same_key_replacement`, `reappeared` or `manifest_fact`. |
 | `verification_status`, `fact_ids` | What approved reviewed evidence says: `unverified`, `verified`, `conflicting` (agrees on the event but not its terms; never adjusted), `contradicted` or `known_gap`. The facts involved (JSON list). |
@@ -1235,27 +1238,23 @@ whose `ex_date` is the start of the window it blocks.
 
 ### Information availability
 
-An ex-date is when an event takes effect, not when anyone knew about it. `source_available_at` is:
-
-- for a first revision, the dissemination time of a record-date or book-closure notice whose text
-  names the action's record date (or book-closure start) and its purpose, if one is found and
-  the subject isn't marked "revised";
-- for a revision an approved fact corroborates, the publication of the fact's documents, if
-  earlier;
-- otherwise null (`unknown`). The time this lake downloaded something is never used instead.
+An ex-date is when an event takes effect. `source_available_at` comes from the published
+documents of an approved fact that corroborates the terms, or is null when that proof is
+missing. `announced_at` comes from the matched record-date or book-closure notice, which can
+date the announcement without establishing the amount, ratio or other terms of the record.
 
 `known_at` returns the revision that was provably public at that moment. A revision counts as
 public by then when its `source_available_at` is no later, or when this lake saw it on NSE by
 then. When the public time can't be shown, the row is kept and labelled in `known_at_status`
 rather than hidden or trusted. A correction or withdrawal the lake saw later may have been public
 before `known_at`, unless NSE was seen still serving the earlier revision at or after `known_at`.
+An additional same-key record makes the first one ambiguous from the first observation where
+they were served together. Use `as_of` to require the lake's own retained revision at a cutoff.
 Factors for labelled rows are unresolved, so `get_adjusted_prices` raises
 `SourceAvailabilityUnknownError` (or flags them with `on_unresolved="flag"`).
 
-The notice proves the event had been announced by then; it doesn't prove when the exact terms
-were first published (often earlier, at a board meeting). Map an availability time to the first
-session you could trade with `lake.next_session(source_available_at)`: the RELIANCE 2024 bonus
-notice came at 20:04 India time on 16-Oct-2024, so it maps to 17-Oct.
+To find the first session after an announcement, pass `announced_at` to `lake.next_session`.
+The RELIANCE 2024 bonus notice came at 20:04 India time on 16-Oct-2024 and maps to 17-Oct.
 
 ### Reviewed facts in the ledger
 
@@ -1282,7 +1281,7 @@ dividend_class_basis, cash_amount, share_ratio, reference_close, reference_statu
 reference_sha256, price_factor, volume_factor, in_convention, status, status_reason,
 instrument_id, listing_id, isin, identity_basis, evidence_ref, convention, factor_version,
 parser_version, terms_method, terms_fact_id, lineage_id, pre_event_instrument_id,
-post_event_instrument_id, action_source_available_at, reference_available_at,
+post_event_instrument_id, action_source_available_at, reference_available_at, terms_available_at,
 factor_available_at, fact_ids`. Approved `price_adjustment_terms` facts apply together with
 `reviewed_terms`; a caller term that disagrees with an approved one raises `ValueError` naming
 the fact. `reference_snapshot_id` reads reference closes from a session-file pin and
@@ -1290,7 +1289,9 @@ the fact. `reference_snapshot_id` reads reference closes from a session-file pin
 `inactive` (withdrawn, cancelled or superseded). With `follow_renames=True` a renamed symbol's
 factors come from its ISIN-verified current symbol, and rows keep the requested `symbol` (so
 they join your prices) plus a `ledger_symbol` column. `get_adjusted_prices` takes the same
-option.
+option. With `known_at`, reviewed capital-event terms need a proven `source_available_at` at or
+before the cutoff. A missing or later timestamp leaves the event unresolved. For timed caller
+terms use `PriceAdjustmentTerms`; legacy `ReviewedTerms` has no publication timestamp.
 
 | Convention | Adjusts for | A dividend shows up as |
 | --- | --- | --- |
@@ -1311,7 +1312,7 @@ option.
   dividends, rights, demergers, mergers, capital reductions, delistings, bonuses of debentures
   or preference shares (`non_equity_bonus`, e.g. BRITANNIA 2019) and unrecognized subjects.
   Subjects are read with NSE's abbreviations and misspellings seen in real records ("Fv Splt
-  Frm Rs 10 To Re 1", "Divdend", "Dividned"); parser version `nse-subject-3`.
+  Frm Rs 10 To Re 1", "Divdend", "Dividned"); parser version `nse-subject-4`.
 - `extraordinary_threshold=0.25` additionally treats any dividend of at least 25% of `P` as
   special; the row says so in `dividend_class_basis`. By default only NSE's label counts.
 - **Reviewed terms.** Pass `ReviewedTerms(symbol, ex_date, entitlement_type, evidence_ref,
@@ -1634,9 +1635,11 @@ selects retained revisions committed by the cutoff for the prior master, session
 calendar and any CM underlying join. A missing or expired required revision raises
 `HistoryUnavailableError` without downloading. An explicit `as_of` may select an earlier
 vintage, never a later one; a snapshot or refresh cannot override the cutoff. Current reviewed
-provider-gap exemptions cannot excuse missing observed history. The prior master is also
-hidden before the session opens, and circulars/calendar evidence are filtered by their
-publication dates. File lineage columns expose the selected revisions and commit times.
+provider-gap exemptions cannot excuse missing observed history. Before the session opens the
+master is hidden. From the open until the verified FO close, contract terms can come from the
+retained prior master alone. The same-day FO session file and CM underlying join are deferred.
+At and after the close the session-file requirement resumes. Calendar evidence and circulars
+are filtered by publication time. File lineage columns expose the selected revisions and commit times.
 
 `replay="assume_original"` explicitly retains the older diagnostic behavior: the selected
 prior master is assumed public from the session open even if downloaded or corrected later.

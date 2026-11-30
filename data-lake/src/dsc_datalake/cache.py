@@ -908,8 +908,13 @@ class Cache:
             if replace_all or item.entry is None:
                 rows, old_ranges = new_rows, []
             else:
-                kept_rows = item.rows[~_in_range(item.rows, dataset, days)]
+                kept_rows = item.rows
+                if not dataset.append_observations:
+                    kept_rows = kept_rows[~_in_range(kept_rows, dataset, days)]
                 rows = _join_rows(dataset, [kept_rows, new_rows])
+                if dataset.append_observations and rows.duplicated(dataset.unique_columns).any():
+                    rows = rows.drop_duplicates(subset=dataset.columns.names, ignore_index=True)
+                    self._check(dataset, source, key, rows)
                 old_ranges = item.entry.stored_ranges
             ranges = add_stored_range(old_ranges, StoredRange(days.start, days.end, now), dataset)
             entries[dataset.name] = self.revisions.stage(

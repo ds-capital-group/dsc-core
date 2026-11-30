@@ -46,7 +46,7 @@ CORPORATE_ACTION_OBSERVATIONS = "corporate_action_observations"
 CORPORATE_ACTION_NOTICES = "corporate_action_notices"
 CORPORATE_ACTION_OBSERVATION_LOG = "corporate_action_observation_log"
 GROUP = [CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_NOTICES, CORPORATE_ACTION_OBSERVATION_LOG]
-PARSER_VERSION = "nse-subject-3"
+PARSER_VERSION = "nse-subject-4"
 """Version of the subject parser and ledger rules. Changing either changes derived rows only.
 2: assertion-first linking, reviewed facts, source availability separate from lake times.
 3: "Splt"/"Frm", dividend misspellings, bonus debentures and preference shares, cut-off meeting
@@ -252,12 +252,13 @@ corporate_action_observations = Dataset(
     ),
     columns=corporate_action_observations_columns,
     key_columns=["symbol"],
-    unique_columns=["symbol", "observation_date", "record_sha256"],
+    unique_columns=["symbol", "observation_date", "observed_at", "record_sha256"],
     cache_mode=CacheMode.DATE_RANGE,
     date_column="observation_date",
     market_timezone=INDIA_TIMEZONE,
     # An observation of today's published records; it says nothing about price-bar completeness.
     day_complete_at=time(0),
+    append_observations=True,
     fetched_with=[CORPORATE_ACTION_NOTICES, CORPORATE_ACTION_OBSERVATION_LOG],
     clean_key=clean_nse_key,
     checks=[check_observations],
@@ -271,11 +272,12 @@ corporate_action_notices = Dataset(
     ),
     columns=corporate_action_notices_columns,
     key_columns=["symbol"],
-    unique_columns=["symbol", "observation_date", "notice_sha256"],
+    unique_columns=["symbol", "observation_date", "observed_at", "notice_sha256"],
     cache_mode=CacheMode.DATE_RANGE,
     date_column="observation_date",
     market_timezone=INDIA_TIMEZONE,
     day_complete_at=time(0),
+    append_observations=True,
     fetched_with=[CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_OBSERVATION_LOG],
     clean_key=clean_nse_key,
     checks=[check_notices],
@@ -289,11 +291,12 @@ corporate_action_observation_log = Dataset(
     ),
     columns=corporate_action_observation_log_columns,
     key_columns=["symbol"],
-    unique_columns=["symbol", "observation_date"],
+    unique_columns=["symbol", "observation_date", "observed_at"],
     cache_mode=CacheMode.DATE_RANGE,
     date_column="observation_date",
     market_timezone=INDIA_TIMEZONE,
     day_complete_at=time(0),
+    append_observations=True,
     fetched_with=[CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_NOTICES],
     clean_key=clean_nse_key,
     checks=[check_observation_log],
@@ -634,6 +637,8 @@ class PriceAdjustmentTerms:
             raise ValueError("A price_factor must be in (0, 1]")
         if rights and not (self.rights_new > 0 and self.rights_held > 0 and self.issue_price > 0):
             raise ValueError("Rights terms must be positive")
+        if self.source_available_at is not None:
+            object.__setattr__(self, "source_available_at", to_utc(self.source_available_at))
 
     def describe(self) -> str:
         cited = "; ".join(e.describe() for e in self.evidence)
@@ -968,7 +973,6 @@ def _match_notice(row, family: str, notices: pd.DataFrame, shared_dates: dict) -
                 "announcement_seq_id": notice.seq_id,
                 "announcement_url": notice.attachment_url,
                 "announcement_sha256": notice.notice_sha256,
-                "availability_basis": basis,
             }
     return best
 
@@ -996,10 +1000,9 @@ def build_ledger(
     that names NSE assertions in `corroborates` or `contradicts` acts on them; any other fact
     is an action of its own, so actions NSE never served can still be in the ledger.
 
-    `source_available_at` is when the terms were public: a matched record-date/book-closure
-    notice for a first revision whose subject is not "revised", or the publication of a
-    corroborating fact's documents. Otherwise it is null (unknown); the lake's first
-    observation (`first_seen_at`) only proves the record was public by then. `known_at`
+    `source_available_at` is when a corroborating fact's documents published the terms.
+    A matched record-date/book-closure notice gives `announced_at`. The lake's first
+    observation (`first_seen_at`) proves the observed terms were public by then. `known_at`
     returns the revision provably public at that moment and labels what can't be proven.
     """
     moment = to_utc(known_at) if known_at is not None else None
@@ -1071,9 +1074,10 @@ def _new_revision(sha, when, present, together, basis) -> dict:
         "first_seen": when,
         "last_seen": when,
         "rows": present[present["record_sha256"] == sha],
-        "co_present": together,
+        "co_present_at": when if together else None,
         "link_basis": basis,
         "superseded": None,
+        "withdrawn": None,
     }
 
 
@@ -1100,7 +1104,8 @@ def link_assertions(assertions: pd.DataFrame, observed: Mapping[str, list]) -> l
                 revision = chain["revisions"][-1]
                 if revision["sha"] in shas:
                     revision["last_seen"] = when
-                    revision["co_present"] |= together
+                    if together and revision["co_present_at"] is None:
+                        revision["co_present_at"] = when
                     continued.add(revision["sha"])
             new = [s for s in shas if s not in continued]
             lost = [c for c in live if c["revisions"][-1]["sha"] not in continued]
@@ -1114,7 +1119,6 @@ def link_assertions(assertions: pd.DataFrame, observed: Mapping[str, list]) -> l
                 withdrawn = [c for c in mine if c["withdrawn_at"] is not None]
                 if len(withdrawn) == 1:
                     chain = withdrawn[0]
-                    chain["revisions"][-1]["superseded"] = chain["withdrawn_at"]
                     chain["revisions"].append(
                         _new_revision(new[0], when, present, together, "reappeared")
                     )
@@ -1122,6 +1126,7 @@ def link_assertions(assertions: pd.DataFrame, observed: Mapping[str, list]) -> l
                     new = []
             for chain in lost:
                 chain["withdrawn_at"] = when
+                chain["revisions"][-1]["withdrawn"] = when
             for sha in new:
                 mine.append(
                     {
@@ -1132,10 +1137,10 @@ def link_assertions(assertions: pd.DataFrame, observed: Mapping[str, list]) -> l
                         "revisions": [_new_revision(sha, when, present, together, "first")],
                     }
                 )
-        for chain in mine:
+        for position, chain in enumerate(mine):
             for number, revision in enumerate(chain["revisions"], start=1):
                 revision["number"] = number
-            if len(mine) == 1:
+            if position == 0:
                 chain["action_id"] = key
             else:
                 first = chain["revisions"][0]["rows"].iloc[0]
@@ -1173,7 +1178,7 @@ def canonicalize(
             for t in fact.get(relation) or []
         ]
         found = [(sha, relation) for sha, relation in targets if sha in observed_shas]
-        if fact.effect == "fact":
+        if fact.effect == "fact" and known_by(fact.source_available_at, moment) == "known":
             for sha, relation in found:
                 links.setdefault(sha, []).append((fact, relation))
         if not any(relation == "corroborates" for _, relation in found):
@@ -1187,13 +1192,11 @@ def canonicalize(
         symbol = chain["symbol"]
         symbol_notices = notices[notices["symbol"] == symbol] if not notices.empty else notices
         built = [
-            _revision_rows(chain, revision, symbol_notices, shared.get(symbol, {}), parsed, links)
+            _revision_rows(
+                chain, revision, symbol_notices, shared.get(symbol, {}), parsed, links, moment
+            )
             for revision in chain["revisions"]
         ]
-        last = built[-1][0]
-        last["withdrawn_at"] = chain["withdrawn_at"]
-        if chain["withdrawn_at"] is not None:
-            last["record_status"] = "withdrawn"
         if moment is not None:
             built = _select_at(built, moment)
             if not built:
@@ -1224,7 +1227,7 @@ def canonicalize(
     if not actions:
         return empty_ledger(evidence_digest)
     action_frame = pd.DataFrame(actions)
-    action_frame = action_frame.drop(columns=["_live_status"])[ACTION_COLUMNS]
+    action_frame = action_frame[ACTION_COLUMNS]
     action_frame = action_frame.sort_values(
         ["symbol", "ex_date", "action_id", "revision"], ignore_index=True
     )
@@ -1242,7 +1245,17 @@ def _select_at(built: list, moment: pd.Timestamp) -> list:
     it on NSE by then. A later revision (or a withdrawal) with no public time may have been
     public before `moment`, unless the earlier revision was still served at or after it.
     """
-    states = [known_by(a["source_available_at"], moment, a["first_seen_at"]) for a, _ in built]
+    states = []
+    for action, _ in built:
+        state = known_by(action["source_available_at"], moment, action["first_seen_at"])
+        notice_time = action["_notice_available_at"]
+        if (
+            state == "source_availability_unknown"
+            and notice_time is not None
+            and notice_time > moment
+        ):
+            state = "not_known_at"
+        states.append(state)
     known = [i for i, s in enumerate(states) if s == "known"]
     if not known:
         if all(s == "not_known_at" for s in states):
@@ -1316,7 +1329,7 @@ def _with_fact_terms(component: Component, facts: list) -> tuple[Component, str 
     return component, None
 
 
-def _revision_rows(chain, revision, notices, shared, parsed, links):
+def _revision_rows(chain, revision, notices, shared, parsed, links, moment):
     present = revision["rows"]
     first = present.iloc[0]
     sha = revision["sha"]
@@ -1341,7 +1354,12 @@ def _revision_rows(chain, revision, notices, shared, parsed, links):
                 ex_date = pd.Timestamp(corroborating[0].get("ex_date"))
         else:
             verification, override = "conflicting", "reviewed_terms_disagree"
-    ambiguous = revision["co_present"] and verification != "verified"
+    co_present_at = revision["co_present_at"]
+    ambiguous = (
+        co_present_at is not None
+        and (moment is None or co_present_at <= moment)
+        and verification != "verified"
+    )
     if verification == "contradicted":
         live = "contradicted"
     elif ambiguous:
@@ -1352,10 +1370,8 @@ def _revision_rows(chain, revision, notices, shared, parsed, links):
 
     match = _match_notice(first, first["family"], notices, shared)
     announced = match["announced_at"] if match else None
-    if match and revision["number"] == 1 and not revised and not ambiguous:
-        available, basis = announced, match["availability_basis"]
-    else:
-        available, basis = None, UNKNOWN
+    notice_time = announced if revision["number"] == 1 and not revised and not ambiguous else None
+    available, basis = None, UNKNOWN
     if verification == "verified":
         timed = [f for f in corroborating if f.source_available_at is not None]
         if timed:
@@ -1403,8 +1419,9 @@ def _revision_rows(chain, revision, notices, shared, parsed, links):
     action = {
         "action_id": aid,
         "revision": revision["number"],
-        "record_status": live,
+        "record_status": "withdrawn" if revision["withdrawn"] is not None else live,
         "_live_status": live,
+        "_notice_available_at": notice_time,
         "processing_status": processing,
         "action_type": first["family"],
         "symbol": first["symbol"],
@@ -1438,7 +1455,7 @@ def _revision_rows(chain, revision, notices, shared, parsed, links):
         "first_seen_at": revision["first_seen"],
         "last_seen_at": revision["last_seen"],
         "superseded_at": revision["superseded"],
-        "withdrawn_at": None,
+        "withdrawn_at": revision["withdrawn"],
         "source_available_at": available,
         "source_availability_basis": basis,
         "known_at_status": None,

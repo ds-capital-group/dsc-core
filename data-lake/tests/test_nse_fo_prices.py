@@ -26,6 +26,7 @@ from nse_fo_fixtures import (
     serve_cm,
     serve_day,
     serve_fo_session,
+    serve_master,
     udiff_session_file,
 )
 from nse_fo_fixtures import fo_lake as build_fo_lake
@@ -1281,3 +1282,27 @@ def test_known_at_does_not_read_a_later_corrected_bar(fo_lake, http):
         )
     with pytest.raises(ValueError, match="snapshot_id"):
         fo_lake.get_fo_prices("NIFTY", day, day, snapshot_id="not-read", known_at=cutoff)
+
+
+def test_observed_intraday_specs_use_only_the_prior_master(fo_lake, http, clock):
+    day = "2024-10-25"
+    prior = "2024-10-24"
+    serve_master(http, prior, [NIFTY_OCT, NIFTY_CALL])
+    clock.set_india_time(2024, 10, 24, 20)
+    fo_lake.get("nse_fo_contract_master", keys=prior)
+    clock.set_india_time(2024, 10, 25, 9)
+    fo_lake.get_exchange_calendar(prior, day)
+    with pytest.raises(UnknownIdentityError):
+        fo_lake.get_fo_contract_specs([NIFTY_OCT_KEY, NIFTY_CALL.token], day, known_at=clock())
+
+    clock.advance(minutes=15)
+    specs = fo_lake.get_fo_contract_specs([NIFTY_OCT_KEY, NIFTY_CALL.token], day, known_at=clock())
+    assert set(specs["instrument"]) == {"FUTIDX", "OPTIDX"}
+    assert specs["master_sha256"].notna().all() and specs["session_sha256"].isna().all()
+    assert specs["units_per_contract"].tolist() == [25, 25]
+    assert session_calls(http) == []
+
+    clock.set_india_time(2024, 10, 25, 15, 30)
+    with pytest.raises(HistoryUnavailableError):
+        fo_lake.get_fo_contract_specs(NIFTY_OCT_KEY, day, known_at=clock())
+    assert session_calls(http) == []

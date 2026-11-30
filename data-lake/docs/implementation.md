@@ -98,7 +98,8 @@ For each key, in a thread pool of `max_parallel_fetches` workers (`Cache._for_ea
    days, then `find_problems`. Any error raises before anything is written.
 6. **History check.** Compare the re-fetched overlap rows with the stored ones. If they differ,
    fetch and replace everything for that key (see [Rewritten history](#rewritten-history)).
-7. **Save.** Merge kept rows with new rows, stage changed monthly files, publish one group
+7. **Save.** Merge kept rows with new rows. Date-range datasets with `append_observations`
+   keep earlier rows in the fetched range. Stage changed monthly files, publish one group
    manifest through the atomic head pointer, then prune to current plus previous.
 8. **Read** what's stored and return the rows for `wanted`. Then `DataLake` runs `after_read`.
 
@@ -527,17 +528,21 @@ three stages so that nothing is merged before its identity is decided:
    continues its chain; one lost record plus one new record in the same observation is a
    correction (`same_key_replacement`); a key with no records withdraws its chains; anything
    else starts a new chain. Chains served alongside another record of the same key are
-   `co_present`. With one chain, the action ID is the key's (so IDs from `nse-subject-1`
-   survive); with several, the first record's hash is added.
+   `co_present` from the first joint observation. The first chain keeps the key's action ID.
+   Additional chains add their first record hash. Reviving a withdrawn chain preserves the
+   withdrawn state on its previous revision.
 3. `canonicalize`: builds revisions, applies approved facts (`corroborates` and
    `contradicts` name assertion IDs), adds facts that stand alone, selects at `known_at` and
    flags unlinked overlaps.
 
 Notice matching needs the record date (or book-closure start) written in a
 record-date/book-closure notice, plus the action's purpose word, unless only one action shares
-that date.
+that date. A match dates the announcement. `known_at` uses published corroborating terms or
+the first observation of the exact record to determine when its terms were known.
 
-The log has one row per observation even when NSE lists nothing. Without it an empty answer
+The log has one row per observation even when NSE lists nothing. Each fetched-together member
+keeps observations within an India day, using `observed_at` in the unique key. The log rejects
+conflicting responses at the same instant as one failed group write. Without the log an empty answer
 leaves no row: earlier actions would stay `active`, offline reads couldn't tell "observed,
 nothing there" from "never observed", and an action-free symbol would be fetched on every call.
 `build_ledger` takes observation times from the log; the lake uses it for freshness and coverage.
@@ -743,6 +748,9 @@ re-downloaded.
 - **Knowledge time.** `get_fo_contract_specs(known_at=...)` defaults to `replay="observed"`:
   it passes the cutoff as `as_of` into `_fo_run`, including its calendar and CM underlying
   reads. A caller's earlier `as_of` is allowed; a later one, pin override or refresh is refused.
+  `_fo_run` masks calendar evidence at that cutoff before using it to choose the prior master.
+  When the cutoff precedes the verified session close, observed specs plan no session file
+  or same-day CM join. This lets the prior master supply terms from the session open.
   `_known_observations` additionally hides the prior master before the session open and session
   files committed after the cutoff, and `build_specs` filters circulars by publication.
   `replay="assume_original"` explicitly preserves the legacy diagnostic assumption that the
@@ -1627,6 +1635,14 @@ you make a choice a future reader might otherwise undo.
 116. **A leased lock blob already exists.** Azure can report `LeaseIdMissing` to a concurrent
     create instead of `BlobAlreadyExists`; retry normal lease acquisition for that code only.
     Disabling overwrite and preserving the existing lease keeps mutual exclusion intact.
+117. **Corporate-action observations have an intraday key.** The three fetched-together tables
+    append observations so corrections and withdrawals survive later same-day refreshes. The
+    earlier format remains readable. Rows already removed by a prior refresh need retained
+    evidence to recover.
+118. **Publication evidence must cover the fields it releases.** A record-date notice dates
+    an announcement. The exact action terms require a corroborating publication or an observed
+    record, and a capital-event factor needs its own reviewed terms publication. The ledger
+    parser and factor version changes invalidate older adjusted equity pins.
 
 ## Pilot preflight
 
