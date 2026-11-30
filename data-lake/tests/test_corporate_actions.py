@@ -599,6 +599,44 @@ def test_todays_bhavcopy_waits_for_the_session_and_publication(ca_lake, http, cl
     assert http.calls == []
 
 
+def test_known_at_factors_use_the_retained_reference_revision(ca_lake, http, clock):
+    day = "2025-01-08"
+    url, _ = bhavcopy_url(date.fromisoformat(day))
+    serve(http, [record(DIV, "08-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
+    before_reference = clock()
+    clock.advance(seconds=1)
+    http.payloads[url] = udiff_zip(day, [("ACME", 98.5, 100.0, ISIN)])
+    ca_lake.get_bhavcopy(day)
+    first_cutoff = clock()
+    first = ca_lake.get_adjustment_factors("ACME", known_at=first_cutoff)
+    assert first["price_factor"].item() == pytest.approx(0.98)
+
+    clock.advance(seconds=1)
+    http.payloads[url] = udiff_zip(day, [("ACME", 198.5, 200.0, ISIN)])
+    ca_lake.get_bhavcopy(day, cache="refresh")
+    later_cutoff = clock()
+    calls = list(http.calls)
+    replay = ca_lake.get_adjustment_factors("ACME", known_at=first_cutoff)
+    pd.testing.assert_frame_equal(first, replay)
+    assert replay.attrs["reference_availability_basis"] == "lake_commit"
+    assert replay["reference_available_at"].item() == pd.Timestamp(first_cutoff)
+    assert replay["factor_available_at"].item() == pd.Timestamp(first_cutoff)
+    with pytest.raises(HistoryUnavailableError, match=day):
+        ca_lake.get_adjustment_factors("ACME", known_at=before_reference)
+    unresolved = ca_lake.get_adjustment_factors("ACME", known_at=before_reference, on_error="skip")
+    assert unresolved["status"].item() == "unresolved"
+    assert pd.isna(unresolved["price_factor"].item())
+    latest = ca_lake.get_adjustment_factors("ACME", known_at=later_cutoff)
+    assert latest["price_factor"].item() == pytest.approx(0.99)
+    assert latest["reference_available_at"].item() == pd.Timestamp(later_cutoff)
+    earlier = ca_lake.get_adjustment_factors("ACME", known_at=later_cutoff, as_of=first_cutoff)
+    pd.testing.assert_frame_equal(first, earlier)
+    with pytest.raises(ValueError, match="as_of cannot be later than known_at"):
+        ca_lake.get_adjustment_factors("ACME", known_at=first_cutoff, as_of=later_cutoff)
+    assert http.calls == calls
+
+
 def test_ledger_factors_end_to_end_with_one_reused_file_per_ex_date(ca_lake, http):
     serve(http, [record(DIV, "08-Jan-2025"), record("Rights 1:4 @ Premium Rs 40/-", "06-Jan-2025")])
     http.payloads[bhavcopy_url(date(2025, 1, 8))[0]] = udiff_zip(
@@ -754,13 +792,16 @@ def test_record_date_notice_does_not_publish_the_observed_bonus_ratio(ca_lake, h
     ledger = ca_lake.get_corporate_action_ledger("ACME", known_at=cutoff)
     assert ledger.actions["announced_at"].item() < cutoff
     assert ledger.entitlements["known_at_status"].item() == "source_availability_unknown"
-    factors = ca_lake.get_adjustment_factors("ACME", convention="split_adjusted", known_at=cutoff)
+    factors = ca_lake.get_adjustment_factors(
+        "ACME", convention="split_adjusted", known_at=cutoff, replay="assume_original"
+    )
     assert factors["status"].item() == "unresolved"
 
 
 @pytest.mark.parametrize("dated", [True, False])
 def test_reviewed_price_factors_wait_for_the_terms_publication(ca_lake, http, clock, dated):
     serve(http, [record("Demerger", "20-Jan-2025")])
+    ca_lake.get_corporate_action_ledger("ACME")
     cutoff = clock()
     publication = pd.Timestamp(cutoff + timedelta(days=1))
     doc = (EvidenceRef("NSE circular", "https://example.test/notice.pdf", "a" * 64),)

@@ -8,11 +8,12 @@ Every derived equity row keeps these apart; none ever stands in for another.
 - `lake_committed_at`: when this lake stored the input. `as_of`, snapshots and observed
   `known_at` replay use it to select archived vintages.
 - `reviewed_at` / `approved_at`: evidence governance. They never move public knowledge.
-- `factor_available_at`: the latest `source_available_at` of everything a factor needs.
+- `factor_available_at`: the latest availability of the action, reference and terms a
+  factor needs. Observed factor replay uses the selected reference bhavcopy's lake commit.
 
 The publication helpers here filter by `source_available_at` / `factor_available_at` for
-ledgers, factors and explicit `replay="assume_original"` diagnostics. Canonical raw-price and
-F&O-spec observed replay first selects revisions committed by the cutoff. Source-publication
+ledgers, factors and explicit `replay="assume_original"` diagnostics. Canonical raw-price,
+F&O-spec and factor observed replay first select revisions committed by the cutoff. Source-publication
 estimates never prove which archive bytes existed then; evidence versions govern interpretation.
 """
 

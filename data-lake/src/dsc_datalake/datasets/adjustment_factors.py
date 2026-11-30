@@ -429,11 +429,12 @@ def add_factor_context(
     lineages: Iterable = (),
     reference_times: Mapping | None = None,
     moment: pd.Timestamp | None = None,
+    observed: bool = False,
 ) -> pd.DataFrame:
     """Lineage, factor availability and point-in-time state for each factor row.
 
-    `factor_available_at` is the latest public time of everything the factor needs: the
-    action, the reference bhavcopy (when a reference close was used) and approved terms.
+    `factor_available_at` is the latest availability time of the action, any reference
+    bhavcopy and approved terms. Observed reference time includes ex-date identity evidence.
     Under `known_at`, a factor whose inputs weren't public yet is `not_known_at` (not applied
     and not needed), and one whose input times can't be shown is unresolved.
     """
@@ -443,9 +444,14 @@ def add_factor_context(
     reference_times = reference_times or {}
     lineages = list(lineages)
     known = {}
+    action_times = {}
     if "known_at_status" in entitlements:
         known = dict(
             zip(entitlements["entitlement_id"], entitlements["known_at_status"], strict=True)
+        )
+    if observed:
+        action_times = dict(
+            zip(entitlements["entitlement_id"], entitlements["available_at"], strict=True)
         )
     for index, row in frame.iterrows():
         isin = row["isin"]
@@ -460,7 +466,8 @@ def add_factor_context(
         uses_reference = row["entitlement_type"] == "cash_dividend" or (
             row["entitlement_type"] == "rights" and row["status"] == "applied"
         )
-        needed = [row["action_source_available_at"]]
+        uses_reference |= observed and row["identity_basis"] == "nse_bhavcopy_isin_on_ex_date"
+        needed = [action_times.get(row["entitlement_id"], row["action_source_available_at"])]
         reference_time = None
         if uses_reference and row["reference_status"] == "found":
             reference_time = reference_times.get(pd.Timestamp(row["ex_date"]).date())

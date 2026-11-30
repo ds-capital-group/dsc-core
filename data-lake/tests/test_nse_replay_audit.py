@@ -11,6 +11,7 @@ from decimal import Decimal
 import pandas as pd
 import pytest
 from corporate_action_fixtures import FakeHttp
+from nse_calendar_fixtures import TRADING_2024, master_json
 from nse_equity_fixtures import ACME, BETA, CalendarFiles, bar, equity_lake, serve_session
 from nse_fo_fixtures import (
     calendar_with,
@@ -99,6 +100,41 @@ def test_raw_fo_replay_at_year_boundary_needs_no_prior_year_master_calendar(
     replayed = lake.get_fo_prices("NIFTY", day, day, known_at=clock())
     pd.testing.assert_frame_equal(latest, replayed)
     assert all("year=2023" not in url for url in files.calls)
+
+
+@pytest.mark.parametrize("segment", ["CM", "FO"])
+def test_replay_rejects_cached_closure_after_calendar_corrects_to_open(
+    audit_make_lake, clock, http, segment
+):
+    files = CalendarFiles()
+    day = "2024-10-25"
+    url = calendar_url("trading", 2024)
+    original = files.payloads[url]
+    files.payloads[url] = master_json([*TRADING_2024, ("25-Oct-2024", "Fixture holiday")])
+    lake = fo_lake(audit_make_lake, clock, http, files)
+    if segment == "CM":
+        assert lake.get_bhavcopy(day).empty
+
+        def read(cutoff):
+            return lake.get_equity_prices("ACME", day, day, known_at=cutoff)
+    else:
+        assert lake.get("nse_fo_session_contracts", keys=day).empty
+
+        def read(cutoff):
+            return lake.get_fo_prices("NIFTY", day, day, known_at=cutoff)
+
+    old_cutoff = clock()
+    assert read(old_cutoff).empty
+    clock.advance(seconds=1)
+    files.payloads[url] = original
+    revised = lake.get_exchange_calendar(day, day, segments=segment, cache="refresh")
+    assert revised["trading_status"].item() == "open"
+
+    calls = list(http.calls)
+    with pytest.raises(HistoryUnavailableError, match=f"{day}.*stored.*closed"):
+        read(clock())
+    assert read(old_cutoff).empty
+    assert http.calls == calls
 
 
 @pytest.mark.parametrize("segment", ["CM", "FO"])

@@ -1398,6 +1398,7 @@ class DataLake:
             last,
             convention=adjust,
             known_at=known_at,
+            replay="assume_original",
             reviewed_terms=reviewed_terms,
             cache=cache,
             on_error=on_error,
@@ -1743,6 +1744,10 @@ class DataLake:
             record["revision_id"] = revision_id
             record["available_at"] = pd.Timestamp(published_at) if published_at else pd.NaT
             if frame.empty:
+                if historical and known_open:
+                    error = _stored_closure_error(key["session"])
+                    record.update(file_status=HISTORY_UNAVAILABLE, detail=str(error))
+                    return record, None, error
                 record["file_status"] = STORED_EMPTY
                 record["detail"] = "stored empty when the calendar showed the day closed"
                 return record, None, None
@@ -2822,6 +2827,9 @@ class DataLake:
 
         days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
         planned = [plan(day) for day in days]
+        open_sessions = {
+            r["date"].date().isoformat() for r in planned if r["calendar_status"] == "open"
+        }
         session_jobs = [
             (
                 NSE_FO_SESSION_CONTRACTS,
@@ -2854,6 +2862,14 @@ class DataLake:
                 probe=probe_unknown_weekends,
                 gap=gaps.get(key) if name == NSE_FO_SESSION_CONTRACTS else None,
             )
+            if (
+                historical
+                and name == NSE_FO_SESSION_CONTRACTS
+                and result["status"] == STORED_EMPTY
+                and key in open_sessions
+            ):
+                error = _stored_closure_error(key)
+                result.update(status=HISTORY_UNAVAILABLE, detail=str(error), error=error)
             frame = result["frame"]
             if frame is not None and symbols is not None:
                 # Keep only what was asked for: holding every whole-market file until the run
@@ -3191,6 +3207,7 @@ class DataLake:
         *,
         convention: str = "total_return",
         known_at: str | datetime | None = None,
+        replay: str = "observed",
         reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
         extraordinary_threshold: float | None = None,
         verify_identity: bool = False,
@@ -3213,11 +3230,23 @@ class DataLake:
         ex-date files for share events, so each factor carries the ISIN NSE reported that day.
         Approved price-adjustment facts from the reviewed evidence apply with `reviewed_terms`;
         the two must agree. Each factor carries its `lineage_id` and `factor_available_at`;
-        under `known_at`, factors whose inputs weren't provably public are not applied.
+        under `known_at`, default `replay="observed"` selects retained ledger and reference
+        revisions at or before the cutoff and uses the reference's actual lake commit time.
+        `replay="assume_original"` uses the source-publication model for diagnostics.
         `reference_snapshot_id` reads reference files from a bhavcopy pin and `evidence`
         replaces the packaged manifest; both are for reproducing pins. See
         `adjustment_factors.event_factors` for the columns and statuses.
         """
+        if replay not in ("observed", "assume_original"):
+            raise ValueError("replay must be 'observed' or 'assume_original'")
+        moment = to_utc(known_at) if known_at is not None else None
+        observed = moment is not None and replay == "observed"
+        if observed:
+            if snapshot_id is not None or reference_snapshot_id is not None or cache == "refresh":
+                raise ValueError("Observed factor replay cannot use snapshots or refresh")
+            as_of = moment if as_of is None else to_utc(as_of)
+            if as_of > moment:
+                raise ValueError("as_of cannot be later than known_at in observed factor replay")
         if follow_renames:
             _refuse_pinned_renames(snapshot_id)
             renames = self._follow_renames(
@@ -3229,6 +3258,7 @@ class DataLake:
                 end,
                 convention=convention,
                 known_at=known_at,
+                replay=replay,
                 reviewed_terms=reviewed_terms,
                 extraordinary_threshold=extraordinary_threshold,
                 verify_identity=verify_identity,
@@ -3262,7 +3292,7 @@ class DataLake:
             evidence=evidence,
         )
         rows = ledger.entitlements
-        dataset, _ = self._find(NSE_CM_BHAVCOPY)
+        dataset, source = self._find(NSE_CM_BHAVCOPY)
         today = self._clock().astimezone(dataset.timezone).date()
         needs = rows["record_status"].eq("active") & rows["ex_date"].notna()
         if not verify_identity:
@@ -3284,22 +3314,44 @@ class DataLake:
         if policy == "refresh":
             policy = "normal"
         files: dict[str, pd.DataFrame | Exception] = {}
+        reference_times, rule_facts = {}, set()
         for session in sessions:
+            day = session.isoformat()
             try:
-                if reference_snapshot_id is not None:
-                    files[session.isoformat()] = self.get(
+                if observed:
+                    frame = self._cache.historical(
+                        dataset, source, [{"session": day}], None, None, as_of=as_of
+                    )
+                    if frame.empty:
+                        raise _stored_closure_error(day)
+                    parts = frame.attrs.pop("_dsc_selection", [])
+                    _, committed = (
+                        self._cache.selection_revision(parts[0]) if parts else (None, None)
+                    )
+                    if committed is None:
+                        raise HistoryUnavailableError(
+                            f"NSE CM reference bhavcopy {day} has no retained commit time"
+                        )
+                    reference_times[session] = committed
+                    files[day] = frame
+                elif reference_snapshot_id is not None:
+                    files[day] = self.get(
                         NSE_CM_BHAVCOPY,
-                        keys=session.isoformat(),
+                        keys=day,
                         snapshot_id=reference_snapshot_id,
                     )
                 else:
-                    files[session.isoformat()] = self.get_bhavcopy(
+                    files[day] = self.get_bhavcopy(
                         session, cache=policy, as_of=None if snapshot_id else as_of
                     )
             except (FetchFailedError, CacheMissError, HistoryUnavailableError) as error:
                 if on_error == "raise":
+                    if observed and isinstance(error, HistoryUnavailableError):
+                        raise HistoryUnavailableError(
+                            f"NSE CM reference bhavcopy {day} unavailable at {as_of}: {error}"
+                        ) from error
                     raise
-                files[session.isoformat()] = error
+                files[day] = error
         isins = dict(zip(ledger.actions["action_id"], ledger.actions["reported_isin"], strict=True))
         reference = reference_prices(rows, files, isins)
         factors = event_factors(
@@ -3310,19 +3362,20 @@ class DataLake:
             extraordinary_threshold=extraordinary_threshold,
         )
         lineages = security_lineages(evidence)
-        published, rule_facts = {}, set()
-        for session in sessions:
-            when, _, fact_id = evidence.publication_time(NSE_CM_BHAVCOPY, session)
-            published[session] = when
-            if fact_id:
-                rule_facts.add(fact_id)
+        if not observed:
+            for session in sessions:
+                when, _, fact_id = evidence.publication_time(NSE_CM_BHAVCOPY, session)
+                reference_times[session] = when
+                if fact_id:
+                    rule_facts.add(fact_id)
         factors = add_factor_context(
             factors,
             rows,
             lineage_table=lineage_table(lineages),
             lineages=lineages,
-            reference_times=published,
-            moment=to_utc(known_at) if known_at is not None else None,
+            reference_times=reference_times,
+            moment=moment,
+            observed=observed,
         )
         used = set(rule_facts)
         for ids in factors["fact_ids"]:
@@ -3330,6 +3383,8 @@ class DataLake:
         used.update(f for f in factors["terms_fact_id"].dropna())
         factors.attrs["evidence_digest"] = evidence.digest
         factors.attrs["evidence_facts"] = evidence.used(used)
+        if observed:
+            factors.attrs["reference_availability_basis"] = "lake_commit"
         return factors
 
     def get_adjusted_prices(
@@ -4408,6 +4463,13 @@ def _nse_price_quality(
     gaps = sessions.loc[sessions["file_status"].isin(FAILED_STATUSES | UNRESOLVED_STATUSES)]
     statuses = dict(zip(gaps["date"].dt.strftime("%Y-%m-%d"), gaps["file_status"], strict=True))
     return assess_price_quality(bars, mode, statuses, derivatives=derivatives)
+
+
+def _stored_closure_error(day: str) -> HistoryUnavailableError:
+    return HistoryUnavailableError(
+        f"Session {day} requires a bhavcopy, but the retained item was stored empty "
+        "when the calendar showed the day closed"
+    )
 
 
 def _failure_status(error: Exception, known_open: bool) -> str:

@@ -592,11 +592,11 @@ stored. A non-finite value in a file stored before that check is returned as NaN
 | `invalid_file` | Malformed, wrong date, missing columns, duplicates or impossible values. The message names the failed check. | Error. The refused bytes are kept under `_rejected/`. |
 | `incomplete_download` | NSE answered, but the zip or gzip was cut off or damaged on every retry. | Error. The bytes are kept under `_rejected/`; the next call tries again. |
 | `not_stored` | `cache="offline"` and an open day, or any weekday not proven closed, isn't stored. | `CacheMissError`. |
-| `not_in_snapshot`, `history_unavailable` | A pinned or `as_of` read has no retained file for such a day, or for any day whose file the lake has ever stored. | `HistoryUnavailableError`. |
+| `not_in_snapshot`, `history_unavailable` | A pinned or `as_of` read has no retained file for such a day, or for any day whose file the lake has ever stored. A stored closure also falls here if the selected calendar shows the session open. | `HistoryUnavailableError`. |
 | `archive_missing_calendar_unknown` | A live 404, and the calendar says `unknown` (or, before 2011, has nothing). | Unresolved: warned, not filled. |
 | `calendar_unknown_not_probed` | An unknown weekend that wasn't asked for (see below). | Unresolved. |
 | `calendar_unknown_not_stored` | An unknown weekend never stored, in an offline or historical read. | Unresolved. |
-| `stored_no_session` | An empty item stored when the calendar then said closed, but it no longer does. | Unresolved. |
+| `stored_no_session` | An empty item stored when the calendar then said closed, but the selected calendar does not prove closure. | Unresolved, or `history_unavailable` on a historical read with an open calendar. |
 | `provider_gap_reviewed` | F&O only: an approved `source_file_gap` names a missing file for an open session. Applies on live, offline, `as_of` and pinned reads; a pin applies only the gaps it recorded. The packaged 30-Mar-2021 candidate is unapproved. | Unresolved. Strict price-quality and observed reads require coverage. |
 
 A refused file (a parser failure or a cut-off download) is saved as
@@ -1273,7 +1273,7 @@ Leads and unapproved or revoked facts are never applied.
 ### Conventions and factors
 
 `get_adjustment_factors(symbols, start=None, end=None, *, convention="total_return",
-known_at=None, reviewed_terms=(), extraordinary_threshold=None, verify_identity=False,
+known_at=None, replay="observed", reviewed_terms=(), extraordinary_threshold=None, verify_identity=False,
 cache="normal", on_error="raise", snapshot_id=None, as_of=None, follow_renames=False)` returns
 one row per
 entitlement: `symbol, ex_date, action_id, entitlement_id, entitlement_type, dividend_kind,
@@ -1292,6 +1292,15 @@ they join your prices) plus a `ledger_symbol` column. `get_adjusted_prices` take
 option. With `known_at`, reviewed capital-event terms need a proven `source_available_at` at or
 before the cutoff. A missing or later timestamp leaves the event unresolved. For timed caller
 terms use `PriceAdjustmentTerms`; legacy `ReviewedTerms` has no publication timestamp.
+
+With `known_at`, the default `replay="observed"` reads retained action observations and
+ex-date bhavcopies at or before the cutoff without fetching. An explicit `as_of` can select an
+earlier vintage. Missing retained references raise `HistoryUnavailableError` by default.
+`reference_available_at` is the commit time of the selected reference file, and
+`attrs["reference_availability_basis"]` is `"lake_commit"`. `factor_available_at` also accounts
+for action and terms availability. Use `replay="assume_original"` for source-publication
+diagnostics or pinned diagnostic inputs. Canonical observed equity prices support
+`adjust="none"` only.
 
 | Convention | Adjusts for | A dividend shows up as |
 | --- | --- | --- |

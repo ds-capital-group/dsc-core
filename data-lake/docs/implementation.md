@@ -910,7 +910,7 @@ another:
 | `source_available_at`, `source_availability_basis` | When it became public; null means unknown | ledger/factor `known_at`, publication diagnostics |
 | `lake_committed_at` (`available_at` on bars) | When this lake stored the input | `as_of`, `snapshot_id`, observed `known_at` replay |
 | `reviewed_at`, `approved_at` | Evidence governance | nothing time-related |
-| `factor_available_at` | Latest `source_available_at` of everything a factor needs | `known_at` on factors |
+| `factor_available_at` | Latest availability of the action, any reference and reviewed terms | `known_at` on factors |
 
 In source-publication diagnostics, an unknown public time raises
 `SourceAvailabilityUnknownError` (or flags the row), because substituting the download time
@@ -924,8 +924,9 @@ Canonical raw equity replay defaults to observed lake knowledge instead: `known_
 retained archive commits and exposes `replay_available_at`, while `source_available_at` stays
 unknown. F&O raw prices and default contract-spec replay also select retained commits. Only
 explicit `replay="assume_original"` uses the publication diagnostic assumptions on potentially
-later archive bytes. Ledgers and factors retain their source-publication model; strict observed
-adjusted equity replay is refused rather than claiming a vintage-safe factor join.
+later archive bytes. Observed factor calls select retained ledger and reference revisions.
+The standalone ledger keeps its source-publication model. Canonical observed equity prices
+support raw prices only.
 A reviewed fact is public from its documents' publication (`published_at`, or 00:00 India time
 on the day after `published_on`), never from when someone reviewed or approved it.
 
@@ -997,9 +998,10 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   informational: the NSE feed reaching back is not proof it is complete.
 - **Factor context.** `get_adjustment_factors` merges approved `price_adjustment_terms` with
   caller terms (`merge_terms` raises on disagreement), then `add_factor_context` sets
-  `lineage_id`, pre/post-event instruments, `reference_available_at` (the publication rule
-  for the reference session) and `factor_available_at`. Under `known_at` a factor whose
-  inputs weren't public yet is `not_known_at` and not applied.
+  `lineage_id`, pre/post-event instruments, `reference_available_at` and
+  `factor_available_at`. With observed replay the reference time comes from its selected lake
+  commit and the action time from the selected ledger. The publication rule still applies in
+  source-publication diagnostics.
 - **Composite pins.** `snapshot_adjusted_equity_prices` bundles the session-file pin (with
   calendar), the corporate-action observation pin, the evidence manifest digest and the digest
   of each fact used, the parser/factor/coverage/identity versions, the convention, the anchor
@@ -1613,10 +1615,10 @@ you make a choice a future reader might otherwise undo.
 109. **A cut-off archive is `incomplete_download`, not `invalid_file` (DSC-47).** One status
     can't mean both "this file is wrong" and "this copy was cut off": the second must be
     retried, the first must not.
-110. **A missing provider file can be reviewed, not filled (DSC-47).** `source_file_gap` labels
-    30-Mar-2021 `provider_gap_reviewed` so a 10-year range can pass
-    `market_files_complete_except_reviewed_gaps`, while `market_files_complete` stays strict.
-    The market-activity report (traded contracts only) was not ingested as a partial day.
+110. **A missing provider file can be reviewed, not filled (DSC-47).** Approved
+    `source_file_gap` evidence can support `provider_gap_reviewed` and
+    `market_files_complete_except_reviewed_gaps`. The 30-Mar-2021 candidate is unapproved,
+    and the market-activity report (traded contracts only) was not ingested as a partial day.
 111. **Renames are followed only through ISIN-verified hops, and pins replay them (DSC-47).**
     The rename list has no identifiers and NSE reuses tickers. Factors keep the requested
     symbol so they still join the caller's prices. Version 0.3.0: new statuses, a new
@@ -1653,6 +1655,14 @@ you make a choice a future reader might otherwise undo.
     different equity series or contract cannot affect eligibility. Strict reads fail on
     unverified files, including approved provider gaps. Settlement remains valuation-only.
     The optional columns use retained raw file values, so no stored schema or pin changes.
+120. **A historical closure depends on the selected calendar.** A stored empty bhavcopy
+    carries no price coverage. If a newer calendar revision says the session is open,
+    historical equity and F&O price reads report missing history. An earlier cutoff with
+    the closed calendar still returns an empty frame.
+121. **Observed factor references use the selected bhavcopy commit.** A refresh can change
+    `prev_close` after a cutoff. Select both the ledger and reference vintages before computing
+    the factor, and use the reference file's commit for availability. Canonical diagnostic
+    adjusted reads still use the explicit source-publication path.
 
 ## Pilot preflight
 

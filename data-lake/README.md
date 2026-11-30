@@ -414,11 +414,12 @@ flowchart TD
    and the lake never creates a container.
 
 26. **Observed NSE cutoffs never backdate an archive.** Raw equity/F&O prices and F&O contract
-   specs select retained vintages committed by `known_at`; missing history raises without
+   specs and adjustment-factor references select retained vintages committed by `known_at`; missing history raises without
    fetching. Current reviewed gap exemptions cannot hide a missing observed F&O vintage.
    Missing F&O session-completion hours raise an availability error, never a silent empty
    result. From the open until the verified close, observed specs can use the prior master on
-   its own. Spec publication diagnostics require explicit `replay="assume_original"`.
+   its own. A stored closure only counts while the selected calendar shows the market closed.
+   Spec and factor publication diagnostics require explicit `replay="assume_original"`.
 
 27. **Strict NSE OHLC checks refuse unusable bars and unresolved files.** On raw equity
    and F&O reads, `price_quality="strict"` requires positive reported volume and complete,
