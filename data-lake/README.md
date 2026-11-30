@@ -420,6 +420,11 @@ flowchart TD
    result. From the open until the verified close, observed specs can use the prior master on
    its own. Spec publication diagnostics require explicit `replay="assume_original"`.
 
+27. **Strict NSE OHLC checks refuse unusable bars and unresolved files.** On raw equity
+   and F&O reads, `price_quality="strict"` requires positive reported volume and complete,
+   positive, in-range OHLC. Use `price_quality="flag"` to inspect reasons and published values.
+   F&O settlement prices are for valuation. [Backtest price-quality guide](docs/usage.md#backtest-price-quality-for-nse-equity-and-fo)
+
 **Logs**
 
 Everything is logged with Python's `logging`, under the logger name `dsc_datalake`. The events are
@@ -602,7 +607,8 @@ src/dsc_datalake/
   datasets/           daily prices/actions, identities, sessions, corporate-action ledger and factors,
                       official NSE equity bars and coverage (nse_equity_prices.py), F&O contract
                       identity (nse_fo_contracts.py), specifications (fo_contract_specs.py),
-                      daily F&O bars and coverage (nse_fo_prices.py) and futures rolls,
+                      daily F&O bars and coverage (nse_fo_prices.py), NSE backtest price checks
+                      (nse_price_quality.py) and futures rolls,
                       continuous series and PnL (fo_rolls.py)
 tests/                unit tests, plus live tests marked "live"
 examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, F&O prices,

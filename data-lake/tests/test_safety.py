@@ -17,7 +17,7 @@ from fake_source import (
     expected_values,
 )
 
-from dsc_datalake import FetchFailedError
+from dsc_datalake import FetchFailedError, PriceQualityError
 from dsc_datalake.storage.folder_names import to_folder_name
 
 
@@ -36,6 +36,21 @@ def lake(make_lake, source):
 
 def get_apples(lake, dataset="daily_values", start="2025-01-01", end="2025-01-05", **options):
     return lake.get(dataset, keys="apple", start=start, end=end, **options)
+
+
+def test_strict_equity_price_quality_refuses_an_explicitly_skipped_open_session(make_lake, clock):
+    from corporate_action_fixtures import FakeHttp
+    from nse_equity_fixtures import CalendarFiles, bar, equity_lake, serve_session
+
+    http = FakeHttp()
+    lake = equity_lake(make_lake, clock, http, CalendarFiles())
+    serve_session(http, "2024-07-03", [bar("ACME", 10)])
+    args = ("ACME", "2024-07-03", "2024-07-04")
+    flagged = lake.get_equity_prices(*args, on_error="skip", price_quality="flag")
+    assert flagged["backtest_eligible"].tolist() == [True]
+    assert flagged.attrs["session_gaps"] == {"2024-07-04": "archive_missing_open"}
+    with pytest.raises(PriceQualityError, match="2024-07-04.*archive_missing_open"):
+        lake.get_equity_prices(*args, on_error="skip", price_quality="strict")
 
 
 def test_a_new_dataset_version_counts_as_a_miss(make_lake, source, caplog):

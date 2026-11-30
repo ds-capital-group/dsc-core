@@ -401,7 +401,7 @@ same = lake.get_equity_prices(
 )
 ```
 
-`get_equity_prices(identifiers, start, end, *, adjust="none", by="symbol",
+`get_equity_prices(identifiers, start, end, *, adjust="none", price_quality="raw", by="symbol",
 series_priority=("EQ", "BE", "BZ"), anchor=None, known_at=None, replay="observed", reviewed_terms=(),
 on_unresolved="raise", on_unverified_coverage="raise", cache="normal", on_error="raise",
 snapshot_id=None)` is the canonical equity price contract. It reads the official NSE session
@@ -486,7 +486,7 @@ same = lake.get_nse_equity_prices(["RELIANCE", "TCS"], "2024-10-21", "2024-10-31
 cell per `# %%` block).
 
 `get_nse_equity_prices(identifiers, start, end, *, by="symbol", series=("EQ", "BE", "BZ"),
-identity="strict", probe_unknown_weekends=False, cache="normal", on_error="raise",
+identity="strict", price_quality="raw", probe_unknown_weekends=False, cache="normal", on_error="raise",
 snapshot_id=None, as_of=None)` returns official, **unadjusted** NSE cash-market daily bars
 for every day from `start` to `end`, both included. Scope: NSE CM equity shares, daily only.
 Futures, options, intraday, live data and BSE are not covered.
@@ -597,7 +597,7 @@ stored. A non-finite value in a file stored before that check is returned as NaN
 | `calendar_unknown_not_probed` | An unknown weekend that wasn't asked for (see below). | Unresolved. |
 | `calendar_unknown_not_stored` | An unknown weekend never stored, in an offline or historical read. | Unresolved. |
 | `stored_no_session` | An empty item stored when the calendar then said closed, but it no longer does. | Unresolved. |
-| `provider_gap_reviewed` | F&O only: NSE has no file for an open session, and an approved `source_file_gap` fact says so (30-Mar-2021). Applies on live, offline, `as_of` and pinned reads; a pin applies only the gaps it recorded. | Unresolved: reported, never filled, never raised. |
+| `provider_gap_reviewed` | F&O only: an approved `source_file_gap` names a missing file for an open session. Applies on live, offline, `as_of` and pinned reads; a pin applies only the gaps it recorded. The packaged 30-Mar-2021 candidate is unapproved. | Unresolved. Strict price-quality and observed reads require coverage. |
 
 A refused file (a parser failure or a cut-off download) is saved as
 `_rejected/<dataset>/<source>/<key>/<sha256>.bin` with a `<sha256>.json` note giving the error,
@@ -1771,7 +1771,7 @@ that have since expired. Intraday bars, bid/ask, Greeks and implied volatility a
 rolls and continuous futures are in [the next section](#nse-futures-roll-maps-and-continuous-series).
 
 `get_fo_prices(underlying, start, end, *, contracts=None, instrument=None, expiry=None,
-option_type=None, strike=None, with_specs=False, resolve_underlying=None,
+option_type=None, strike=None, price_quality="raw", with_specs=False, resolve_underlying=None,
 probe_unknown_weekends=False, cache="normal", snapshot_id=None, as_of=None, known_at=None)` returns one row
 per contract and session, sorted by session and contract key.
 
@@ -1876,6 +1876,37 @@ effect. `settlement_method` (cash or physical) is a contract term; `settlement_p
 bhavcopy's price. `resolve_underlying` (default True with specs) reads each session's CM
 bhavcopy once for stock underlying IDs; `False` makes no CM request and marks them
 `not_requested`. Passing `resolve_underlying` without `with_specs=True` raises `ValueError`.
+
+### Backtest price quality for NSE equity and F&O
+
+`get_equity_prices` (with `adjust="none"`), `get_nse_equity_prices` and `get_fo_prices`
+accept `price_quality`. The default `"raw"` preserves the regular bar output.
+
+- `"flag"` returns the regular bars with `backtest_eligible` and semicolon-separated
+  `price_quality_reasons`. The check requires positive reported volume and finite,
+  positive open, high, low and close. Both open and close must be inside the inclusive
+  low–high range. Reasons identify the field (for example `missing:close`,
+  `nonpositive:open`, `outside_high_low:close`) or trading status
+  (`no_trades_reported` or `volume_not_published`).
+- `"strict"` returns the same columns when all selected rows pass and no requested session
+  has an unresolved file. Otherwise it raises `PriceQualityError`, with offending dates,
+  identifiers and reasons in `rows` and file statuses in `session_gaps`. Existing fetch and
+  history errors still apply. A proved closure needs no file. Neither future dates nor
+  sessions awaiting publication are treated as missing archives.
+
+Both opt-in modes add `published_open`, `published_high`, `published_low`,
+`published_close`, `published_last` and `published_prev_close` before bar normalization,
+and report failed or unresolved session files in `attrs["session_gaps"]`. F&O also adds
+`published_underlying_price` and `published_settlement_price`. These columns preserve blank
+fields as null and literal zeroes as zero. For example, a no-trade option can expose its
+carried close and a genuine zero premium settlement while remaining ineligible. For an
+expiring option, the raw settlement field can quote the underlying. See the settlement
+columns above for its interpreted meaning.
+
+Eligibility checks OHLC only and does not prove execution, liquidity or publication time.
+F&O settlement fields are valuation inputs and the opt-in result has
+`attrs["settlement_executable"] = False`. The gate never substitutes last, settlement or
+open interest for any price. Use the coverage reports for missing instruments or contracts.
 
 ### F&O price coverage
 
@@ -1987,7 +2018,7 @@ A session that doesn't list it is a break (`underlying_not_listed`), never skipp
 would make the next decision use the session before it and bridge its PnL silently.
 `unverified_days_before` counts days since the previous session that had no file and no proof
 the market was closed (e.g. unknown weekends before 2019), or that NSE has no file for
-(`provider_gap_reviewed`, 30-Mar-2021). On the next session the PnL is the move over both
+(`provider_gap_reviewed`). On the next session the PnL is the move over both
 sessions and `pnl_inr_status` can still be `ok`, so check `unverified_days_before` before
 reading one row's PnL as one day's.
 

@@ -17,6 +17,7 @@ from dsc_datalake import (
     AmbiguousIdentityError,
     HistoryUnavailableError,
     IncompatibleAdjustmentError,
+    PriceQualityError,
     UnknownIdentityError,
     to_wide,
 )
@@ -111,6 +112,49 @@ def test_one_row_per_date_by_series_priority(make, http):
     be_first = lake.get_equity_prices("ACME", WEEK[0], WEEK[0], series_priority=("BE", "EQ"))
     assert be_first["close"].tolist() == [9.0]
     assert to_wide(frame, "close")["ACME"].tolist() == [10.0, 11.0]
+
+
+@pytest.mark.parametrize("method", ["get_equity_prices", "get_nse_equity_prices"])
+def test_nse_price_quality_preserves_published_values_in_raw_and_pinned_reads(make, http, method):
+    first, last = WEEK[:2]
+    serve_session(http, first, [bar("ACME", 10, open="", low=0, last=9.8)])
+    serve_session(http, last, [bar("ACME", 12, open=8, high=11, low=9, last=10.5)])
+    lake = make()
+    read = getattr(lake, method)
+    raw = read("ACME", first, last)
+    pin = lake.snapshot_nse_equity_prices(first, last)
+    flagged = read("ACME", first, last, snapshot_id=pin, price_quality="flag")
+    assert "published_open" not in raw and "backtest_eligible" not in raw
+    pd.testing.assert_frame_equal(raw, flagged[raw.columns])
+    assert pd.isna(flagged.loc[0, "published_open"]) and flagged.loc[0, "published_low"] == 0
+    assert pd.isna(flagged.loc[0, "low"])
+    assert flagged[["published_close", "published_last"]].values.tolist() == [
+        [10, 9.8],
+        [12, 10.5],
+    ]
+    assert flagged["price_quality_reasons"].tolist() == [
+        "missing:open;nonpositive:low",
+        "outside_high_low:open;outside_high_low:close",
+    ]
+    assert flagged["backtest_eligible"].tolist() == [False, False]
+    with pytest.raises(PriceQualityError, match=f"{last} ACME .*outside_high_low:close") as error:
+        read("ACME", first, last, cache="offline", price_quality="strict")
+    assert (
+        error.value.rows["price_quality_reasons"].tolist()
+        == flagged["price_quality_reasons"].tolist()
+    )
+
+
+def test_strict_price_quality_checks_the_selected_equity_series(make, http):
+    day = WEEK[0]
+    serve_session(http, day, [bar("ACME", 10), bar("ACME", 9, series="BE", open=0)])
+    lake = make()
+    bars = lake.get_equity_prices("ACME", day, day, price_quality="strict")
+    assert bars["series"].item() == "EQ" and bars["backtest_eligible"].item()
+    with pytest.raises(PriceQualityError, match="nonpositive:open"):
+        lake.get_equity_prices(
+            "ACME", day, day, series_priority=("BE", "EQ"), price_quality="strict"
+        )
 
 
 def test_skipped_sessions_are_recorded(make, http):

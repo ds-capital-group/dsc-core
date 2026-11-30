@@ -186,13 +186,13 @@ from dsc_datalake.datasets.nse_fo_contracts import (
 )
 from dsc_datalake.datasets.nse_fo_contracts import contract_id as fo_contract_id
 from dsc_datalake.datasets.nse_fo_prices import (
-    FO_BAR_COLUMNS,
     NSE_FO_PRICES,
     SPEC_JOIN_COLUMNS,
     FoPriceCoverage,
     build_fo_bars,
     build_fo_price_coverage,
 )
+from dsc_datalake.datasets.nse_price_quality import assess_price_quality, check_price_quality_mode
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     AmbiguousIdentityError,
@@ -997,6 +997,7 @@ class DataLake:
         by: str = "symbol",
         series: str | Iterable[str] = DEFAULT_EQUITY_SERIES,
         identity: str = "strict",
+        price_quality: str = "raw",
         probe_unknown_weekends: bool = False,
         cache: str = "normal",
         on_error: str = "raise",
@@ -1013,7 +1014,10 @@ class DataLake:
         out. Failed sessions raise (or are skipped with on_error="skip"); calendar-unknown days
         without a file are logged as `session_coverage_unresolved`. See
         `nse_equity_coverage` for the full picture and `docs/usage.md` for the columns.
+        Use `price_quality="flag"` to inspect published prices and backtest eligibility,
+        or `price_quality="strict"` to refuse unusable OHLC or unverified session files.
         """
+        check_price_quality_mode(price_quality)
         if on_error not in ("raise", "skip"):
             raise ValueError("on_error must be 'raise' or 'skip'")
         if identity not in IDENTITY_MODES:
@@ -1028,6 +1032,7 @@ class DataLake:
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
+            include_published=price_quality != "raw",
         )
         sessions = run["sessions"]
         failed = sessions[sessions["file_status"].isin(FAILED_STATUSES)]
@@ -1073,7 +1078,7 @@ class DataLake:
             )
         if identity == "strict":
             check_identity(run["bars"], run["by"])
-        return run["bars"]
+        return _nse_price_quality(run["bars"], sessions, price_quality)
 
     def nse_equity_coverage(
         self,
@@ -1163,6 +1168,7 @@ class DataLake:
         end: str | date,
         *,
         adjust: str = "none",
+        price_quality: str = "raw",
         by: str = "symbol",
         series_priority: Iterable[str] = SERIES_PRIORITY,
         anchor: str | date | None = None,
@@ -1194,9 +1200,14 @@ class DataLake:
         ActionCoverageError unless `on_unverified_coverage="flag"`. `snapshot_id` takes a pin
         from `snapshot_adjusted_equity_prices` (or, for adjust="none",
         `snapshot_nse_equity_prices`). See docs/usage.md for every column.
+        For raw prices use `price_quality="flag"` to inspect published values and backtest
+        eligibility, or `price_quality="strict"` to refuse unusable OHLC or unverified files.
         """
         if adjust not in ADJUSTMENTS:
             raise ValueError(f"adjust must be one of {ADJUSTMENTS}, not {adjust!r}")
+        check_price_quality_mode(price_quality)
+        if price_quality != "raw" and adjust != "none":
+            raise ValueError("price_quality='flag' and 'strict' require adjust='none'")
         for name, value in (
             ("on_unresolved", on_unresolved),
             ("on_unverified_coverage", on_unverified_coverage),
@@ -1235,6 +1246,7 @@ class DataLake:
             as_of=moment if observed else None,
             evidence=evidence,
             native_identity_only=observed,
+            include_published=price_quality != "raw",
         )
         sessions = run["sessions"]
         failed = sessions[sessions["file_status"].isin(FAILED_STATUSES)]
@@ -1325,7 +1337,7 @@ class DataLake:
             ledger_symbols=sorted(set(ledger_symbols)),
             symbol_lineage={k: [v[0], v[1]] for k, v in sorted(lineage_rows.items())},
         )
-        return bars
+        return _nse_price_quality(bars, sessions, price_quality)
 
     def _adjust_equity_query(
         self,
@@ -1583,6 +1595,7 @@ class DataLake:
         strict_calendar=True,
         evidence: EquityEvidence | None = None,
         native_identity_only: bool = False,
+        include_published: bool = False,
     ) -> dict:
         """Plan every day, read or fetch its session file, and match the identifiers.
 
@@ -1768,7 +1781,9 @@ class DataLake:
             presence,
             columns=["query", "date", "instrument_status", "symbols", "series", "isins", "bars"],
         )
-        bars = build_bars(matched, sessions, presence_frame, by=by)
+        bars = build_bars(
+            matched, sessions, presence_frame, by=by, include_published=include_published
+        )
         return {
             "queries": queries,
             "by": by,
@@ -2111,6 +2126,7 @@ class DataLake:
         expiry: str | date | None = None,
         option_type: str | None = None,
         strike=None,
+        price_quality: str = "raw",
         with_specs: bool = False,
         resolve_underlying: bool | None = None,
         probe_unknown_weekends: bool = False,
@@ -2136,7 +2152,12 @@ class DataLake:
         then admits only proven completed sessions. An unavailable revision raises
         HistoryUnavailableError. It cannot be combined with spec joins or snapshot IDs.
         It does not assign a historical release time to a newly backfilled file.
+
+        `price_quality="flag"` exposes published prices and backtest eligibility.
+        `price_quality="strict"` refuses unusable OHLC or unverified session files.
+        Settlement remains a valuation field and is never used in the OHLC check.
         """
+        check_price_quality_mode(price_quality)
         moment = to_utc(known_at) if known_at is not None else None
         if moment is not None:
             if with_specs:
@@ -2162,6 +2183,7 @@ class DataLake:
             with_specs=with_specs,
             strict=True,
             observed=moment is not None,
+            include_published=price_quality != "raw",
         )
         self._raise_fo_failures(run)
         unknown = [given for _, given, required in missing if required]
@@ -2195,7 +2217,7 @@ class DataLake:
         bars.attrs.update({"dsc_frame": NSE_FO_PRICES, "price_basis": "raw", "granularity": "1d"})
         if with_specs:
             bars.attrs["evidence_version"] = FO_EVIDENCE_VERSION
-        return bars
+        return _nse_price_quality(bars, sessions, price_quality, derivatives=True)
 
     def fo_price_coverage(
         self,
@@ -2497,6 +2519,7 @@ class DataLake:
         with_specs,
         strict,
         observed=False,
+        include_published=False,
     ):
         """(run, sessions table, bars of the requested contracts, requested but unseen).
 
@@ -2521,7 +2544,7 @@ class DataLake:
             allow_reviewed_gaps=not observed,
         )
         sessions = self._fo_price_sessions(run)
-        bars = build_fo_bars(_fo_session_rows(run), sessions)
+        bars = build_fo_bars(_fo_session_rows(run), sessions, include_published=include_published)
         missing = []
         if wanted:
             seen = set(bars["contract_id"])
@@ -2587,7 +2610,7 @@ class DataLake:
             )
             self._warn_fo_review_stale(specs)
         joined = bars.merge(specs[[*keys, *SPEC_JOIN_COLUMNS]], on=keys, how="left")
-        joined = joined.loc[:, [*FO_BAR_COLUMNS, *SPEC_JOIN_COLUMNS]]
+        joined = joined.loc[:, [*bars.columns, *SPEC_JOIN_COLUMNS]]
         joined.attrs = dict(bars.attrs)
         return joined
 
@@ -4375,6 +4398,16 @@ def _fo_unresolved(specs: pd.DataFrame) -> pd.DataFrame:
         last_session=("session_date", "max"),
     )
     return result.loc[:, columns].sort_values(["contract_key", "field"], ignore_index=True)
+
+
+def _nse_price_quality(
+    bars: pd.DataFrame, sessions: pd.DataFrame, mode: str, *, derivatives: bool = False
+) -> pd.DataFrame:
+    if mode == "raw":
+        return bars
+    gaps = sessions.loc[sessions["file_status"].isin(FAILED_STATUSES | UNRESOLVED_STATUSES)]
+    statuses = dict(zip(gaps["date"].dt.strftime("%Y-%m-%d"), gaps["file_status"], strict=True))
+    return assess_price_quality(bars, mode, statuses, derivatives=derivatives)
 
 
 def _failure_status(error: Exception, known_open: bool) -> str:

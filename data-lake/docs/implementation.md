@@ -68,6 +68,7 @@ flowchart TD
 | `datasets/nse_fo_contracts.py` | The two stored F&O datasets, their checks (`check_session_prices` for the session file's raw prices), `expiry_session`, and the contract identity model (`contract_key`, `contract_id`, `strike_paise`, `index_underlying_id`). |
 | `sources/nse_fo_contracts.py` | Contract-master and F&O bhavcopy URLs, parsers (identity plus raw prices) and sources; a 404 counts only on a closed FO day. |
 | `datasets/nse_fo_prices.py` | Pure logic for daily F&O bars: `FO_UNITS`, `FO_BAR_SCHEMA`, `build_fo_bars` (untraded rows, zero markers, settlement rules, unit normalisation), `SPEC_JOIN_COLUMNS` and `FoPriceCoverage`/`build_fo_price_coverage`. Stores nothing. |
+| `datasets/nse_price_quality.py` | Shared read-time checks for NSE equity and F&O backtest OHLC, with diagnostics and strict refusal. |
 | `sources/nse_fo_evidence.py` | Hand-reviewed, hash-pinned F&O circulars: index symbols, value per point, lot revisions, the RELIANCE bonus adjustment, expiry re-datings (one deferred) and monthly-futures weekday rules. |
 | `datasets/fo_contract_specs.py` | Pure logic: merge a session's files, build specs with statuses, aliases, amendments, and the `fo_notional`/`fo_tick_value`/`fo_premium_value`/`requires_delivery` calculations. Stores nothing. |
 | `datasets/fo_rolls.py` | Pure logic for futures rolls: `RollInputs`, the roll state machine (`build_roll_map`), PnL and the forward-anchored series (`build_continuous_futures`), `ROLL_MAP_SCHEMA`, `CONTINUOUS_SCHEMA`, `ROLL_VERSION`. Stores nothing. |
@@ -962,6 +963,10 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   made before a gap was approved keeps its `not_in_snapshot`. `FO_EVIDENCE_VERSION` isn't
   bumped, so existing F&O pins keep reading. `market_files_complete` stays strict;
   `market_files_complete_except_reviewed_gaps` is the flag a "clean pass" (DSC-45) checks.
+  The packaged 30-Mar-2021 evidence is unapproved. With the open calendar and the bhavcopy
+  missing it therefore remains `archive_missing_open`. The alternate market-activity and
+  open-interest reports do not supply the bhavcopy's rows. The exact-date regression uses
+  the retained holiday rules and synthetic archive responses.
 
 ## Canonical equity prices: identity, lineage, coverage and pins
 
@@ -1643,6 +1648,11 @@ you make a choice a future reader might otherwise undo.
     an announcement. The exact action terms require a corroborating publication or an observed
     record, and a capital-event factor needs its own reviewed terms publication. The ledger
     parser and factor version changes invalidate older adjusted equity pins.
+119. **Backtest checks run on the selected, published OHLC.** Copy fields before zero
+    markers and carried prices are normalized. Apply the gate after query selection, so a
+    different equity series or contract cannot affect eligibility. Strict reads fail on
+    unverified files, including approved provider gaps. Settlement remains valuation-only.
+    The optional columns use retained raw file values, so no stored schema or pin changes.
 
 ## Pilot preflight
 
