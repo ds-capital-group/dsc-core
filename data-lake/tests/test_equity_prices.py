@@ -184,12 +184,19 @@ def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http
     assert unknown["lake_committed_at"].notna().all()
     with pytest.raises(SourceAvailabilityUnknownError):
         make().get_equity_prices(
-            "ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z",
+            "ACME",
+            WEEK[0],
+            WEEK[0],
+            known_at="2025-01-01T00:00:00Z",
             replay="assume_original",
         )
     flagged = make().get_equity_prices(
-        "ACME", WEEK[0], WEEK[0], known_at="2025-01-01T00:00:00Z",
-        replay="assume_original", on_unresolved="flag"
+        "ACME",
+        WEEK[0],
+        WEEK[0],
+        known_at="2025-01-01T00:00:00Z",
+        replay="assume_original",
+        on_unresolved="flag",
     )
     assert flagged["known_at_status"].item() == "source_availability_unknown"
     lake = make(publication_rule())
@@ -197,7 +204,10 @@ def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http
     assert known["source_available_at"].item() == pd.Timestamp("2024-07-03 18:30", tz=UTC)
     assert known.attrs["evidence_facts"].keys() == {"pub_rule"}
     early = lake.get_equity_prices(
-        "ACME", WEEK[0], WEEK[0], known_at="2024-07-03T18:00:00Z",
+        "ACME",
+        WEEK[0],
+        WEEK[0],
+        known_at="2024-07-03T18:00:00Z",
         replay="assume_original",
     )
     assert early.empty

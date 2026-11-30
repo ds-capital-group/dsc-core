@@ -1411,14 +1411,15 @@ def test_fo_run_keeps_only_the_asked_for_futures_in_memory(lake, http):
 # ----- QA regressions, second round -----
 
 
-def test_the_roll_version_moved_with_the_qa_rule_changes_and_old_pins_refuse(nifty):
-    assert ROLL_VERSION == "2"
+@pytest.mark.parametrize("old_version", ["1", "2"])
+def test_the_roll_version_moved_with_the_qa_rule_changes_and_old_pins_refuse(nifty, old_version):
+    assert ROLL_VERSION == "3"
     pin = nifty.lake.snapshot_fo_contracts("2024-09-06", "2024-11-08")
     path = f"_snapshots/{pin}.json"
     document = nifty.lake.storage.read_json(path)
-    document["roll_version"] = "1"  # a pin made before the QA fixes
+    document["roll_version"] = old_version
     nifty.lake.storage.write_json(path, document)
-    with pytest.raises(ValueError, match="roll version 1"):
+    with pytest.raises(ValueError, match=f"roll version {old_version}"):
         nifty.lake.get_fo_roll_map("NIFTY", "2024-10-21", "2024-11-08", snapshot_id=pin)
 
 

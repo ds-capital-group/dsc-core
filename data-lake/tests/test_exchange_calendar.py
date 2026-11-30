@@ -774,9 +774,11 @@ def test_unknown_rows_and_unreviewed_changes_are_logged(calendar_lake, nse, capl
 
 
 def test_rows_after_the_review_horizon_are_called_out(make_lake, clock, monkeypatch, caplog):
+    from nse_fo_fixtures import calendar_with
+
     assert evidence.EXCEPTIONS_REVIEWED_THROUGH < date(2026, 11, 14)
     source = NseExchangeCalendarSource()
-    monkeypatch.setattr(source, "_download", lambda url: master_json([]))
+    monkeypatch.setattr(source, "_download", calendar_with(2026))
     clock.set_india_time(2026, 11, 20, 12, 0)
     lake = make_lake()
     lake.add_dataset(exchange_calendar, source)

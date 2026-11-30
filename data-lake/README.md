@@ -349,7 +349,7 @@ flowchart TD
 
 10. **Missing calendar evidence is never a closed session.** Unreviewed weekends, Muhurat days
    and session-like holiday rows are `unknown`; years without an NSE holiday list fail and store
-   nothing; hours apply only from dated circulars.
+   nothing, including empty CM or FO trading lists; hours apply only from dated circulars.
 
 11. **Session evidence can delay daily completeness, never advance it.** A late session (such as
    Muhurat) holds back that day's prices until close plus publication lag. Holidays, unknown
@@ -389,9 +389,11 @@ flowchart TD
    option's settlement field (the underlying's price) moves to `underlying_settlement_price`.
    F&O bars are never equity-adjusted.
 
-21. **A roll decision never uses its own session's or later data.** Whether to roll on session
+21. **A roll trigger uses the previous session's data.** Whether to roll on session
    D, and into which contract, comes from the previous session's file and the calendar as
-   published by 00:00 India time on D; D's file only prices the switch.
+   published by 00:00 India time on D; D's file only prices the switch. These archive-based
+   models are labelled `replay="retrospective"`, `point_in_time_safe=False`: selected files
+   may have been corrected or downloaded later. Unverified days reset OI comparison memory.
 
 22. **A continuous futures value is never a contract price.** The held contract's actual
    settlement sits beside it, frames say `executable=False` (theoretical settlement
@@ -409,6 +411,12 @@ flowchart TD
    absence of Azure settings keeps the lake on disk. Partial or wrong settings, a missing
    container or an unreachable account raise `StorageConfigError` before anything is written,
    and the lake never creates a container.
+
+26. **Observed NSE cutoffs never backdate an archive.** Raw equity/F&O prices and F&O contract
+   specs select retained vintages committed by `known_at`; missing history raises without
+   fetching. Current reviewed gap exemptions cannot hide a missing observed F&O vintage.
+   Missing F&O session-completion hours raise an availability error, never a silent empty
+   result. Spec publication diagnostics require explicit `replay="assume_original"`.
 
 **Logs**
 
@@ -597,7 +605,7 @@ src/dsc_datalake/
 tests/                unit tests, plus live tests marked "live"
 examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, F&O prices,
                       futures rolls, and the live reconciliations
-docs/                 usage guide and implementation notes
+docs/                 usage guide, implementation notes and nse-replay-audit.md
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start
 ```

@@ -5,12 +5,15 @@ Every derived equity row keeps these apart; none ever stands in for another.
 - `effective_at`: when the market event or session happened (ex-date, session date).
 - `source_available_at`: when the information became public, with
   `source_availability_basis` saying how that is known. Null means unknown.
-- `lake_committed_at`: when this lake stored the input. Only `as_of` uses it.
+- `lake_committed_at`: when this lake stored the input. `as_of`, snapshots and observed
+  `known_at` replay use it to select archived vintages.
 - `reviewed_at` / `approved_at`: evidence governance. They never move public knowledge.
 - `factor_available_at`: the latest `source_available_at` of everything a factor needs.
 
-`known_at` filters by `source_available_at` / `factor_available_at`; `as_of` and `snapshot_id`
-select the lake's own revisions; evidence versions govern interpretation.
+The publication helpers here filter by `source_available_at` / `factor_available_at` for
+ledgers, factors and explicit `replay="assume_original"` diagnostics. Canonical raw-price and
+F&O-spec observed replay first selects revisions committed by the cutoff. Source-publication
+estimates never prove which archive bytes existed then; evidence versions govern interpretation.
 """
 
 from __future__ import annotations

@@ -292,6 +292,15 @@ class _LeaseLock:
             self.blob.upload_blob(b"", overwrite=False)
         except ResourceExistsError:
             pass
+        except HttpResponseError as error:
+            if (
+                error.status_code in (409, 412)
+                and getattr(error, "error_code", None) == "LeaseIdMissing"
+            ):
+                # A concurrent worker created and leased the blob after our acquire got
+                # a 404. It exists; retry acquisition and wait for that holder normally.
+                return
+            raise AzureStorageError(f"Couldn't create {self.blob.blob_name}: {error}") from error
         except AzureError as error:
             raise AzureStorageError(f"Couldn't create {self.blob.blob_name}: {error}") from error
 

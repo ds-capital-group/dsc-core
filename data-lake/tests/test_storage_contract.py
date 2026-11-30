@@ -5,8 +5,8 @@ FileNotFoundError for a missing data file, direct-child listings, deletes that i
 things, refusing paths outside the storage, and one lock shared by threads and processes.
 """
 
-import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pyarrow as pa
 import pytest
@@ -116,22 +116,21 @@ def test_paths_cannot_escape_the_storage(storage, path):
 
 
 def test_lock_lets_only_one_thread_in_at_a_time(storage):
-    inside, overlaps = [], []
+    inside, overlaps, completed = [], [], []
 
-    def work():
+    def work(worker):
         with storage.lock("source/KEY"):
             inside.append(1)
             if len(inside) > 1:
                 overlaps.append(1)
             time.sleep(0.05)
             inside.pop()
+            completed.append(worker)
 
-    threads = [threading.Thread(target=work) for _ in range(4)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(work, range(4)))  # Worker exceptions must fail the test.
     assert overlaps == []
+    assert sorted(completed) == list(range(4))
 
 
 def test_different_locks_do_not_block_each_other(storage):

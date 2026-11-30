@@ -979,6 +979,10 @@ weekends, Muhurat days and holiday-list rows that describe a session are `unknow
 weekday hours carry `hours_basis="standard_rule_unreviewed"`. Known 2011-2018 extended sessions
 have no hours. Unplanned outages without a circular are not captured. Years before 2011 have
 no NSE list, so asking for them raises `FetchFailedError` and stores nothing.
+An empty trading list for either CM or FO also fails: it is unavailable calendar evidence,
+not proof of a year of open weekdays. An empty clearing segment leaves its settlement status
+unknown rather than asserting no settlement holidays. Calendar parser version 2 invalidates current coverage
+made with older source settings; historical pins still reproduce their original evidence.
 
 **Two kinds of time.** `known_at` (also available as the pure helper `as_known_at(frame,
 known_at)`) hides NSE evidence published after that moment: those rows become `unknown`, or keep
@@ -1588,7 +1592,7 @@ is not resolved on a date after its contract was re-dated.
 
 ### Specifications on a session
 
-`get_fo_contract_specs(contracts, on, *, known_at=None, resolve_underlying=True,
+`get_fo_contract_specs(contracts, on, *, known_at=None, replay="observed", resolve_underlying=True,
 cache="normal", snapshot_id=None, as_of=None)` takes identifiers, `FoContract`s or a frame
 with `contract_id` and returns one row per contract with the terms it traded under on
 session `on`. Every field has a status; anything the evidence doesn't prove is null and its
@@ -1625,15 +1629,21 @@ weekly created that day kept 40 because its expiry was before July 2024. Reviewe
 observed lot: a lot contradicting the revision in force is `conflict_with_reviewed_circular`
 and unresolved.
 
-**Two kinds of time.** `known_at` keeps only exchange evidence published by then: the prior
-master from the open of session `on` (NSE says to load it before trading), the session
-bhavcopy only from the lake's commit (NSE's publication time isn't recorded), circulars from
-the India day after their date, and calendar rows as in `as_known_at`. The same session's CM
-bhavcopy (for a stock's underlying ID) also counts only from its lake commit. Contract
-identity, tokens and trading symbols come only from the files known by then, so a contract
-seen only in a later file, or any contract asked for before the session opened, raises
-`UnknownIdentityError`. `as_of` and `snapshot_id` pick the lake's own
-retained revisions instead. A file downloaded today was not in this lake years ago.
+**Observed replay and publication diagnostics.** With `known_at`, default `replay="observed"`
+selects retained revisions committed by the cutoff for the prior master, session file,
+calendar and any CM underlying join. A missing or expired required revision raises
+`HistoryUnavailableError` without downloading. An explicit `as_of` may select an earlier
+vintage, never a later one; a snapshot or refresh cannot override the cutoff. Current reviewed
+provider-gap exemptions cannot excuse missing observed history. The prior master is also
+hidden before the session opens, and circulars/calendar evidence are filtered by their
+publication dates. File lineage columns expose the selected revisions and commit times.
+
+`replay="assume_original"` explicitly retains the older diagnostic behavior: the selected
+prior master is assumed public from the session open even if downloaded or corrected later.
+Session and CM bhavcopies count from their selected lake commits; dated circulars from the
+next India day. This diagnostic mode does not prove historical archive bytes and is unsuitable
+for strict replay. The result's `attrs["replay"]` names the mode when a cutoff is supplied.
+Without a cutoff, latest, `as_of` and pinned reads keep their usual behavior.
 
 ### Coverage, aliases and amendments
 
@@ -1759,14 +1769,16 @@ rolls and continuous futures are in [the next section](#nse-futures-roll-maps-an
 
 `get_fo_prices(underlying, start, end, *, contracts=None, instrument=None, expiry=None,
 option_type=None, strike=None, with_specs=False, resolve_underlying=None,
-probe_unknown_weekends=False, cache="normal", snapshot_id=None, as_of=None)` returns one row
+probe_unknown_weekends=False, cache="normal", snapshot_id=None, as_of=None, known_at=None)` returns one row
 per contract and session, sorted by session and contract key.
 
 **Where the prices come from.** Each bar is a row of that session's F&O bhavcopy, the same
 whole-market file the contract calls read (`nse_fo_session_contracts`). It is downloaded once
 and shared by every underlying, contract, overlapping range and process; a price-only call
-never downloads a contract master. Days are planned from the FO
-[exchange calendar](#exchange-calendar-and-trading-sessions) exactly as for the contract calls:
+never downloads a contract master. Raw prices consult the FO
+[exchange calendar](#exchange-calendar-and-trading-sessions) for the requested dates only;
+prior-session calendar lookback is needed only with specifications. Days are planned as for
+the contract calls:
 closed days are never asked for, a missing file on an open day raises `FetchFailedError`, and
 unknown weekends (before 2019) are read only if stored unless `probe_unknown_weekends=True`.
 Legacy files run to 31-Dec-2023 (sampled back to 2015 for prices); UDiFF files start on
@@ -1884,6 +1896,16 @@ trading dates.
 
 ### Pinning, offline and as_of for prices
 
+Timezone-aware `known_at` selects only retained session and calendar revisions committed by
+that cutoff (or an explicit earlier `as_of`), then admits bars whose session close is no
+later than the cutoff. It never downloads. A missing vintage raises `HistoryUnavailableError`;
+unknown session hours raise `SourceAvailabilityUnknownError` naming the affected dates,
+instead of silently returning an empty or partial selection. A known close after the cutoff
+excludes that session. Inspect `fo_price_coverage` and the retained calendar to diagnose
+missing hours. Current reviewed provider gaps cannot hide missing observed vintages.
+`known_at` cannot be combined with `with_specs=True`, `snapshot_id`, or refresh. This is
+observed lake knowledge; an old session downloaded today was not in this lake years ago.
+
 Prices reuse `snapshot_fo_contracts(start, end)` pins. A price-only read of a pin doesn't depend
 on the reviewed-evidence version (raw prices don't use it); with `with_specs=True` a pin from
 another version raises `ValueError`, as for specs. `as_of`, `cache="offline"` and
@@ -1941,6 +1963,12 @@ roll session's settlement price on both contracts. There is no slippage, spread,
 margin, physical delivery or check that a whole number of contracts could be traded
 (`attrs["execution_model"]`, `attrs["executable"] = False`). The actual contracts stay the
 source of truth: each row carries the held contract and its own settlement price.
+These are retrospective computations on the selected archive versions
+(`attrs["replay"] = "retrospective"`, `attrs["point_in_time_safe"] = False`). Session ordering
+prevents D's OI from triggering D's roll, but a historical file or master may have been
+corrected or downloaded after that decision. A pin reproduces the selected inputs and rules;
+it does not prove they were available before the historical execution. Neither settlement
+prices nor OI constitute executable fills.
 
 **Scope.** Index and stock futures get roll maps from 2015-01-01. Continuous series and PnL
 are for index futures only: NSE adjusts stock futures for bonuses, splits and extraordinary
@@ -1977,6 +2005,8 @@ settlement. `held_after_contract_id` is the position after the settlement.
   that breaks that (no target, two targets with one expiry, a missing count, a new target)
   resets the comparison, so a contract that disappears and comes back above the held one, or
   a data gap, never fires a roll; it shows `no_crossover:lead_without_prior`.
+  Days between valid files with no file and no proof of closure reset the comparison too;
+  other unresolved calendar reasons may take precedence in `decision_status`.
   The expiry rule with the same `sessions_before` is always the backstop. Legacy files (before
   2024) have no lot, so their contract counts are null and only the backstop rolls. Contract
   counts are not exposure: in January 2025 the 25-lot January future and the 75-lot February
@@ -2102,8 +2132,8 @@ warm-up start to `end` lists a future on the underlying; one listed only in the 
 `underlying_not_listed` breaks, the same rows an earlier `start` returns. A range with no session (a weekend) returns a typed empty frame
 without reading anything.
 
-**Pins.** `snapshot_fo_contracts` records `roll_version` (now `"2"`; pins made under `"1"`,
-before the QA fixes, refuse). Pin from `start` - 45 days so the
+**Pins.** `snapshot_fo_contracts` records `roll_version` (now `"3"`; pins made under `"1"` or
+`"2"` refuse because OI gap handling changed). Pin from `start` - 45 days so the
 warm-up is inside the pin; a pin from before roll maps existed is refused by the roll calls (and
 still works for prices and specs). `as_of` is refused: it reproduces the stored files but not
 the roll rules or reviewed evidence of that time, so a later library could give a different
@@ -2174,7 +2204,7 @@ All of these can be imported from `dsc_datalake`.
 | `IncompatibleAdjustmentError` | The prices' basis can't take the requested adjustment without double-counting (already adjusted, mislabelled, provider total return, derivatives, or reviewed capital factors on provider-adjusted prices). A `ValueError`. |
 | `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
 | `ActionCoverageError` | `get_equity_prices` adjusted rows lack verified action coverage over their date-to-anchor window; `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
-| `SourceAvailabilityUnknownError` | Under `known_at`, a row or factor depends on something whose public time isn't proven (no approved publication rule or notice). Use `on_unresolved="flag"` to label it. |
+| `SourceAvailabilityUnknownError` | Under equity `known_at`, a row or factor depends on something whose public time isn't proven; `on_unresolved="flag"` labels it. Under F&O price `known_at`, retained calendar hours cannot prove session completion; the call raises with dates, never silently drops those bars. |
 | `EvidenceError` | A reviewed-evidence manifest is malformed, or a pinned manifest digest isn't packaged with this library. A `ValueError`. |
 | `MigrationError` | A request the canonical NSE call doesn't serve (BSE symbols, mixed exchanges, a Yahoo pin), with what to use instead. A `ValueError`. |
 | `UnresolvedContractTermsError` | `fo_notional`, `fo_tick_value`, `fo_premium_value` or `requires_delivery` needs a contract term the dated evidence doesn't prove. A `ValueError`. |

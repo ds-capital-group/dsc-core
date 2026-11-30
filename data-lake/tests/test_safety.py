@@ -843,3 +843,22 @@ def test_holdings_across_a_rights_issue_need_approved_terms_and_a_policy():
         ledger.entitlements, {"NSE:ACME": 8}, terms=approved, rights_policy="lapse"
     )
     assert held["holder_event"].dropna().tolist() == ["rights_entitlement_receipt", "lapse"]
+
+
+def test_observed_nse_contract_terms_never_fetch_a_late_backfill(make_lake, clock):
+    from corporate_action_fixtures import FakeHttp
+    from nse_fo_fixtures import fo_lake, future, serve_day
+
+    from dsc_datalake import HistoryUnavailableError
+
+    http = FakeHttp()
+    lake = fo_lake(make_lake, clock, http)
+    serve_day(http, "2024-10-25", "2024-10-24", [future("NIFTY", "2024-10-31", lot=25)])
+    with pytest.raises(HistoryUnavailableError):
+        lake.get_fo_contract_specs(
+            "NSE:FO:IDX:NIFTY:FUT:2024-10-31",
+            "2024-10-25",
+            known_at="2024-10-25T10:00+05:30",
+            resolve_underlying=False,
+        )
+    assert http.calls == []

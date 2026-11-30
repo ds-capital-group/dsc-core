@@ -4,8 +4,8 @@ Skipped unless DSC_DATALAKE_TEST_AZURITE is set (see storage_backends.py).
 """
 
 import logging
-import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pandas as pd
@@ -168,6 +168,36 @@ def test_prefixes_keep_lakes_in_one_container_apart(connection_string, container
 # ----- Leases -----
 
 
+def test_lock_creation_race_with_an_active_holder_keeps_the_lease(storage):
+    # Another worker can acquire a just-created blob after our acquire got a 404,
+    # but before our create. Azure then reports LeaseIdMissing, not BlobAlreadyExists.
+    with storage.lock("source/KEY") as holder:
+        contender = storage.lock("source/KEY")
+        contender._create_lock_blob()
+        holder.lease.renew()  # Creation never overwrites or breaks the existing lease.
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [(403, "AuthorizationPermissionMismatch"), (412, "ConditionNotMet"), (403, "LeaseIdMissing")],
+)
+def test_lock_creation_does_not_swallow_other_service_errors(storage, monkeypatch, status, code):
+    from azure.core.exceptions import HttpResponseError
+
+    from dsc_datalake.storage.azure_blob_storage import AzureStorageError
+
+    contender = storage.lock("source/KEY")
+    error = HttpResponseError(message="refused")
+    error.status_code, error.error_code = status, code
+
+    def refused(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(contender.blob, "upload_blob", refused)
+    with pytest.raises(AzureStorageError, match="Couldn't create"):
+        contender._create_lock_blob()
+
+
 def test_a_crashed_holder_frees_the_lock_when_its_lease_expires(connection_string, container):
     spec = {
         "kind": "azure",
@@ -244,15 +274,10 @@ def test_two_lakes_asking_at_once_cause_one_fetch(connection_string, container, 
         lake_on(azure_storage(connection_string, container.container_name), source, clock)
         for _ in range(3)
     ]
-    results = []
-    threads = [
-        threading.Thread(target=lambda lake=lake: results.append(apples(lake))) for lake in lakes
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    assert len(source.calls) == 1 and all(r.equals(results[0]) for r in results)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(apples, lakes))
+    assert len(results) == 3 and len(source.calls) == 1
+    assert all(r.equals(results[0]) for r in results)
 
 
 def test_default_lake_uses_azure_settings_from_the_environment(

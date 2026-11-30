@@ -81,7 +81,14 @@ class LocalStorage(Storage):
 
     def _full_path(self, path: str) -> Path:
         full_path = (self.root / path).resolve()
-        if not full_path.is_relative_to(self.root):
+        # Windows resolve() can add its extended namespace after an ancestor is created
+        # by another worker. Compare resolved paths in the same namespace, while keeping
+        # symlink/junction resolution (a lexical prefix check would allow an escape).
+        checked_path, checked_root = full_path, self.root
+        if os.name == "nt":
+            checked_path = _without_windows_namespace(full_path)
+            checked_root = _without_windows_namespace(self.root)
+        if not checked_path.is_relative_to(checked_root):
             raise ValueError(f"Path {path!r} points outside the storage folder")
         if os.name == "nt":
             # Revisions and atomic temporary files can exceed legacy MAX_PATH.
@@ -113,6 +120,15 @@ class LocalStorage(Storage):
             _replace_file(temporary, target)
         finally:
             temporary.unlink(missing_ok=True)
+
+
+def _without_windows_namespace(path: Path) -> Path:
+    native = str(path)
+    if native.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + native[8:])
+    if native.startswith("\\\\?\\"):
+        return Path(native[4:])
+    return path
 
 
 def _replace_file(source: Path, target: Path, attempts: int = 5) -> None:

@@ -242,7 +242,7 @@ from dsc_datalake.sources.nse_http import IncompleteDownloadError
 from dsc_datalake.sources.source import Source, SourceError, UnknownKeyError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
-from dsc_datalake.temporal import to_utc
+from dsc_datalake.temporal import SourceAvailabilityUnknownError, to_utc
 
 Keys = str | dict[str, str] | Iterable[str | dict[str, str]] | None
 
@@ -1897,6 +1897,7 @@ class DataLake:
         on: str | date,
         *,
         known_at: str | datetime | None = None,
+        replay: str = "observed",
         resolve_underlying: bool = True,
         cache: str = "normal",
         snapshot_id: str | None = None,
@@ -1906,13 +1907,24 @@ class DataLake:
 
         `contracts` takes contract IDs, contract keys, tokens, trading symbols, FoContract
         objects or a frame with a `contract_id` column. Every field the dated evidence doesn't
-        prove is null, with its reason in `unresolved_fields`. `known_at` keeps only exchange
-        evidence published by then; `as_of`/`snapshot_id` pick the lake's retained revisions.
+        prove is null, with its reason in `unresolved_fields`. `known_at` defaults to observed
+        replay: all file joins select retained revisions committed by that cutoff. Diagnostic
+        `replay="assume_original"` uses source-time assumptions on selected archive bytes;
+        it does not prove those bytes existed then. `as_of`/`snapshot_id` select revisions.
         Stock underlyings are resolved from that session's CM bhavcopy unless
         `resolve_underlying=False`. See docs/usage.md for every column.
         """
         day = to_date(on)
         moment = to_moment(known_at)
+        if replay not in {"observed", "assume_original"}:
+            raise ValueError("replay must be 'observed' or 'assume_original'")
+        if moment is not None and replay == "observed":
+            if snapshot_id is not None:
+                raise ValueError("known_at cannot be combined with snapshot_id in observed replay")
+            if as_of is None:
+                as_of = moment
+            elif to_utc(as_of) > moment:
+                raise ValueError("as_of cannot be later than known_at")
         identifiers = _fo_identifiers(contracts)
         run = self._fo_run(
             _fo_key_symbols(identifiers),
@@ -1921,6 +1933,7 @@ class DataLake:
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
+            allow_reviewed_gaps=moment is None or replay != "observed",
         )
         self._raise_fo_failures(run)
         observations = run["observations"]
@@ -1960,6 +1973,7 @@ class DataLake:
         self._warn_fo_review_stale(specs)
         specs.attrs["dsc_frame"] = "nse_fo_contract_specs"
         specs.attrs["evidence_version"] = FO_EVIDENCE_VERSION
+        specs.attrs["replay"] = replay if moment is not None else None
         return specs
 
     def fo_contract_coverage(
@@ -2139,6 +2153,7 @@ class DataLake:
             probe_unknown_weekends=probe_unknown_weekends,
             with_specs=with_specs,
             strict=True,
+            observed=moment is not None,
         )
         self._raise_fo_failures(run)
         unknown = [given for _, given, required in missing if required]
@@ -2150,6 +2165,15 @@ class DataLake:
             )
         bars = _filter_fo(bars, instrument, expiry, option_type, strike)
         if moment is not None:
+            uncertain = bars["session_close_utc"].isna()
+            if uncertain.any():
+                days = sorted(set(bars.loc[uncertain, "session_date"].dt.strftime("%Y-%m-%d")))
+                raise SourceAvailabilityUnknownError(
+                    "Cannot prove session completion for NSE F&O sessions "
+                    f"{_few(days)} at {moment}: retained calendar hours are unavailable. "
+                    "Inspect fo_price_coverage and the retained exchange_calendar; "
+                    "missing evidence cannot be returned as an empty price selection"
+                )
             known = (
                 bars["availability_basis"].eq("lake_commit")
                 & bars["available_at"].le(moment)
@@ -2464,6 +2488,7 @@ class DataLake:
         probe_unknown_weekends,
         with_specs,
         strict,
+        observed=False,
     ):
         """(run, sessions table, bars of the requested contracts, requested but unseen).
 
@@ -2485,6 +2510,7 @@ class DataLake:
             masters=with_specs,
             require_evidence_version=with_specs,
             coverage_call="fo_price_coverage",
+            allow_reviewed_gaps=not observed,
         )
         sessions = self._fo_price_sessions(run)
         bars = build_fo_bars(_fo_session_rows(run), sessions)
@@ -2649,6 +2675,7 @@ class DataLake:
         require_evidence_version=True,
         coverage_call="fo_contract_coverage",
         instruments=None,
+        allow_reviewed_gaps=True,
     ) -> dict:
         """Plan each day, read its bhavcopy and previous-session master, and merge them.
 
@@ -2701,7 +2728,7 @@ class DataLake:
         historical = mode in ("snapshot", "as_of")
         today = date.max if historical else reference_day
         calendar, notes, unavailable = self._cm_calendar(
-            first - timedelta(days=14),
+            first - timedelta(days=14) if masters else first,
             min(last, today),
             mode=mode,
             pin=pin,
@@ -2777,7 +2804,7 @@ class DataLake:
         ]
         jobs = session_jobs + master_jobs
 
-        gaps = self._fo_reviewed_gaps(mode, pin)
+        gaps = self._fo_reviewed_gaps(mode, pin) if allow_reviewed_gaps else {}
 
         def read(job):
             name, key, required, expected = job

@@ -1276,6 +1276,8 @@ def test_known_at_does_not_read_a_later_corrected_bar(fo_lake, http):
         original, fo_lake.get_fo_prices("NIFTY", day, day, known_at=cutoff)
     )
     with pytest.raises(ValueError, match="later than known_at"):
-        fo_lake.get_fo_prices("NIFTY", day, day, as_of=corrected["available_at"].max(), known_at=cutoff)
+        fo_lake.get_fo_prices(
+            "NIFTY", day, day, as_of=corrected["available_at"].max(), known_at=cutoff
+        )
     with pytest.raises(ValueError, match="snapshot_id"):
         fo_lake.get_fo_prices("NIFTY", day, day, snapshot_id="not-read", known_at=cutoff)
