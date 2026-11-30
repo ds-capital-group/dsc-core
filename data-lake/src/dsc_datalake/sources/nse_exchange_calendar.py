@@ -35,7 +35,7 @@ from dsc_datalake.sources.source import (
     retry_with_backoff,
 )
 
-HOLIDAY_MASTER = "https://www.nseindia.com/api/holiday-master"
+HOLIDAY_MASTER = "https://www.nseindia.in/api/holiday-master"
 KINDS = ("trading", "clearing")
 INDIA = ZoneInfo(INDIA_TIMEZONE)
 SESSION_WORDS = ("live trading", "trading session", "muhurat", "laxmi", "*")
