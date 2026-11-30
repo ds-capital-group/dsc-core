@@ -488,11 +488,16 @@ What goes wrong without each guard in `sources/nse_corporate_actions.py`:
 - The default query returns only recent rows; `from_date=01-01-1990` and a `to_date` a year
   ahead return the whole history and announced future ex-dates.
 - `caBroadcastDate` is always null, and `isin`/`faceVal` are not event-time values (HDFCBANK's
-  2023 records show its pre-2011 ISIN with today's face value). They are stored as reported
-  and never used for timing, identity or percent-dividend amounts.
+  2023 records show its pre-2011 ISIN with today's face value). They are stored as reported.
+  Observed factor matching checks the action's reported ISIN against the ex-date file.
+  A mismatch leaves the factor unresolved.
 - Records for another symbol reject the response, so a server-side mix-up can't enter a key.
 - Announcements are fetched from 120 days before the earliest action date. Only action-related
   categories become rows; the whole response is archived in the receipt.
+- The observation log includes the SHA-256 of the exact announcement response in
+  `completeness_evidence`. Equal action bytes and notice counts can still hide a different
+  announcement response, even when neither response becomes a notice row. The unique
+  observation timestamp then rejects the conflicting fetched-together group before publishing.
 - Keep `NseCorporateActionSource.settings()` and the two datasets' `version` stable. A change
   makes every stored observation day outdated, and those days can never be fetched again.
   Change parsing in `build_ledger` (bump `PARSER_VERSION`) instead.
@@ -1663,6 +1668,24 @@ you make a choice a future reader might otherwise undo.
     `prev_close` after a cutoff. Select both the ledger and reference vintages before computing
     the factor, and use the reference file's commit for availability. Canonical diagnostic
     adjusted reads still use the explicit source-publication path.
+122. **Observed closures and trades can conflict.** Check the whole-market retained bhavcopy
+    revisions no later than the selected calendar/file cutoff. Positive volume contradicts a
+    closure even if a retained closure marker is newer or a query would filter out those trades.
+    The conflict identifies the segment, date and archive hash. A genuinely closed day needs
+    no bhavcopy. Expired revisions cannot supply either prices or a detected conflict.
+123. **Price eligibility ends after the effective expiry.** For both futures and options, use
+    the actual expiry from the bhavcopy when present and its published expiry otherwise.
+    Diagnostic bars keep the raw values and label post-expiry rows.
+124. **Observed factors bind the action and prices to the same issuer and include both commits.**
+    Match the reported ISIN per action and refuse an ambiguous match. A ticker reused by a
+    different issuer cannot provide the reference. Missing or invalid reference prices cannot
+    apply a factor. `factors-4` invalidates older adjusted-price pins because the validity
+    rules changed. The action timestamp is bounded by the selected group manifest's commit,
+    which can be later than its first observation.
+125. **Same-time corporate-action replies must agree on announcement bytes.** The action
+    digest and counts alone cannot identify the response. The log stores the announcement
+    digest in its existing evidence text so historical observations stay readable. An old
+    log without the digest cannot establish an identical retry at exactly the same timestamp.
 
 ## Pilot preflight
 

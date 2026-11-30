@@ -408,6 +408,7 @@ class Cache:
                     result[member.name] = self.revisions.read(member, CacheEntry.from_json(data))
                 except FileNotFoundError as error:
                     raise DataIntegrityError("A retained version is missing a data file") from error
+                result[member.name].attrs["_dsc_committed_at"] = timestamp(document["published_at"])
         return result
 
     def history(self, dataset, source, keys):

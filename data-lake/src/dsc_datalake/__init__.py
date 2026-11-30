@@ -84,7 +84,7 @@ from dsc_datalake.sources.source import (
     UnknownKeyError,
 )
 from dsc_datalake.storage import LocalStorage, Storage, copy_storage
-from dsc_datalake.temporal import SourceAvailabilityUnknownError
+from dsc_datalake.temporal import SessionEvidenceConflictError, SourceAvailabilityUnknownError
 
 __version__ = "0.3.0"
 
@@ -115,6 +115,7 @@ __all__ = [
     "EvidenceError",
     "load_equity_evidence",
     "SourceAvailabilityUnknownError",
+    "SessionEvidenceConflictError",
     "compare_provider_actions",
     "event_factors",
     "holding_entitlements",

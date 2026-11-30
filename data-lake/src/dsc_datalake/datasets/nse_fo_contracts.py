@@ -228,12 +228,14 @@ PRICES += ["settlement_price", "turnover"]
 COUNTS = ["volume", "trades", "open_interest"]
 
 
+def effective_expiry_dates(frame: pd.DataFrame) -> pd.Series:
+    """The session file's actual expiry when published, otherwise its stated expiry."""
+    return pd.to_datetime(frame["actual_expiry_date"]).fillna(pd.to_datetime(frame["expiry_date"]))
+
+
 def expiry_session(frame: pd.DataFrame) -> pd.Series:
     """True for rows whose session is the contract's own expiry (actual expiry when given)."""
-    expiry = pd.to_datetime(frame["actual_expiry_date"]).fillna(
-        pd.to_datetime(frame["expiry_date"])
-    )
-    return (expiry == pd.to_datetime(frame["session"])).fillna(False).astype(bool)
+    return effective_expiry_dates(frame).eq(pd.to_datetime(frame["session"])).fillna(False)
 
 
 def check_session_prices(frame: pd.DataFrame) -> list[Problem]:

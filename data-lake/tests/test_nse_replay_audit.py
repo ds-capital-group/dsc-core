@@ -24,7 +24,12 @@ from nse_fo_fixtures import (
     serve_master,
 )
 
-from dsc_datalake import FetchFailedError, HistoryUnavailableError, SourceAvailabilityUnknownError
+from dsc_datalake import (
+    FetchFailedError,
+    HistoryUnavailableError,
+    SessionEvidenceConflictError,
+    SourceAvailabilityUnknownError,
+)
 from dsc_datalake.sources.nse_exchange_calendar import master_url as calendar_url
 
 
@@ -133,7 +138,64 @@ def test_replay_rejects_cached_closure_after_calendar_corrects_to_open(
     calls = list(http.calls)
     with pytest.raises(HistoryUnavailableError, match=f"{day}.*stored.*closed"):
         read(clock())
+    clock.advance(seconds=1)
+    if segment == "CM":
+        serve_cm(http, day, [bar("ACME", 10)])
+        lake.get_bhavcopy(day, cache="refresh")
+    else:
+        serve_fo_session(http, day, [future("NIFTY", "2024-10-31")])
+        lake.get_fo_prices("NIFTY", day, day, cache="refresh")
+    calls = list(http.calls)
     assert read(old_cutoff).empty
+    assert read(clock())["close"].item() == 10
+    assert http.calls == calls
+
+
+@pytest.mark.parametrize("segment", ["CM", "FO"])
+def test_replay_reports_positive_volume_after_calendar_corrects_to_closed(
+    audit_make_lake, clock, http, segment
+):
+    files = CalendarFiles()
+    day, holiday = "2024-10-25", "2024-10-26"
+    lake = fo_lake(audit_make_lake, clock, http, files)
+    if segment == "CM":
+        url = serve_cm(http, day, [bar("ACME", 10)])
+        dataset = "nse_cm_bhavcopy"
+        query, symbol, other = lake.get_equity_prices, "ACME", "BETA"
+    else:
+        url = serve_fo_session(http, day, [future("NIFTY", "2024-10-31")])
+        dataset = "nse_fo_session_contracts"
+        query, symbol, other = lake.get_fo_prices, "NIFTY", "RELIANCE"
+    assert query(symbol, day, day)["close"].item() == 10
+    earlier = clock()
+    # The second commit at the same clock instant gets a subsecond commit time.
+    assert query(symbol, day, day, cache="refresh")["close"].item() == 10
+    clock.advance(seconds=1)
+    files.payloads[calendar_url("trading", 2024)] = master_json(
+        [*TRADING_2024, ("25-Oct-2024", "Fixture holiday")]
+    )
+    lake.get_exchange_calendar(day, holiday, cache="refresh")
+    calls = list(http.calls)
+    later = clock()
+    with pytest.raises(
+        SessionEvidenceConflictError, match=f"{segment}.*{day}.*positive volume"
+    ) as conflict:
+        query(other, day, day, known_at=later)
+    assert conflict.value.segment == segment and conflict.value.session == day
+    assert len(conflict.value.archive_sha256) == 64
+    assert query(symbol, day, day, known_at=earlier)["close"].item() == 10
+    if segment == "FO":
+        assert query(symbol, day, day, known_at=later, as_of=earlier)["close"].item() == 10
+    assert query(symbol, holiday, holiday, known_at=later).empty
+    assert http.calls == calls
+
+    # A later raw fetch may write an empty closure marker over the retained trading file.
+    clock.advance(seconds=1)
+    http.payloads[url] = None
+    assert lake.get(dataset, day, cache="refresh").empty
+    calls = list(http.calls)
+    with pytest.raises(SessionEvidenceConflictError):
+        query(symbol, day, day, known_at=clock())
     assert http.calls == calls
 
 

@@ -289,6 +289,11 @@ class NseCorporateActionSource(Source):
             if records
             else f"NSE returned no records and {ticker} is in today's NSE equity list"
         )
+        # The observation log's unique timestamp guards the whole fetched-together bundle.
+        # Include the hash even if every announcement was filtered out of the parsed table.
+        log_evidence = evidence
+        if "announcements" in files:
+            log_evidence += f"; announcement response SHA-256 {files['announcements']['sha256']}"
         log = pd.DataFrame(
             [
                 {
@@ -299,7 +304,7 @@ class NseCorporateActionSource(Source):
                     "notice_count": len(notices),
                     "source_url": url,
                     "response_sha256": files["actions"]["sha256"],
-                    "completeness_evidence": evidence,
+                    "completeness_evidence": log_evidence,
                 }
             ]
         )

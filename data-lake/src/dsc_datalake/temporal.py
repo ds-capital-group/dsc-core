@@ -36,6 +36,19 @@ class SourceAvailabilityUnknownError(LookupError):
     """`known_at` was asked about an input whose public availability time is not known."""
 
 
+class SessionEvidenceConflictError(LookupError):
+    """A selected calendar closure contradicts a retained positive-volume session file."""
+
+    def __init__(self, segment: str, session: str, archive_sha256: str):
+        self.segment = segment
+        self.session = session
+        self.archive_sha256 = archive_sha256
+        super().__init__(
+            f"NSE {segment} session {session}: the selected calendar says closed, but the "
+            f"retained bhavcopy reports positive volume (SHA-256 {archive_sha256})"
+        )
+
+
 def to_utc(moment: str | datetime | pd.Timestamp) -> pd.Timestamp:
     value = pd.Timestamp(moment)
     if value.tzinfo is None:

@@ -422,8 +422,10 @@ files described in the next section, and adds:
   `replay="observed"` selects the archive revision already committed by that cutoff
   and exposes its `replay_available_at`. It never refreshes or applies current
   identity overlays. It supports raw prices only, not adjustments or pinned overrides.
-  Missing or expired vintages do not become today's archive. This is not a claim
-  about when the exchange first published those bytes.
+  A selected calendar closure and a positive-volume bhavcopy retained by the same cutoff
+  raise `SessionEvidenceConflictError`, even when the trades are in other instruments.
+  The exception carries the segment, date and archive SHA-256. Missing or expired
+  vintages do not become today's archive.
 - **Publication diagnostics.** Without a cutoff, publication-rule estimates can
   still be inspected. With a cutoff, `replay="assume_original"` explicitly opts into
   applying those session-level estimates to the selected archive, even when its
@@ -1169,8 +1171,9 @@ follow_renames=False)`
   the same action; a record missing from a later observation becomes `withdrawn` from then on,
   including when NSE lists nothing at all. Every observation, empty or not, is recorded in
   `corporate_action_observation_log`. A same-day refresh appends another observation. Identical
-  rows at the same timestamp are reused. Different answers at the same timestamp fail the
-  refresh because their order is unknown. A reappearance starts a new revision and preserves the
+  responses at the same timestamp reuse the observation. A change in either response body,
+  including an announcement that the parser would filter out, fails the refresh because
+  the order is unknown. A reappearance starts a new revision and preserves the
   period when the preceding revision was withdrawn.
 - A withdrawal on or after the ex-date (an event that already took effect) is not treated as a
   cancellation: its factor is `unresolved` with `withdrawn_after_ex_date`, so adjusted series
@@ -1297,8 +1300,12 @@ With `known_at`, the default `replay="observed"` reads retained action observati
 ex-date bhavcopies at or before the cutoff without fetching. An explicit `as_of` can select an
 earlier vintage. Missing retained references raise `HistoryUnavailableError` by default.
 `reference_available_at` is the commit time of the selected reference file, and
-`attrs["reference_availability_basis"]` is `"lake_commit"`. `factor_available_at` also accounts
-for action and terms availability. Use `replay="assume_original"` for source-publication
+`attrs["reference_availability_basis"]` is `"lake_commit"`. `factor_available_at` is bounded
+by both the selected action-ledger commit and the reference commit, as well as any reviewed
+terms. Observed replay matches each action's reported ISIN when available, including across a
+rename. Without a reported ISIN it uses a unique ticker and series. An unresolved issuer
+match or a missing, nonpositive or infinite reference close yields an unresolved dividend
+factor. Use `replay="assume_original"` for source-publication
 diagnostics or pinned diagnostic inputs. Canonical observed equity prices support
 `adjust="none"` only.
 
@@ -1897,6 +1904,8 @@ accept `price_quality`. The default `"raw"` preserves the regular bar output.
   low–high range. Reasons identify the field (for example `missing:close`,
   `nonpositive:open`, `outside_high_low:close`) or trading status
   (`no_trades_reported` or `volume_not_published`).
+  F&O rows after the actual expiry date, or after the stated expiry when the actual date is
+  absent, also carry `after_expiry`. The expiry session itself can pass.
 - `"strict"` returns the same columns when all selected rows pass and no requested session
   has an unresolved file. Otherwise it raises `PriceQualityError`, with offending dates,
   identifiers and reasons in `rows` and file statuses in `session_gaps`. Existing fetch and
@@ -1912,7 +1921,8 @@ carried close and a genuine zero premium settlement while remaining ineligible. 
 expiring option, the raw settlement field can quote the underlying. See the settlement
 columns above for its interpreted meaning.
 
-Eligibility checks OHLC only and does not prove execution, liquidity or publication time.
+Eligibility checks prices, reported volume and the F&O expiry date. Execution, liquidity
+and publication time require separate evidence.
 F&O settlement fields are valuation inputs and the opt-in result has
 `attrs["settlement_executable"] = False`. The gate never substitutes last, settlement or
 open interest for any price. Use the coverage reports for missing instruments or contracts.
@@ -1946,6 +1956,9 @@ unknown session hours raise `SourceAvailabilityUnknownError` naming the affected
 instead of silently returning an empty or partial selection. A known close after the cutoff
 excludes that session. Inspect `fo_price_coverage` and the retained calendar to diagnose
 missing hours. Current reviewed provider gaps cannot hide missing observed vintages.
+A retained positive-volume F&O bhavcopy that contradicts a selected calendar closure raises
+`SessionEvidenceConflictError` before contract filters. Both inputs must be visible at the
+selected cutoff, and a later empty closure marker does not erase retained trading evidence.
 `known_at` cannot be combined with `with_specs=True`, `snapshot_id`, or refresh. This is
 observed lake knowledge; an old session downloaded today was not in this lake years ago.
 

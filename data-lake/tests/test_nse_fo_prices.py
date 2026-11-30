@@ -811,6 +811,33 @@ def test_fo_price_quality_preserves_expiring_option_underlying_settlement(fo_lak
     assert "missing:close" in bars["price_quality_reasons"].item()
 
 
+@pytest.mark.parametrize("contract", [NIFTY_OCT, NIFTY_CALL], ids=["future", "option"])
+@pytest.mark.parametrize(
+    ("day", "expiry", "actual", "eligible"),
+    [
+        ("2024-10-25", "2024-10-31", "2024-10-24", False),
+        ("2024-10-25", "2024-10-24", "2024-10-25", True),
+        ("2021-03-31", "2021-03-25", None, False),
+        ("2021-03-31", "2021-03-31", None, True),
+    ],
+)
+def test_backtest_eligibility_checks_effective_expiry(
+    make_lake, clock, http, contract, day, expiry, actual, eligible
+):
+    lake = build_fo_lake(make_lake, clock, http, calendar_with(2021))
+    serve_fo_session(http, day, [contract.but(expiry=expiry, actual_expiry=actual)])
+    args = ("NIFTY", day, day)
+    diagnostic = lake.get_fo_prices(*args, price_quality="flag")
+    assert diagnostic["published_close"].item() == 10
+    assert diagnostic["backtest_eligible"].item() == eligible
+    if eligible:
+        assert lake.get_fo_prices(*args, price_quality="strict")["expiry_session"].item()
+    else:
+        assert diagnostic["price_quality_reasons"].item() == "after_expiry"
+        with pytest.raises(PriceQualityError, match="after_expiry"):
+            lake.get_fo_prices(*args, price_quality="strict")
+
+
 def test_master_only_contract_is_not_a_known_price_contract(fo_lake, http):
     listed_only = future("NIFTY", "2025-01-30", token=99, lot=25)
     serve_day(http, "2024-10-25", "2024-10-24", MARKET, master_contracts=[*MARKET, listed_only])

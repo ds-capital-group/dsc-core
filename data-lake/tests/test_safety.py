@@ -53,6 +53,28 @@ def test_strict_equity_price_quality_refuses_an_explicitly_skipped_open_session(
         lake.get_equity_prices(*args, on_error="skip", price_quality="strict")
 
 
+def test_skip_cannot_discard_observed_bars_on_a_conflicting_closure(make_lake, clock):
+    from corporate_action_fixtures import FakeHttp
+    from nse_calendar_fixtures import TRADING_2024, master_json
+    from nse_equity_fixtures import CalendarFiles, bar, equity_lake, serve_session
+
+    from dsc_datalake import SessionEvidenceConflictError
+    from dsc_datalake.sources.nse_exchange_calendar import master_url
+
+    day = "2024-10-25"
+    http, calendar = FakeHttp(), CalendarFiles()
+    lake = equity_lake(make_lake, clock, http, calendar)
+    serve_session(http, day, [bar("ACME", 10)])
+    lake.get_equity_prices("ACME", day, day)
+    clock.advance(seconds=1)
+    calendar.payloads[master_url("trading", 2024)] = master_json(
+        [*TRADING_2024, ("25-Oct-2024", "Fixture holiday")]
+    )
+    lake.get_exchange_calendar(day, day, cache="refresh")
+    with pytest.raises(SessionEvidenceConflictError, match=day):
+        lake.get_equity_prices("ACME", day, day, known_at=clock(), on_error="skip")
+
+
 def test_a_new_dataset_version_counts_as_a_miss(make_lake, source, caplog):
     old_lake = make_lake()
     old_lake.add_dataset(DAILY_VALUES, source)

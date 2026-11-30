@@ -3,6 +3,8 @@
 import numpy as np
 import pandas as pd
 
+from dsc_datalake.datasets.nse_fo_contracts import effective_expiry_dates
+
 OHLC = ("open", "high", "low", "close")
 
 
@@ -45,6 +47,8 @@ def assess_price_quality(
     volume = bars["volume_raw" if derivatives else "volume"]
     flag(volume.isna(), "volume_not_published")
     flag(volume.eq(0), "no_trades_reported")
+    if derivatives:
+        flag(bars["session_date"].gt(effective_expiry_dates(bars)), "after_expiry")
     published = bars[[f"published_{field}" for field in OHLC]]
     for field in OHLC:
         values = published[f"published_{field}"]

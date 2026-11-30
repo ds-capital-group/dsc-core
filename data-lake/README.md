@@ -418,13 +418,18 @@ flowchart TD
    fetching. Current reviewed gap exemptions cannot hide a missing observed F&O vintage.
    Missing F&O session-completion hours raise an availability error, never a silent empty
    result. From the open until the verified close, observed specs can use the prior master on
-   its own. A stored closure only counts while the selected calendar shows the market closed.
+   its own. A selected closure that conflicts with retained trades raises
+   `SessionEvidenceConflictError`. Observed factors use the selected action and reference commits.
    Spec and factor publication diagnostics require explicit `replay="assume_original"`.
 
 27. **Strict NSE OHLC checks refuse unusable bars and unresolved files.** On raw equity
    and F&O reads, `price_quality="strict"` requires positive reported volume and complete,
-   positive, in-range OHLC. Use `price_quality="flag"` to inspect reasons and published values.
+   positive, in-range OHLC. F&O sessions after effective expiry are ineligible.
+   Use `price_quality="flag"` to inspect reasons and published values.
    F&O settlement prices are for valuation. [Backtest price-quality guide](docs/usage.md#backtest-price-quality-for-nse-equity-and-fo)
+
+28. **Corporate-action retries must agree on both response bodies.** At one observation
+   timestamp, a changed action or announcement response fails without publishing the group.
 
 **Logs**
 

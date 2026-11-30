@@ -242,7 +242,11 @@ from dsc_datalake.sources.nse_http import IncompleteDownloadError
 from dsc_datalake.sources.source import Source, SourceError, UnknownKeyError
 from dsc_datalake.storage.local_storage import LocalStorage
 from dsc_datalake.storage.storage import Storage
-from dsc_datalake.temporal import SourceAvailabilityUnknownError, to_utc
+from dsc_datalake.temporal import (
+    SessionEvidenceConflictError,
+    SourceAvailabilityUnknownError,
+    to_utc,
+)
 
 Keys = str | dict[str, str] | Iterable[str | dict[str, str]] | None
 
@@ -912,13 +916,15 @@ class DataLake:
                         raise FetchFailedError(CORPORATE_ACTION_OBSERVATIONS, hinted) from error
                     failed = set(error.failures)
         frames, notices, logs = [], [], []
+        action_commits = {}
         for key in keys:
             if key_label(key) in failed:
                 continue
             stored = self._cache.read_stored(
                 group, source, key, snapshot_id=snapshot_id, as_of=as_of
             )
-            if stored[CORPORATE_ACTION_OBSERVATION_LOG].empty and cache == "offline":
+            log = stored[CORPORATE_ACTION_OBSERVATION_LOG]
+            if log.empty and cache == "offline":
                 if on_error == "raise":
                     raise CacheMissError(
                         f"No corporate-action observation stored for {key_label(key)}"
@@ -926,7 +932,9 @@ class DataLake:
                 continue
             frames.append(stored[CORPORATE_ACTION_OBSERVATIONS])
             notices.append(stored[CORPORATE_ACTION_NOTICES])
-            logs.append(stored[CORPORATE_ACTION_OBSERVATION_LOG])
+            logs.append(log)
+            if as_of is not None:
+                action_commits[key["symbol"]] = log.attrs.pop("_dsc_committed_at", None)
         evidence = evidence or self.equity_evidence
         wanted = {key["symbol"] for key in keys}
         facts = [
@@ -964,6 +972,8 @@ class DataLake:
                 actions.set_index(["action_id", "revision"]).index
             )
         ].reset_index(drop=True)
+        if as_of is not None:
+            actions.attrs["lake_committed_at_by_symbol"] = action_commits
         return CorporateActionLedger(actions, rows, ledger.evidence_digest)
 
     def get_bhavcopy(
@@ -1245,7 +1255,7 @@ class DataLake:
             snapshot_id=price_pin,
             as_of=moment if observed else None,
             evidence=evidence,
-            native_identity_only=observed,
+            observed=observed,
             include_published=price_quality != "raw",
         )
         sessions = run["sessions"]
@@ -1595,7 +1605,7 @@ class DataLake:
         as_of,
         strict_calendar=True,
         evidence: EquityEvidence | None = None,
-        native_identity_only: bool = False,
+        observed: bool = False,
         include_published: bool = False,
     ) -> dict:
         """Plan every day, read or fetch its session file, and match the identifiers.
@@ -1610,10 +1620,10 @@ class DataLake:
         queries = normalize_identifiers(identifiers, by)
         selected = normalize_series(series)
         evidence = evidence or self.equity_evidence
-        sessions_reviewed = {} if native_identity_only else session_facts(evidence)
+        sessions_reviewed = {} if observed else session_facts(evidence)
         aliases = [
             a
-            for a in ([] if native_identity_only else identity_aliases(evidence))
+            for a in ([] if observed else identity_aliases(evidence))
             if (a.symbol if by == "symbol" else a.isin if by == "isin" else security_id(a.isin))
             in queries
         ]
@@ -1686,6 +1696,9 @@ class DataLake:
         def read(record: dict) -> tuple[dict, pd.DataFrame | None, Exception | None]:
             day = record["date"].date()
             key = {"session": day.isoformat()}
+            if record["file_status"] == CLOSED:
+                self._check_observed_closure("CM", dataset, source, key, as_of)
+                return record, None, None
             status = record["calendar_status"]
             weekday = day.weekday() < 5
             known_open = status in ("open", "open_reviewed")
@@ -1764,7 +1777,11 @@ class DataLake:
 
         days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
         planned = [plan(day) for day in days]
-        todo = [record for record in planned if record["file_status"] is None]
+        todo = [
+            record
+            for record in planned
+            if record["file_status"] is None or (observed and record["file_status"] == CLOSED)
+        ]
         workers = max(1, min(self.settings.max_parallel_fetches, len(todo) or 1))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(read, todo))
@@ -1958,7 +1975,7 @@ class DataLake:
             cache=cache,
             snapshot_id=snapshot_id,
             as_of=as_of,
-            allow_reviewed_gaps=not observed,
+            observed=observed,
             observed_specs_at=moment if observed else None,
         )
         self._raise_fo_failures(run)
@@ -2546,7 +2563,7 @@ class DataLake:
             masters=with_specs,
             require_evidence_version=with_specs,
             coverage_call="fo_price_coverage",
-            allow_reviewed_gaps=not observed,
+            observed=observed,
         )
         sessions = self._fo_price_sessions(run)
         bars = build_fo_bars(_fo_session_rows(run), sessions, include_published=include_published)
@@ -2711,7 +2728,7 @@ class DataLake:
         require_evidence_version=True,
         coverage_call="fo_contract_coverage",
         instruments=None,
-        allow_reviewed_gaps=True,
+        observed=False,
         observed_specs_at=None,
     ) -> dict:
         """Plan each day, read its bhavcopy and previous-session master, and merge them.
@@ -2736,7 +2753,7 @@ class DataLake:
             raise ValueError("Use snapshot_id or as_of, not both")
         if (snapshot_id is not None or as_of is not None) and cache == "refresh":
             raise ValueError("Historical reads never refresh or fetch")
-        session_dataset, _ = self._find(NSE_FO_SESSION_CONTRACTS)
+        session_dataset, session_source = self._find(NSE_FO_SESSION_CONTRACTS)
         self._find(NSE_FO_CONTRACT_MASTER)
         pin, mode = None, cache
         now = self._clock()
@@ -2830,6 +2847,11 @@ class DataLake:
         open_sessions = {
             r["date"].date().isoformat() for r in planned if r["calendar_status"] == "open"
         }
+        closed_sessions = {
+            r["date"].date().isoformat()
+            for r in planned
+            if observed and r["session_file_status"] == CLOSED
+        }
         session_jobs = [
             (
                 NSE_FO_SESSION_CONTRACTS,
@@ -2839,7 +2861,7 @@ class DataLake:
                 or (r["calendar_status"] == "calendar_unavailable" and r["date"].weekday() < 5),
             )
             for r in planned
-            if r["session_file_status"] is None
+            if r["session_file_status"] is None or r["date"].date().isoformat() in closed_sessions
         ]
         master_jobs = [
             (NSE_FO_CONTRACT_MASTER, key, True, True)
@@ -2847,10 +2869,15 @@ class DataLake:
         ]
         jobs = session_jobs + master_jobs
 
-        gaps = self._fo_reviewed_gaps(mode, pin) if allow_reviewed_gaps else {}
+        gaps = {} if observed else self._fo_reviewed_gaps(mode, pin)
 
         def read(job):
             name, key, required, expected = job
+            if name == NSE_FO_SESSION_CONTRACTS and key in closed_sessions:
+                self._check_observed_closure(
+                    "FO", session_dataset, session_source, {"session": key}, as_of
+                )
+                return job, None
             result = self._fo_read(
                 name,
                 key,
@@ -2964,6 +2991,26 @@ class DataLake:
             "as_of": as_of,
             "reference_day": reference_day,
         }
+
+    def _check_observed_closure(self, segment, dataset, source, key, as_of) -> None:
+        """A closed day needs no file, but visible positive volume contradicts closure."""
+        if not self._cache.has_history(dataset, source, key):
+            return
+        retained = self._cache.history(dataset, source, [key])
+        commits = pd.to_datetime(
+            retained.loc[retained["rows"] > 0, "published_at"], format="ISO8601", utc=True
+        )
+        for committed in commits[commits <= to_utc(as_of)]:
+            # A later empty entry is a closure marker and cannot disprove retained trades.
+            try:
+                rows = self._cache.historical(dataset, source, [key], None, None, as_of=committed)
+            except HistoryUnavailableError:
+                continue  # This revision left retention while the file was being checked.
+            traded = rows["volume"].gt(0).fillna(False)
+            if traded.any():
+                raise SessionEvidenceConflictError(
+                    segment, key["session"], rows.loc[traded, "evidence_sha256"].iloc[0]
+                )
 
     def _fo_price_sessions(self, run: dict) -> pd.DataFrame:
         """The run's session-file outcomes per day in the equity `SESSION_COLUMNS` shape.
@@ -3353,7 +3400,7 @@ class DataLake:
                     raise
                 files[day] = error
         isins = dict(zip(ledger.actions["action_id"], ledger.actions["reported_isin"], strict=True))
-        reference = reference_prices(rows, files, isins)
+        reference = reference_prices(rows, files, isins, match_issuer=observed)
         factors = event_factors(
             rows,
             reference,
@@ -3375,7 +3422,9 @@ class DataLake:
             lineages=lineages,
             reference_times=reference_times,
             moment=moment,
-            observed=observed,
+            action_commits=ledger.actions.attrs.get("lake_committed_at_by_symbol", {})
+            if observed
+            else None,
         )
         used = set(rule_facts)
         for ids in factors["fact_ids"]:
