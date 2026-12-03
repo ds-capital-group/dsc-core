@@ -5,7 +5,7 @@ A Python library that gives you data without making you think about where it com
 You ask for data. If it's already stored, you get it straight from storage. If it isn't, the library logs a
 cache miss, fetches only the missing part from the data source, stores it, and returns it.
 
-v1 stores data on this computer (or in Azure Blob Storage) and comes with daily prices and corporate actions for Indian
+The library stores data on this computer (or in Azure Blob Storage) and comes with daily prices and corporate actions for Indian
 stocks (NSE and BSE) from Yahoo Finance, official unadjusted NSE daily equity prices built from
 NSE's bhavcopy files, dated NSE futures and options contract specifications, plus official NSE
 identity, calendar and corporate-action evidence. Any
@@ -26,7 +26,9 @@ uv run pytest    # runs the tests
 To use it from another project in this repo, add it as a path dependency, e.g.
 `uv add --editable ../data-lake`.
 
-## Quick start
+## Live-source examples
+
+For an offline demo with no vendor data, start with the [synthetic quickstart](../README.md#try-it-with-synthetic-data). The examples below may contact external sources.
 
 ```python
 import logging
@@ -34,7 +36,7 @@ from dsc_datalake import DataLake, to_wide
 
 logging.basicConfig(level=logging.INFO)  # see cache misses and saves
 
-lake = DataLake()  # stores data in ~/lake-data unless DSC_DATALAKE_ROOT says otherwise
+lake = DataLake(root='./lake-data')  # explicitly use a local cache
 
 prices = lake.get_equity_prices(["RELIANCE", "TCS", "INFY"], start="2024-01-01", end="2024-12-31")
 closes = to_wide(prices, "close")  # official NSE closes, one column per stock
