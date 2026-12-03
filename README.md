@@ -2,7 +2,7 @@
 
 **A reproducible market-data layer for quantitative research.**
 
-Exchange files and vendor APIs disagree on identifiers, formats, and which dates are available. A one-off download also makes it hard to reproduce a backtest after the source changes. DSC Core's Python library, [`dsc_datalake`](data-lake/), gives research code one interface: read from a local or Azure-backed Parquet cache, fetch only missing coverage, and pin supported datasets to retained revisions for offline replay.
+Exchange files and vendor APIs disagree on identifiers, formats, and which dates are available. A one-off download also makes it hard to reproduce a backtest after the source changes. DSC Core's Python library, [`dsc_datalake`](data-lake/), gives research code one interface: read from a local or Azure-backed Parquet cache, reuse cached coverage, fetch gaps where supported, and pin eligible datasets to retained revisions for offline replay.
 
 ## What's covered
 
