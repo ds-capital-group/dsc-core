@@ -93,7 +93,7 @@ two asking for the same missing item cause one fetch. Locks are blob leases that
 themselves within a minute if a program dies holding one.
 
 Each stored file is a network request, so reads are slower than from disk. Measured from India
-against the `dscdatalake` account, as the median of five runs:
+against an Azure Blob Storage test container, as the median of five runs:
 
 | Read | Local disk | Blob |
 | --- | --- | --- |
