@@ -1,8 +1,18 @@
 # DSC Core
 
-DSC Core currently contains [`dsc_datalake`](data-lake/), a Python library that reads
-market data from local or Azure storage and fetches missing observations from a configured
-source. The project does not include a web UI, trade execution service, or a public dataset.
+**A reproducible market-data layer for quantitative research.**
+
+Exchange files and vendor APIs disagree on identifiers, formats, and which dates are available. A one-off download also makes it hard to reproduce a backtest after the source changes. DSC Core's Python library, [`dsc_datalake`](data-lake/), gives research code one interface: read from a local or Azure-backed Parquet cache, fetch only missing coverage, and pin supported datasets to retained revisions for offline replay.
+
+## What's covered
+
+| Area | Scope |
+| --- | --- |
+| **Indian equities** | Official, unadjusted NSE daily bars, plus dated security identities, calendars, and corporate-action evidence. Yahoo Finance provider-adjusted NSE/BSE equity prices are a separate dataset. |
+| **NSE futures and options** | Official daily index and stock F&O bars, including expired contracts, dated contract specifications where evidenced, and continuous **index** futures with documented roll rules. |
+| **Other markets** | Opt-in Kalshi market data and crypto adapters for Binance, Bybit, and Deribit. Crypto options coverage is source-dependent and observed-only where available, not a complete chain or quotes history. See the [catalogue](data-lake/docs/catalogue.md) and [crypto guide](data-lake/docs/crypto.md). |
+
+A pinned lake revision answers “which copy did this run use?” It does not prove when the market first knew a value. Supported NSE reads can enforce a `known_at` cutoff and fail when the necessary timing evidence is missing; that is not a blanket point-in-time guarantee across feeds. This is a library, not a trading engine, hosted UI, public dataset, or grant of vendor data rights.
 
 ## Try it with synthetic data
 
@@ -28,6 +38,10 @@ Synthetic closes: 101.0, 102.0, 103.0
 
 The library may warn that the synthetic dataset is not in its governance registry.
 That is expected: this example does not register or approve any vendor feed.
+
+## Release status
+
+This repository is private and has no open-source code license. The release checklist separates code readiness from permission to publish code, evidence, or third-party datasets.
 
 ## Read more
 
