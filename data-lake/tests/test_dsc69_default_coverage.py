@@ -1,6 +1,6 @@
-"""DSC-69: adjusted prices raise by default for every stock.
+"""DSC-69: the default adjusted call must be usable before a stock is reviewed.
 
-The ticket leaves the decision open, so the blocked test passes under either outcome:
+The library currently takes the second option, provisionally. The first test passes under either:
 - keep raising, with approved coverage packaged for a first set of stocks; or
 - return rows labelled `exchange_ledger_only`, with a warning.
 Whatever is chosen, an unresolved corporate action must still raise.
@@ -13,9 +13,14 @@ import pytest
 from corporate_action_fixtures import FakeHttp, record
 from evidence_fixtures import evidence, fact
 from nse_equity_fixtures import ACME, CalendarFiles, bar, equity_lake, serve_session
-from quant_readiness_fixtures import blocked_by, signals_of
+from quant_readiness_fixtures import signals_of
 
-from dsc_datalake import ActionCoverageError, UnresolvedAdjustmentError, load_equity_evidence
+from dsc_datalake import (
+    ActionCoverageError,
+    ActionCoverageWarning,
+    UnresolvedAdjustmentError,
+    load_equity_evidence,
+)
 from dsc_datalake.datasets.equity_coverage import NEEDED_FAMILIES, coverage_windows
 from dsc_datalake.datasets.equity_identity import lineage_table, security_lineages
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
@@ -83,7 +88,6 @@ def approved_set(found, convention) -> list:
     ]
 
 
-@blocked_by("DSC-69", "no stock has approved coverage and unreviewed stocks always raise")
 @pytest.mark.parametrize("convention", CONVENTIONS)
 def test_the_default_adjusted_call_is_usable(make, convention):
     packaged = load_equity_evidence()
@@ -127,3 +131,37 @@ def test_raw_prices_need_no_coverage(make):
     found = signals_of(lambda: make(BONUS).get_equity_prices("ACME", WEEK[0], WEEK[-1]))
     assert found.error is None and not found.mentioning("coverage")
     assert pd.Series(found.result["close"]).tolist() == [200.0] * 3 + [100.0] * 2
+
+
+# ----- The provisional default: label and warn -----
+
+
+def read(lake, **options):
+    return lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", **options)
+
+
+def test_the_default_warns_and_names_the_stock(make):
+    with pytest.warns(ActionCoverageWarning, match="No reviewed action coverage for ACME"):
+        read(make(BONUS))
+
+
+def test_strict_and_silent_modes_stay_available(make):
+    lake = make(BONUS)
+    with pytest.raises(ActionCoverageError, match="exchange_ledger_only"):
+        read(lake, on_unverified_coverage="raise")
+    found = signals_of(lambda: read(lake, on_unverified_coverage="flag"))
+    assert found.error is None and not found.mentioning("coverage")
+    with pytest.raises(ValueError, match="on_unverified_coverage"):
+        read(lake, on_unverified_coverage="ignore")
+
+
+def test_reviewed_coverage_that_stops_short_still_raises_by_default(make):
+    census, window = coverage("split_adjusted")
+    window["payload"]["verified_through"] = "2024-07-05"
+    with pytest.raises(ActionCoverageError, match="anchor_after_verified_through"):
+        read(make(BONUS, census, window))
+
+
+def test_verified_rows_give_no_warning(make):
+    found = signals_of(lambda: read(make(BONUS, *coverage("split_adjusted"))))
+    assert found.error is None and not found.mentioning("coverage")

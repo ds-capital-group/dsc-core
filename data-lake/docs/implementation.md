@@ -1695,6 +1695,12 @@ you make a choice a future reader might otherwise undo.
     in the module. A jump is seen only between two bars of one read: not at its first bar, not
     beyond its last bar with a later `anchor`, and not for caller-supplied prices.
     `COVERAGE_VERSION` is `coverage-3`, so older adjusted pins no longer reproduce.
+127. **Unreviewed coverage warns, known problems raise (DSC-69, provisional).** With no approved
+    coverage every adjusted call raised, so every caller passed `"flag"` and stopped seeing
+    `unverified` rows too. The default `on_unverified_coverage="warn"` returns
+    `exchange_ledger_only` rows labelled, with a warning, and still raises for `unverified`
+    ones. `"raise"` keeps the strict gate of decisions 92 and 93. No evidence was approved to
+    get here, and the owner may still choose to raise by default with a first approved set.
 
 ## Pilot preflight
 

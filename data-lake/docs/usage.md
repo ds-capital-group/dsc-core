@@ -205,12 +205,12 @@ answers NSE symbols with `get_equity_prices`; the old Yahoo behaviour is
 | `BSE:` symbols | `MigrationError`; use `get_yahoo_prices` |
 | `quarantine=`, `as_of=` | `MigrationError`; Yahoo-only, use `get_yahoo_prices` (`known_at`/`snapshot_id` for NSE) |
 | a `snapshot("stock_daily_prices", ...)` pin | `MigrationError` from the new API; read it with `get_yahoo_prices` |
-| adjusted rows always returned | rows without `verified` action coverage raise `ActionCoverageError` unless `on_unverified_coverage="flag"` |
+| adjusted rows always returned | `unverified` rows raise `ActionCoverageError`; `exchange_ledger_only` rows come back with an `ActionCoverageWarning` |
 
 The alias passes other keyword arguments to `get_equity_prices`. Until the reviewed coverage,
 census and identity facts are approved no row is `verified` (see the DSC-44 evidence), so
-existing callers must either pass `on_unverified_coverage="flag"` and read `action_coverage`,
-or stay on `get_yahoo_prices`.
+existing callers get rows labelled `exchange_ledger_only` with a warning: read
+`action_coverage`, or stay on `get_yahoo_prices`.
 
 ### `lake.get_yahoo_prices(symbols, start, end, *, adjust="none", quarantine="drop", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
 
@@ -386,7 +386,7 @@ adjusted = lake.get_equity_prices(
     "2024-10-21",
     "2024-10-31",
     adjust="split_adjusted",
-    on_unverified_coverage="flag",  # label rows without approved coverage instead of raising
+    on_unverified_coverage="flag",  # label rows without approved coverage, without a warning
 )
 pin = lake.snapshot_adjusted_equity_prices(
     "RELIANCE", "2024-10-21", "2024-10-31", convention="split_adjusted"
@@ -403,7 +403,7 @@ same = lake.get_equity_prices(
 
 `get_equity_prices(identifiers, start, end, *, adjust="none", price_quality="raw", by="symbol",
 series_priority=("EQ", "BE", "BZ"), anchor=None, known_at=None, replay="observed", reviewed_terms=(),
-on_unresolved="raise", on_unverified_coverage="raise", cache="normal", on_error="raise",
+on_unresolved="raise", on_unverified_coverage="warn", cache="normal", on_error="raise",
 snapshot_id=None)` is the canonical equity price contract. It reads the official NSE session
 files described in the next section, and adds:
 
@@ -442,8 +442,11 @@ files described in the next section, and adds:
   there is); `unverified` otherwise, with `coverage_reason` (e.g.
   `anchor_after_verified_through`, `row_after_verified_through`, `unresolved_factor:<date>`,
   `unexplained_price_jump:<date>`, `unverified_session:<date>`)
-  and `coverage_fact_ids`. Rows that aren't verified raise `ActionCoverageError` unless
-  `on_unverified_coverage="flag"`.
+  and `coverage_fact_ids`. By default `unverified` rows raise `ActionCoverageError`
+  and `exchange_ledger_only` rows come back with one `ActionCoverageWarning` naming the
+  stocks: NSE's list is their only evidence and may miss events.
+  `on_unverified_coverage="raise"` refuses both, for work that needs reviewed data, and
+  `"flag"` labels both without a warning.
 - **Unexplained price jumps.** An adjusted read compares each bar with the one before it. If
   NSE printed a different previous close (by more than 5%; 25% down or 50% up when the stock was
   absent in between), or the ISIN changed and the price moved by more than 25% down or 50% up,
@@ -1348,16 +1351,17 @@ diagnostics or pinned diagnostic inputs. Canonical observed equity prices suppor
 
 `get_adjusted_prices(symbols, start, end, *, convention="total_return", prices=None,
 price_basis=None, anchor=None, known_at=None, reviewed_terms=(), extraordinary_threshold=None,
-on_unresolved="raise", on_unverified_coverage="raise", cache="normal")` and the pure
+on_unresolved="raise", on_unverified_coverage="warn", cache="normal")` and the pure
 `adjust_prices(prices, factors, *, price_basis, convention, anchor=None, on_unresolved="raise")`
 keep `open, high, low, close, volume` unchanged and add `adj_open, adj_high, adj_low, adj_close,
 adj_volume, price_factor, volume_factor, continuity_break, price_basis, adjustment_convention,
 anchor_date, factor_version`. `get_adjusted_prices` also adds `action_coverage`,
 `coverage_reason` and `coverage_fact_ids` under the same rules as `get_equity_prices`, for
-Yahoo and caller-supplied prices alike. Rows that aren't `verified` raise
-`ActionCoverageError` unless `on_unverified_coverage="flag"`. The pure `adjust_prices` has
+Yahoo and caller-supplied prices alike. `on_unverified_coverage`
+works as it does there. The pure `adjust_prices` has
 no evidence and adds no coverage. Without approved coverage facts nothing is `verified`, so
-the early-history call `get_adjusted_prices("RELIANCE", "1996-01-01", "2004-12-31")` raises.
+the early-history call `get_adjusted_prices("RELIANCE", "1996-01-01", "2004-12-31")` warns, and
+raises with `on_unverified_coverage="raise"`.
 
 | `price_basis` | Means | What is applied |
 | --- | --- | --- |
@@ -2266,7 +2270,7 @@ All of these can be imported from `dsc_datalake`.
 | `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment or next-session lookup depends on. |
 | `IncompatibleAdjustmentError` | The prices' basis can't take the requested adjustment without double-counting (already adjusted, mislabelled, provider total return, derivatives, or reviewed capital factors on provider-adjusted prices). A `ValueError`. |
 | `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
-| `ActionCoverageError` | `get_equity_prices` adjusted rows lack verified action coverage over their date-to-anchor window; `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
+| `ActionCoverageError` | `get_equity_prices` adjusted rows are `unverified` over their date-to-anchor window (or, with `on_unverified_coverage="raise"`, rest on NSE's list alone); `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
 | `SourceAvailabilityUnknownError` | Under equity `known_at`, a row or factor depends on something whose public time isn't proven; `on_unresolved="flag"` labels it. Under F&O price `known_at`, retained calendar hours cannot prove session completion; the call raises with dates, never silently drops those bars. |
 | `EvidenceError` | A reviewed-evidence manifest is malformed, or a pinned manifest digest isn't packaged with this library. A `ValueError`. |
 | `MigrationError` | A request the canonical NSE call doesn't serve (BSE symbols, mixed exchanges, a Yahoo pin), with what to use instead. A `ValueError`. |

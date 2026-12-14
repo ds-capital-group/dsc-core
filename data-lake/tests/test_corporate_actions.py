@@ -1021,7 +1021,9 @@ def test_the_early_history_reproduction_now_refuses_unverified_coverage(ca_lake,
     http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = b"[]"
     http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
     with pytest.raises(ActionCoverageError, match="exchange_ledger_only"):
-        ca_lake.get_adjusted_prices("ACME", "1996-01-01", "1996-01-03")
+        ca_lake.get_adjusted_prices(
+            "ACME", "1996-01-01", "1996-01-03", on_unverified_coverage="raise"
+        )
     flagged = ca_lake.get_adjusted_prices(
         "ACME", "1996-01-01", "1996-01-03", on_unverified_coverage="flag"
     )

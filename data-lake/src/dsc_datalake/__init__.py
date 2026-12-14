@@ -27,7 +27,11 @@ from dsc_datalake.datasets.corporate_actions import (
     build_ledger,
     parse_subject,
 )
-from dsc_datalake.datasets.equity_coverage import COVERAGE_VERSION, ActionCoverageError
+from dsc_datalake.datasets.equity_coverage import (
+    COVERAGE_VERSION,
+    ActionCoverageError,
+    ActionCoverageWarning,
+)
 from dsc_datalake.datasets.equity_identity import IDENTITY_VERSION
 from dsc_datalake.datasets.equity_prices import MigrationError
 from dsc_datalake.datasets.exchange_calendar import (
@@ -106,6 +110,7 @@ __all__ = [
     "COVERAGE_VERSION",
     "IDENTITY_VERSION",
     "ActionCoverageError",
+    "ActionCoverageWarning",
     "MigrationError",
     "IncompatibleAdjustmentError",
     "UnresolvedAdjustmentError",

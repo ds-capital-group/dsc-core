@@ -513,7 +513,9 @@ def test_adjusted_equity_rows_are_never_verified_or_bridged_without_approved_evi
         make_lake, clock, http, CalendarFiles(), listing=listing, equity_evidence=evidence(lead)
     )
     with pytest.raises(ActionCoverageError):
-        lake.get_equity_prices("ACME", week[0], week[-1], adjust="split_adjusted")
+        lake.get_equity_prices(
+            "ACME", week[0], week[-1], adjust="split_adjusted", on_unverified_coverage="raise"
+        )
     flagged = lake.get_equity_prices(
         "ACME", week[0], week[-1], adjust="split_adjusted", on_unverified_coverage="flag"
     )
@@ -791,7 +793,7 @@ def test_no_adjusted_read_returns_rows_without_a_coverage_label(make_lake, clock
     from corporate_action_fixtures import FakeHttp, record
     from nse_equity_fixtures import ACME, CalendarFiles, bar, equity_lake, serve_session
 
-    from dsc_datalake import ActionCoverageError
+    from dsc_datalake import ActionCoverageError, ActionCoverageWarning
     from dsc_datalake.datasets.nse_equity_prices import raw_prices_for_adjustment
     from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
 
@@ -816,6 +818,8 @@ def test_no_adjusted_read_returns_rows_without_a_coverage_label(make_lake, clock
     )
     for read in reads:
         with pytest.raises(ActionCoverageError):
+            read(on_unverified_coverage="raise")
+        with pytest.warns(ActionCoverageWarning, match="ACME"):
             read()
         assert read(on_unverified_coverage="flag")["action_coverage"].notna().all()
 
