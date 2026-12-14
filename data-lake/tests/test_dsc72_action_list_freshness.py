@@ -10,7 +10,7 @@ import pytest
 from corporate_action_fixtures import FakeHttp
 from evidence_fixtures import evidence
 from nse_equity_fixtures import ACME, BETA, CalendarFiles, bar, equity_lake, serve_session
-from quant_readiness_fixtures import blocked_by, signals_of
+from quant_readiness_fixtures import signals_of
 
 from dsc_datalake.datasets.equity_coverage import NEEDED_FAMILIES
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
@@ -57,14 +57,12 @@ def stale_list_signals(call, symbol):
     return signals_of(call).mentioning("action", symbol, OBSERVED)
 
 
-@blocked_by("DSC-72", "offline adjusted reads never compare prices with the action list's date")
 @pytest.mark.parametrize("convention", sorted(NEEDED_FAMILIES))
 def test_prices_past_the_last_action_fetch_are_signalled(stale, convention):
     found = stale_list_signals(lambda: read(stale(), "ACME", LAST, adjust=convention), "ACME")
     assert found, f"nothing said ACME's action list was last fetched on {OBSERVED}"
 
 
-@blocked_by("DSC-72", "offline adjusted reads never compare prices with the action list's date")
 def test_only_the_stock_with_the_old_list_is_named(stale):
     read(stale(), "BETA", LAST, cache="normal")  # fetches BETA's list again, on the 17th
     found = signals_of(lambda: read(stale(), list(STOCKS), LAST))
