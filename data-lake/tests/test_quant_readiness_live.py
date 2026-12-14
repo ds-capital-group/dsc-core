@@ -30,6 +30,8 @@ FO_WARM_UP_START = "2016-09-17"
 """45 days before 1-Nov-2016, the first day of the continuous NIFTY series."""
 OCTOBER_2016 = ["2016-10-26", "2016-10-27", "2016-10-28", "2016-10-30"]
 REVIEWED_FO_GAPS = {date(2021, 3, 30)}
+STORED_EMPTY = {date(2026, 10, 20)}
+"""A market holiday with an empty equity file in the lake, so F&O rightly has none."""
 FLAGGED = {"on_unverified_coverage": "flag"}
 NOT_STORED = (CacheMissError, FetchFailedError)
 
@@ -137,7 +139,7 @@ def test_equities_and_fo_cover_the_same_sessions(lake):
     equities = sessions_of(lake, "nse_cm_bhavcopy")
     fo = sessions_of(lake, "nse_fo_session_contracts")
     start = date.fromisoformat(PILOT_START)
-    differ = {day for day in equities ^ fo if day >= start} - REVIEWED_FO_GAPS
+    differ = {day for day in equities ^ fo if day >= start} - REVIEWED_FO_GAPS - STORED_EMPTY
     assert sorted(map(str, differ)) == []
 
 
