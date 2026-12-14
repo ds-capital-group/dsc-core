@@ -2283,7 +2283,11 @@ check_refresh_ran(lake, ["TCS", "INFY"], alert=send_message)  # a separate check
 
 run = require_ready(lake, ["TCS", "INFY"])  # first line of a forecast; raises NotReadyError
 prices = lake.get_equity_prices(
-    run.symbols, run.start, run.session, adjust=run.convention, snapshot_id=run.snapshot_id,
+    run.symbols,
+    run.start,
+    run.session,
+    adjust=run.convention,
+    snapshot_id=run.snapshot_id,
     on_unverified_coverage="flag",
 )
 ```

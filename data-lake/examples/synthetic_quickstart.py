@@ -31,16 +31,19 @@ class SyntheticSource(Source):
             raise ValueError("The synthetic source only supports dated requests")
         self.ranges.append((request.start, request.end))
         dates = [
-            request.start + timedelta(days=i)
-            for i in range((request.end - request.start).days + 1)
+            request.start + timedelta(days=i) for i in range((request.end - request.start).days + 1)
         ]
-        return FetchResult({
-            DAILY.name: pd.DataFrame({
-                "symbol": [request.key["symbol"]] * len(dates),
-                "date": dates,
-                "close": [100.0 + (d - date(2024, 1, 1)).days for d in dates],
-            })
-        })
+        return FetchResult(
+            {
+                DAILY.name: pd.DataFrame(
+                    {
+                        "symbol": [request.key["symbol"]] * len(dates),
+                        "date": dates,
+                        "close": [100.0 + (d - date(2024, 1, 1)).days for d in dates],
+                    }
+                )
+            }
+        )
 
 
 def main() -> None:

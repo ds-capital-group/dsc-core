@@ -36,7 +36,7 @@ from dsc_datalake import DataLake, to_wide
 
 logging.basicConfig(level=logging.INFO)  # see cache misses and saves
 
-lake = DataLake(root='./lake-data')  # explicitly use a local cache
+lake = DataLake(root="./lake-data")  # explicitly use a local cache
 
 prices = lake.get_equity_prices(["RELIANCE", "TCS", "INFY"], start="2024-01-01", end="2024-12-31")
 closes = to_wide(prices, "close")  # official NSE closes, one column per stock
@@ -63,9 +63,7 @@ prices = lake.get(
 
 # Adjusted for splits, bonuses and dividends. Nobody has reviewed these action lists yet,
 # so the rows are labelled in `action_coverage` and a warning says so; "raise" refuses them.
-prices = lake.get_equity_prices(
-    ["TCS"], "2020-01-01", "2024-12-31", adjust="total_return"
-)
+prices = lake.get_equity_prices(["TCS"], "2020-01-01", "2024-12-31", adjust="total_return")
 
 # Yahoo prices (BSE symbols too), already split- and bonus-adjusted by Yahoo.
 yahoo = lake.get_yahoo_prices(["TCS", "BSE:INFY"], start="2020-01-01", end="2024-12-31")
