@@ -66,13 +66,11 @@ def sessions_of(lake, name: str) -> set[date]:
 # ----- DSC-66 -----
 
 
-@blocked_by("DSC-66", "the stored calendar has the previous settings", raises=NOT_STORED)
 def test_the_stored_calendar_is_readable(lake):
     frame = lake.get_exchange_calendar("2025-01-01", "2025-12-31", cache="offline")
     assert set(frame["trading_status"]) == {"open", "closed"}
 
 
-@blocked_by("DSC-66", "holidays are reported as missing sessions", raises=NOT_STORED)
 def test_prices_across_holidays_are_readable(lake):
     bars = lake.get_equity_prices(["TCS", "INFY"], "2025-01-01", "2025-03-31", cache="offline")
     assert bars.groupby("query").size().to_dict() == {"INFY": 62, "TCS": 62}
