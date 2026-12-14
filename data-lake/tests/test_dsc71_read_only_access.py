@@ -12,12 +12,24 @@ import pytest
 from corporate_action_fixtures import FakeHttp, record
 from evidence_fixtures import evidence
 from nse_equity_fixtures import ACME, CalendarFiles, bar, equity_lake, serve_session
-from quant_readiness_fixtures import ReadOnlyStorage, blocked_by, signals_of
+from quant_readiness_fixtures import ReadOnlyStorage, signals_of
 from storage_backends import account_of, azurite_connection_string, new_container
 
-from dsc_datalake import AzureSettings, CacheMissError, DataLake, LocalStorage
+from dsc_datalake import (
+    AzureSettings,
+    CacheMissError,
+    DataIntegrityError,
+    DataLake,
+    HistoryUnavailableError,
+    LocalStorage,
+    ReadOnlyLakeError,
+)
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
-from dsc_datalake.storage.azure_blob_storage import AzureBlobStorage
+from dsc_datalake.storage.azure_blob_storage import (
+    AzureBlobStorage,
+    AzurePermissionError,
+    _storage_error,
+)
 
 WEEK = ["2024-07-03", "2024-07-04", "2024-07-05", "2024-07-08", "2024-07-09"]
 NOT_STORED = "2024-07-10"
@@ -136,7 +148,6 @@ HISTORICAL = {
 }
 
 
-@blocked_by("DSC-71", "historical reads take a write lock", raises=OSError)
 @pytest.mark.parametrize("read", HISTORICAL)
 def test_historical_reads_work(lakes, read):
     """Replaying saved inputs only reads, so it mustn't need a lock file."""
@@ -161,7 +172,6 @@ def test_offline_reads_of_missing_data_say_it_is_not_stored(lakes):
 # ----- Clear errors -----
 
 
-@blocked_by("DSC-71", "the caller sees a raw storage permission error")
 def test_missing_prices_give_a_clear_read_only_error(lakes):
     """The default call on data that isn't stored: say it's missing and that this is read-only."""
     _, reader = lakes
@@ -172,7 +182,6 @@ def test_missing_prices_give_a_clear_read_only_error(lakes):
     assert NOT_STORED in text, text
 
 
-@blocked_by("DSC-71", "the caller sees a raw storage permission error")
 def test_an_action_list_that_would_be_refetched_gives_a_clear_read_only_error(lakes, http, clock):
     """Adjusted prices past the last observation re-fetch the action list, then can't store it."""
     writer, reader = lakes
@@ -189,7 +198,6 @@ def test_an_action_list_that_would_be_refetched_gives_a_clear_read_only_error(la
         assert "read-only" in text or "read only" in text, text
 
 
-@blocked_by("DSC-71", "the caller sees a raw storage permission error")
 @pytest.mark.parametrize("action", ["refresh", "delete", "prune", "snapshot"])
 def test_changing_the_lake_gives_a_clear_read_only_error(lakes, action):
     _, reader = lakes
@@ -228,3 +236,57 @@ def test_operations_keep_write_access(lakes):
     writer, reader = lakes
     writer.get_equity_prices("ACME", NOT_STORED, NOT_STORED)
     assert len(reader.get_equity_prices("ACME", WEEK[0], NOT_STORED, cache="offline")) == 6
+
+
+# ----- Historical reads without a lock, and errors that aren't about permissions -----
+
+
+def test_a_version_that_expires_during_a_historical_read_is_unavailable(lakes, monkeypatch):
+    writer, reader = lakes
+    pin = writer.snapshot("nse_cm_bhavcopy", WEEK[0])
+    read = reader._cache.revisions.read
+
+    def expire_first(dataset, entry):
+        monkeypatch.setattr(reader._cache.revisions, "read", read)
+        for _ in range(2):
+            writer.refresh("nse_cm_bhavcopy", WEEK[0])
+        return read(dataset, entry)
+
+    monkeypatch.setattr(reader._cache.revisions, "read", expire_first)
+    with pytest.raises(HistoryUnavailableError):
+        reader.get("nse_cm_bhavcopy", WEEK[0], snapshot_id=pin)
+
+
+def test_a_retained_version_missing_a_file_is_damage(lakes, storages):
+    writer, reader = lakes
+    pin = writer.snapshot("nse_cm_bhavcopy", WEEK[0])
+    part = writer.snapshot_info(pin)["selection"][0]
+    document = storages[0].read_json(f"{part['folder']}/{part['revision_id']}.json")
+    entry = document["entries"]["nse_cm_bhavcopy"]
+    storages[0].delete_file(f"{entry['storage_folder']}/{entry['files'][0]}")
+    with pytest.raises(DataIntegrityError, match="missing a data file"):
+        reader.get("nse_cm_bhavcopy", WEEK[0], snapshot_id=pin)
+
+
+def test_the_read_only_error_names_the_dataset_and_key(lakes, http):
+    _, reader = lakes
+    with pytest.raises(ReadOnlyLakeError, match=f"nse_cm_bhavcopy .*{NOT_STORED}"):
+        reader.get("nse_cm_bhavcopy", NOT_STORED)
+    assert not http.calls, "refused before downloading"
+
+
+@pytest.mark.parametrize(
+    "status, code, read_only",
+    [
+        (403, "AuthorizationPermissionMismatch", True),
+        (403, "AuthenticationFailed", False),
+        (403, "AuthorizationFailure", False),
+        (500, "InternalError", False),
+    ],
+)
+def test_other_storage_errors_are_not_called_read_only(status, code, read_only):
+    from azure.core.exceptions import HttpResponseError
+
+    error = HttpResponseError(message="refused")
+    error.status_code, error.error_code = status, code
+    assert isinstance(_storage_error("write", error), AzurePermissionError) is read_only

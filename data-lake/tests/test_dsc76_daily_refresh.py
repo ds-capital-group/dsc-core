@@ -416,3 +416,26 @@ def test_one_failing_alert_does_not_hide_the_others(job):
         api().refresh_daily(job.lake(), SYMBOLS, start=FRI, alert=broken, retry_wait_seconds=0)
     assert any("ACME" in a for a in sent) and any("BETA" in a for a in sent)
     assert job.blocked()  # the run was recorded before the alerts went out
+
+
+def test_a_damaged_archive_fails_instead_of_hanging(job, make_lake):
+    """An expired revision whose archived file is gone can't be retried into existence."""
+    from dsc_datalake import DataIntegrityError
+
+    first = job.run(FRI)
+    for day in (MON, TUE, THU):
+        job.run(day)
+    storage = job.lake()._cache.storage
+
+    def delete_data(folder):
+        for name in storage.list_files(folder):
+            if name.endswith(".parquet"):
+                storage.delete_file(f"{folder}/{name}")
+        for name in storage.list_folders(folder):
+            delete_data(f"{folder}/{name}")
+
+    delete_data("_run_inputs")
+    with pytest.raises(DataIntegrityError):
+        job.lake().get_equity_prices(
+            SYMBOLS, FRI, FRI, adjust="split_adjusted", snapshot_id=first.snapshot_id
+        )

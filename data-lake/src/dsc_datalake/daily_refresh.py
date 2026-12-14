@@ -47,7 +47,12 @@ ROW_COUNT_SESSIONS = 20
 """How many of the newest sessions the row-count check reads."""
 REVIEW_WARNING = timedelta(days=14)
 """Warn this long before the reviewed NSE circular window ends."""
-BLOCKING_REASONS = ("unresolved_factor", "unverified_session", "identity_unresolved")
+BLOCKING_REASONS = (
+    "unresolved_factor",
+    "unexplained_price_jump",
+    "unverified_session",
+    "identity_unresolved",
+)
 """Coverage reasons that name a known problem. Merely unreviewed coverage is reported in
 `unreviewed_symbols` and doesn't block."""
 

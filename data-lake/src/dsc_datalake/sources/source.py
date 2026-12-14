@@ -94,6 +94,18 @@ class Source(ABC):
         """
         return {}
 
+    def accepts_settings(self, stored: dict[str, Any]) -> bool:
+        """True if data stored with the settings `stored` can still be read.
+
+        Exact equality, unless a source lists an older form whose stored rows it knows are the
+        same as today's. Keep such a list explicit: anything else must be fetched again.
+        """
+        return stored == self.settings()
+
+    def accepts_older_rows(self, rows: pd.DataFrame) -> bool:
+        """Last check on rows stored under accepted settings that aren't today's."""
+        return True
+
     @abstractmethod
     def fetch(self, request: FetchRequest) -> FetchResult:
         """Fetch the rows for `request`. See the rules at the top of this file."""

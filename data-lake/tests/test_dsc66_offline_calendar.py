@@ -6,14 +6,16 @@ as missing sessions. These tests write a lake with the previous settings and rea
 current code.
 """
 
+import json
+
 import pytest
 from corporate_action_fixtures import FakeHttp
 from nse_equity_fixtures import CalendarFiles, bar, equity_lake, serve_session
-from quant_readiness_fixtures import blocked_by, signals_of
+from quant_readiness_fixtures import signals_of
 
 import dsc_datalake
 from dsc_datalake import CacheMissError
-from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource
+from dsc_datalake.sources.nse_exchange_calendar import NseExchangeCalendarSource, master_url
 
 current_settings = NseExchangeCalendarSource.settings
 FIRST, HOLIDAY, LAST = "2024-08-14", "2024-08-15", "2024-08-16"  # Independence Day
@@ -53,14 +55,12 @@ def old_lake(open_lake, http, calendar_files, monkeypatch):
     return open_lake
 
 
-@blocked_by("DSC-66", "the stored calendar is ignored", raises=CacheMissError)
 def test_the_previous_calendar_is_readable_offline(old_lake, calendar_files):
     frame = old_lake().get_exchange_calendar(FIRST, LAST, segments="CM", cache="offline")
     assert frame["trading_status"].tolist() == ["open", "closed", "open"]
     assert not calendar_files.calls
 
 
-@blocked_by("DSC-66", "holidays are reported as missing sessions", raises=CacheMissError)
 @pytest.mark.parametrize("quality", ["raw", "flag", "strict"])
 def test_prices_across_a_holiday_are_readable_offline(old_lake, http, quality):
     frame = old_lake().get_equity_prices(
@@ -70,13 +70,11 @@ def test_prices_across_a_holiday_are_readable_offline(old_lake, http, quality):
     assert not http.calls
 
 
-@blocked_by("DSC-66", "holidays are reported as missing sessions")
 def test_the_coverage_report_knows_the_holiday_offline(old_lake):
     sessions = old_lake().nse_equity_coverage("ACME", FIRST, LAST, cache="offline").sessions
     assert sessions["file_status"].tolist() == ["valid", "closed", "valid"]
 
 
-@blocked_by("DSC-66", "only the holiday is named, not the calendar")
 def test_a_missing_calendar_is_named_as_the_cause(open_lake, http, calendar_files, tmp_path):
     """When no calendar is usable at all, the error says so instead of blaming the holiday."""
     lake = open_lake()
@@ -90,7 +88,6 @@ def test_a_missing_calendar_is_named_as_the_cause(open_lake, http, calendar_file
     assert "calendar" in str(found.error).lower(), str(found.error)
 
 
-@blocked_by("DSC-66", "builds with incompatible calendar settings both call themselves 0.3.0")
 def test_the_release_is_distinguishable_from_the_incompatible_one():
     version = tuple(int(part) for part in dsc_datalake.__version__.split(".")[:3])
     assert version > (0, 3, 0)
@@ -123,3 +120,35 @@ def test_a_real_missing_session_is_still_an_error(open_lake, http):
     lake.get_equity_prices("ACME", FIRST, FIRST)  # stores the year's calendar, not LAST
     with pytest.raises(CacheMissError, match=LAST):
         open_lake().get_equity_prices("ACME", FIRST, LAST, cache="offline")
+
+
+@pytest.mark.parametrize("kind", ["trading", "clearing"])
+def test_an_empty_list_stored_by_the_older_parser_is_refused(
+    open_lake, calendar_files, monkeypatch, kind
+):
+    """The older parser read an empty CM list as a year with no holidays."""
+    from dsc_datalake.sources import nse_exchange_calendar as module
+
+    parse = module.parse_holiday_master
+
+    def older_parse(raw, *, kind, year):
+        document = json.loads(raw)
+        empty = [segment for segment, rows in document.items() if rows == []]
+        for segment in empty:  # parse something valid, then forget it
+            document[segment] = document["FO"]
+        parsed = parse(json.dumps(document).encode(), kind=kind, year=year)
+        return parsed | dict.fromkeys(empty, {})
+
+    url = master_url(kind, 2024)
+    good = calendar_files.payloads[url]
+    calendar_files.payloads[url] = json.dumps({**json.loads(good), "CM": []}).encode()
+    with monkeypatch.context() as patch:
+        patch.setattr(NseExchangeCalendarSource, "settings", previous_settings)
+        patch.setattr(module, "parse_holiday_master", older_parse)
+        open_lake().get_exchange_calendar(FIRST, LAST)
+    with pytest.raises(CacheMissError):
+        open_lake().get_exchange_calendar(FIRST, LAST, cache="offline")
+
+    calendar_files.payloads[url] = good
+    fixed = open_lake().get_exchange_calendar(FIRST, LAST, segments="CM")
+    assert fixed["trading_status"].tolist() == ["open", "closed", "open"]
