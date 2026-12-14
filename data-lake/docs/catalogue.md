@@ -160,7 +160,9 @@ they must not inherit daily-price clipping or settlement rules.
 Yahoo daily prices/actions, NSE security observations, the NSE exchange calendar, NSE
 corporate-action evidence, NSE bhavcopy files, official NSE equity bars built from them and the
 NSE F&O contract files with the specifications built from them are callable; the other entries
-are specifications. Current symbols
+are specifications. `historical_universe` has a schema, checks and a query function
+(`index_membership.members`) for caller-supplied events, but no source or data, so it stays
+Proposed. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and

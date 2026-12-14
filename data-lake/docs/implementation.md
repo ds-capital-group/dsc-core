@@ -974,6 +974,17 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   open-interest reports do not supply the bhavcopy's rows. The exact-date regression uses
   the retained holiday rules and synthetic archive responses.
 
+## Index membership and the accepted sample
+
+`datasets/index_membership.py` holds the `historical_universe` dataset and the pure `members`
+function. An interval's newest version by `available_at` wins, so `known_at` filtering happens
+before versions are chosen. The dataset is deliberately not in `add_built_in_datasets`: it has no
+verified source, and a callable dataset that always fails would look onboarded.
+
+`datasets/accepted_sample.py` holds the acceptance gate and the loader for
+`accepted_sample.json`, which isn't packaged until someone accepts a sample. The gate is checked
+against the evidence digest the sample names, so later manifests don't break a frozen sample.
+
 ## Canonical equity prices: identity, lineage, coverage and pins
 
 `get_equity_prices` is built on read from the same session files as `get_nse_equity_prices`;
