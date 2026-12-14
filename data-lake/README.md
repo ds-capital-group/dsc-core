@@ -497,6 +497,14 @@ into an empty container (it refuses a container that already holds one). `root=`
 `storage=` always wins, even over broken Azure settings.
 See [Storing the lake in Azure Blob Storage](docs/usage.md#storing-the-lake-in-azure-blob-storage).
 
+To fill the lake ahead of time instead of on first read, `scripts/backfill_nse_fo.py` loads
+every FO session's F&O bhavcopy, the contract masters (from 5-Feb-2024), the equity bhavcopies
+and the corporate-action ledgers of every stock that was in F&O during the range, renamed
+stocks under their current symbol (default: the last 10 years, about 25 GB). It prints a size
+estimate when it starts, is resumable, and writes the universe and any failures to
+`backfill-output/`. See [Backfilling years of NSE files](docs/usage.md#backfilling-years-of-nse-files),
+or run `uv run python scripts/backfill_nse_fo.py --help`.
+
 ## The Indian stock datasets
 
 | Dataset | Columns |
@@ -618,6 +626,8 @@ src/dsc_datalake/
 tests/                unit tests, plus live tests marked "live"
 examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, F&O prices,
                       futures rolls, and the live reconciliations
+scripts/              backfill_nse_fo.py: bulk-load years of F&O and equity files;
+                      validate_lake.py: measure every stored session
 docs/                 usage guide, implementation notes and nse-replay-audit.md
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start

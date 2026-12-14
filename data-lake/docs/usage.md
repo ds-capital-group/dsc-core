@@ -278,6 +278,43 @@ lake.list_datasets()  # every dataset, its source and cache mode
   `is_current` is False when the data was stored by an older dataset version or with different
   source settings; the next `get` will fetch it again.
 
+### Backfilling years of NSE files
+
+**Don't start a new backfill before DSC-75 settles the rights to collect NSE data**
+([ownership and permitted use](catalogue.md#ownership-and-permitted-use)).
+
+Every call fetches on demand, so the first read of a long range downloads thousands of
+session files. `scripts/backfill_nse_fo.py` loads them ahead of time into the configured storage
+(Azure when `.env` has the settings, otherwise `--root`):
+
+```bash
+uv sync --extra azure
+uv run python scripts/backfill_nse_fo.py --estimate-only    # sample one file a year, print the size, stop
+PYTHONUNBUFFERED=1 uv run python scripts/backfill_nse_fo.py 2>&1 | tee -a backfill.log
+```
+
+It stores, in this order and through the normal `get`: the F&O bhavcopy of every open FO
+session (`nse_fo_session_contracts`), the contract masters from 5-Feb-2024
+(`nse_fo_contract_master`, `--no-masters` skips them), the equity bhavcopies (`nse_cm_bhavcopy`,
+`--no-cm`), and the corporate-action ledger of every stock that had F&O contracts on any session
+in the range (`--no-actions`). A renamed stock's ledger is read under its current symbol when an
+ISIN-verified rename leads there (see [Ticker renames](#ticker-renames)). The default range is
+the 10 years to yesterday (`--years`, `--start`, `--end`); 10 years is about 25 GB and 6-8
+hours.
+
+- **Resumable.** Files already stored are skipped without being read; a failed or interrupted
+  run is continued by running it again.
+- **Estimate.** It fetches one file per year and dataset first, then prints the stored size,
+  the projected size and an ETA, again every `--report-every` files (100).
+- **Run files** go to `--out` (`backfill-output/`): `fo_sessions_seen.json` (indices and stock
+  F&O turnover per session), `fo_universe.json` (each stock's first and last F&O session,
+  session count, turnover, and `ledger_symbol`/`rename_status` from the rename lookup) and
+  `fo_backfill_failures.json` (what failed, by dataset and key; removed when nothing did).
+- **Exit status** is 0 when every session file is stored, 1 when any failed, 130 after Ctrl+C.
+  A day named by an approved `source_file_gap` fact (`provider_gap_reviewed`) is reported but
+  is not a failure. Corporate-action failures (delisted stocks, renames that couldn't be
+  verified) are listed but don't change the status.
+
 ## Versions, snapshots and receipts
 
 ```python

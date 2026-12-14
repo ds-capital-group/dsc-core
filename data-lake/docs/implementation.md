@@ -1219,6 +1219,31 @@ attaches `event`, `dataset`, `key`, `source` and any details as record fields, s
 shipped as JSON later. If you add an event, add it to the lists in [`usage.md`](usage.md#logs)
 and the folder README.
 
+## The backfill script
+
+`scripts/backfill_nse_fo.py` is a client of the public API, not part of the package. It
+calls `get`, `get_exchange_calendar`, `nse_symbol_lineage` and `get_corporate_action_ledger`,
+so every file goes through the same checks, locks, receipts and revisions as any read, and it
+adds no caching rules of its own. What is easy to break:
+
+- **What's stored comes from a storage listing**, never from a read: a key counts as stored
+  when `<dataset>/<source>/<key>/` holds a `data-*.parquet`, and its size adds that folder
+  and `_revisions/<group>/<source>/<key>/`. `blob_sizes` reaches into `LocalStorage.root`
+  and the Azure container and prefix, so a new storage backend or a layout change must update
+  it. See decision 113.
+- **The universe is read from the F&O files themselves** (`fo_sessions_seen.json`), not
+  from a current list: today's list leaves out every stock that has since left F&O. Legacy
+  turnover is in lakh and UDiFF in rupees (`TURNOVER_TO_INR`).
+- **Renames are looked up at each stock's last F&O session in the range**, as
+  `get_equity_prices` looks them up at the last bar. `get_corporate_action_ledger(...,
+  follow_renames=True)` looks after the window's end, which for a window ending yesterday
+  finds no historical rename. Stocks are grouped by that day, so one lookup reads the
+  security master and rename list once for the whole group; a failed lookup keeps the
+  published symbols.
+- **A reviewed provider gap is requested again on every run** (NSE may publish the file
+  later), but its failure is reported apart and doesn't set the exit status. A bad or cut-off
+  file on that day is still a failure, as in `fo_price_coverage`.
+
 ## Tests
 
 - `uv run pytest` runs the unit tests. They never touch the network. `uv run pytest -m live`
@@ -1288,6 +1313,10 @@ and the folder README.
   restores them. It saves the real values in `storage_backends.REAL_STORAGE_SETTINGS` first,
   and only `test_azure_live.py` (`-m live`) uses them, under `<prefix>/_dsc_test/<random>/`,
   deleted afterwards.
+- `test_backfill_nse_fo.py` loads the script by path (`scripts/` isn't a package) and runs
+  `run()` on `fo_lake` over a week of synthetic files: storing, reruns, a lost run file, a
+  failed day, a reviewed gap, `--estimate-only`. The rename and corporate-action steps use
+  small stand-in lakes.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -1333,9 +1362,7 @@ you make a choice a future reader might otherwise undo.
     Prices/actions stage independently but become visible together. Receipts record original
     adapter responses and explicit completeness claims before validation; only valid responses
     enter a committed manifest.
-14. **Current plus one previous, even for pinned data.** Pins preserve references, not unlimited
-    history. Expiration raises; it never downloads a stand-in. Metadata remains auditable while
-    accepted data and raw payloads outside the two-version window are removed.
+14. **Two versions only (until 0.4.0).** Replaced by decision 132: every version is kept.
 15. **Local knowledge time is conservative.** Historical availability starts at commit/receipt
     time, or a later verified publication time. Legacy adoption cannot reconstruct earlier
     knowledge. Related-read callbacks pin actions to the prices' exact group revisions.
@@ -1784,6 +1811,23 @@ you make a choice a future reader might otherwise undo.
     can't be told from a crash. `unlisted_gaps` marks moves of 25% or more for a person.
 130. **Checks made only to warn never fail a read.** Any error is logged as
     `warning_check_failed`, and the warning says that the check couldn't be made.
+131. **The backfill learns what's stored from a storage listing, not from reads.** Asking
+    `get(..., cache="offline")` would read about 16 GB of F&O files to find out they are
+    there, about as slow as fetching them, and the size estimate needs bytes per key anyway.
+    The price is that the script knows the folder layout; see
+    [The backfill script](#the-backfill-script).
+132. **Every version is kept, and time is applied in one place.** A backtest at 10 November must
+    not see a correction of 20 November, for any dataset. Two versions can't promise that, so
+    nothing is deleted on write. `lake.at()` swaps the storage under the whole library instead of
+    adding a cutoff to each call: a forgotten parameter would be silent lookahead.
+133. **A lost original raises.** Where an older version was deleted, the oldest kept one is known
+    to be a later correction. Returning it with a label would still put it in a backtest.
+134. **`first_download` is labelled, not refused.** Ten years of files were downloaded in October
+    2026, and nothing available shows what NSE changed before that. Refusing them would leave no
+    history at all, so each row says which assumption it rests on.
+135. **One bad stock is excluded by name only when allowed.** `max_excluded` defaults to 0 and
+    `require_ready` refuses a run that left out a requested stock, so no caller loses a stock
+    without asking. The limit also stops a systemic fault from passing as many bad stocks.
 
 ## Pilot preflight
 
