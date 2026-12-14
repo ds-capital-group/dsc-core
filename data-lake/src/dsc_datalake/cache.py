@@ -20,7 +20,7 @@ import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -81,6 +81,10 @@ class FetchFailedError(Exception):
         self.failures = failures
         lines = "\n".join(f"  {key}: {error}" for key, error in failures.items())
         super().__init__(f"Couldn't get {dataset_name} for {len(failures)} key(s):\n{lines}")
+
+
+class ReadOnlyLakeError(PermissionError):
+    """The call has to change the lake, but its storage credential can only read."""
 
 
 @dataclass
@@ -171,7 +175,7 @@ class Cache:
     def delete(self, group: list[Dataset], source: Source, keys: list[dict[str, str]]) -> None:
         """Delete what's stored for `keys`, in this dataset and in the datasets fetched with it."""
         for key in keys:
-            with self._lock(source, group[0], key):
+            with self._lock(source, group[0], key, "deleting"):
                 items = self._load_group(group, source, key)
                 self._adopt_legacy(group, source, key, items)
                 self.revisions.publish(revision_folder(group[0], source, key), {}, reason="delete")
@@ -219,7 +223,7 @@ class Cache:
         ordered = sorted(keys, key=lambda key: key_to_folder_name(key, dataset.key_columns))
         with ExitStack() as stack:
             for key in ordered:
-                stack.enter_context(self._lock(source, dataset, key))
+                stack.enter_context(self._lock(source, dataset, key, "pinning"))
             for key in ordered:
                 items = self._load_group(group, source, key)
                 if any(item.entry is None for item in items.values()):
@@ -331,12 +335,8 @@ class Cache:
                         item = StoredItem(entry, self.revisions.read(dataset, entry), part)
                         break
                 elif part["key"] == key and part["folder"] == revision_folder(dataset, source, key):
-                    with self._lock(source, dataset, key):
-                        document = self.revisions.resolve(
-                            part["folder"],
-                            revision_id=part.get("revision_id"),
-                            as_of=timestamp(part["as_of"]) if "as_of" in part else None,
-                        )
+
+                    def load(document, part=part):
                         data = document["entries"].get(dataset.name)
                         if data is None:
                             raise HistoryUnavailableError(
@@ -348,13 +348,14 @@ class Cache:
                             "key": key,
                             "revision_id": document["revision_id"],
                         }
-                        try:
-                            rows = self.revisions.read(dataset, entry)
-                        except FileNotFoundError as error:
-                            raise DataIntegrityError(
-                                "A retained version is missing a data file"
-                            ) from error
-                        item = StoredItem(entry, rows, resolved)
+                        return StoredItem(entry, self.revisions.read(dataset, entry), resolved)
+
+                    item = self.revisions.read_retained(
+                        part["folder"],
+                        load,
+                        revision_id=part.get("revision_id"),
+                        as_of=timestamp(part["as_of"]) if "as_of" in part else None,
+                    )
                     break
             else:
                 raise HistoryUnavailableError(
@@ -394,8 +395,8 @@ class Cache:
             selector = {"revision_id": part["revision_id"]}
         else:
             selector = {"as_of": timestamp(as_of)}
-        with self._lock(source, dataset, key):
-            document = self.revisions.resolve(folder, **selector)
+
+        def load(document):
             if not document["entries"]:
                 raise HistoryUnavailableError(f"{dataset.name} was deleted in this revision")
             result = {}
@@ -404,29 +405,27 @@ class Cache:
                 if data is None:
                     result[member.name] = member.empty_frame()
                     continue
-                try:
-                    result[member.name] = self.revisions.read(member, CacheEntry.from_json(data))
-                except FileNotFoundError as error:
-                    raise DataIntegrityError("A retained version is missing a data file") from error
+                result[member.name] = self.revisions.read(member, CacheEntry.from_json(data))
                 result[member.name].attrs["_dsc_committed_at"] = timestamp(document["published_at"])
-        return result
+            return result
+
+        return self.revisions.read_retained(folder, load, **selector)
 
     def history(self, dataset, source, keys):
         rows = []
         for key in keys:
-            with self._lock(source, dataset, key):
-                for document in self.revisions.retained(revision_folder(dataset, source, key)):
-                    entry = document["entries"].get(dataset.name)
-                    rows.append(
-                        {
-                            "key": key_label(key),
-                            "revision_id": document["revision_id"],
-                            "published_at": document["published_at"],
-                            "reason": document["reason"],
-                            "rows": entry["row_count"] if entry else 0,
-                            "receipts": document["receipts"],
-                        }
-                    )
+            for document in self.revisions.retained(revision_folder(dataset, source, key)):
+                entry = document["entries"].get(dataset.name)
+                rows.append(
+                    {
+                        "key": key_label(key),
+                        "revision_id": document["revision_id"],
+                        "published_at": document["published_at"],
+                        "reason": document["reason"],
+                        "rows": entry["row_count"] if entry else 0,
+                        "receipts": document["receipts"],
+                    }
+                )
         return pd.DataFrame(
             rows, columns=["key", "revision_id", "published_at", "reason", "rows", "receipts"]
         )
@@ -434,22 +433,21 @@ class Cache:
     def receipts(self, dataset, source, keys):
         rows = []
         for key in keys:
-            with self._lock(source, dataset, key):
-                folder = f"{revision_folder(dataset, source, key)}/receipts"
-                for receipt_id in self.storage.list_folders(folder):
-                    receipt = self.storage.read_json(f"{folder}/{receipt_id}/receipt.json")
-                    if receipt is not None:
-                        receipt["payload_folder"] = f"{folder}/{receipt_id}"
-                        existing = self.storage.list_files(receipt["payload_folder"])
-                        receipt["payload_retained"] = all(
-                            p["file"] in existing for p in receipt["payloads"]
-                        )
-                        rows.append(receipt)
+            folder = f"{revision_folder(dataset, source, key)}/receipts"
+            for receipt_id in self.storage.list_folders(folder):
+                receipt = self.storage.read_json(f"{folder}/{receipt_id}/receipt.json")
+                if receipt is not None:
+                    receipt["payload_folder"] = f"{folder}/{receipt_id}"
+                    existing = self.storage.list_files(receipt["payload_folder"])
+                    receipt["payload_retained"] = all(
+                        p["file"] in existing for p in receipt["payloads"]
+                    )
+                    rows.append(receipt)
         return sorted(rows, key=lambda receipt: receipt["received_at"])
 
     def prune(self, dataset, source, keys):
         for key in keys:
-            with self._lock(source, dataset, key):
+            with self._lock(source, dataset, key, "pruning"):
                 self.revisions.prune(revision_folder(dataset, source, key))
 
     # ----- One key at a time -----
@@ -538,7 +536,7 @@ class Cache:
                 missing=[str(days) for days in needed],
             )
 
-        with self._lock(source, dataset, key):
+        with self._lock(source, dataset, key, "refreshing" if cache == "refresh" else "fetching"):
             # Look again: another process may have fetched this while we waited for the lock.
             items = self._load_group(group, source, key)
             if cache == "refresh":
@@ -604,7 +602,7 @@ class Cache:
 
         event = "cache_refresh" if cache == "refresh" else "cache_miss"
         _log(logging.INFO, event, dataset, key, source, "fetching the snapshot")
-        with self._lock(source, dataset, key):
+        with self._lock(source, dataset, key, "refreshing" if cache == "refresh" else "fetching"):
             item = self._load_item(dataset, source, key)
             fresh = item.entry is not None and not item.entry.is_snapshot_stale(
                 dataset, self._now()
@@ -984,10 +982,9 @@ class Cache:
                                 "stored with another dataset version or source settings",
                             )
                             entry = None
-                        rows = (
-                            self.revisions.read(dataset, entry) if entry else dataset.empty_frame()
-                        )
-                        items[dataset.name] = StoredItem(entry, rows, selection)
+                        item = self._read_usable(entry, dataset, source)
+                        item.selection = selection
+                        items[dataset.name] = item
                 stored_days = [
                     item.entry.stored_days() if item.entry else [] for item in items.values()
                 ]
@@ -1017,7 +1014,16 @@ class Cache:
         if entry is None or not _is_current(entry, dataset, source):
             return StoredItem(None, dataset.empty_frame())
         # Preserve all group entries in a transient read view, even before adoption.
-        return StoredItem(entry, self.revisions.read(dataset, entry))
+        return self._read_usable(entry, dataset, source)
+
+    def _read_usable(self, entry, dataset, source) -> StoredItem:
+        """Read a current entry's rows, or nothing if the source refuses its older rows."""
+        if entry is None:
+            return StoredItem(None, dataset.empty_frame())
+        rows = self.revisions.read(dataset, entry)
+        if entry.source_settings != source.settings() and not source.accepts_older_rows(rows):
+            return StoredItem(None, dataset.empty_frame())
+        return StoredItem(entry, rows)
 
     def _load_item(self, dataset, source, key) -> StoredItem:
         # Single-member path is used only for standalone snapshots and refresh span lookup.
@@ -1034,9 +1040,26 @@ class Cache:
         rows.attrs["_dsc_selection"] = [selection]
         return rows
 
-    def _lock(self, source: Source, dataset: Dataset, key: dict[str, str]):
-        """One lock per source and key, shared by all the datasets that source fills for that key."""
-        return self.storage.lock(f"{source.name}/{key_to_folder_name(key, dataset.key_columns)}")
+    @contextmanager
+    def _lock(self, source: Source, dataset: Dataset, key: dict[str, str], action: str):
+        """One lock per source and key, shared by all the datasets that source fills for that key.
+
+        Only work that changes the lake takes it, so a credential that can't write is refused
+        here, before anything is downloaded. `action` says in that error what was attempted.
+        """
+        lock = self.storage.lock(f"{source.name}/{key_to_folder_name(key, dataset.key_columns)}")
+        try:
+            lock.__enter__()
+        except PermissionError as error:
+            reason = "isn't stored or is out of date, and " if action == "fetching" else ""
+            raise ReadOnlyLakeError(
+                f"{dataset.name} {key_label(key)} {reason}needs {action}, but this lake is "
+                "read-only: its storage credential can't write. Use cache='offline' for what is "
+                "stored, or ask whoever runs the lake to update it"
+            ) from error
+        with ExitStack() as held:
+            held.push(lock.__exit__)
+            yield
 
     def _now(self) -> datetime:
         return self.clock().astimezone(UTC)
@@ -1053,8 +1076,10 @@ def _check_policies(cache: str, on_error: str) -> None:
 
 
 def _is_current(entry: CacheEntry, dataset: Dataset, source: Source) -> bool:
-    """True if the entry was stored with this dataset version and these source settings."""
-    return entry.dataset_version == dataset.version and entry.source_settings == source.settings()
+    """True if the entry has this dataset version and source settings the source still reads."""
+    return entry.dataset_version == dataset.version and source.accepts_settings(
+        entry.source_settings
+    )
 
 
 def _guide_dataset(group: list[Dataset]) -> Dataset:

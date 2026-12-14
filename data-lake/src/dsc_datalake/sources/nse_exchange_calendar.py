@@ -281,6 +281,28 @@ class NseExchangeCalendarSource(Source):
             ],
         }
 
+    def accepts_settings(self, stored: dict) -> bool:
+        """Today's settings, or the same ones from before `parser_version` existed (0.3.0)."""
+        current = self.settings()
+        before_versions = {k: v for k, v in current.items() if k != "parser_version"}
+        return stored == current or (current["parser_version"] == 2 and stored == before_versions)
+
+    def accepts_older_rows(self, rows: pd.DataFrame) -> bool:
+        """Parser 2 only changed how an empty CM or FO list is read. The older parser took one
+        as "no holidays", so a year and segment without any holiday can't be trusted."""
+        if rows.empty:
+            return True
+        groups = [rows["session_date"].dt.year, rows["segment"]]
+        trading = rows["holiday_name"].notna()
+        clearing = rows["settlement_holiday"].fillna(False).astype(bool) & rows[
+            "settlement_holiday_name"
+        ].ne("Weekend")
+        unproven = rows["settlement_holiday"].isna()
+        return bool(
+            trading.groupby(groups).any().all()
+            and (clearing | unproven).groupby(groups).any().all()
+        )
+
     def _download(self, url: str) -> bytes:
         def once():
             try:

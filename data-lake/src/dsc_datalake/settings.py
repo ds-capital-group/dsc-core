@@ -13,7 +13,9 @@ DSC_DATALAKE_AZURE_CONTAINER          the container that holds the lake (require
 DSC_DATALAKE_AZURE_CONNECTION_STRING  a storage account connection string, or instead:
 DSC_DATALAKE_AZURE_ACCOUNT_URL        https://<account>.blob.core.windows.net, plus one of
 DSC_DATALAKE_AZURE_ACCOUNT_KEY        the account key, or
-DSC_DATALAKE_AZURE_SAS_TOKEN          a SAS token with read, add, create, write, delete and list
+DSC_DATALAKE_AZURE_SAS_TOKEN          a SAS token: read and list for a
+                                      read-only lake, plus add, create, write and delete to
+                                      fill it
 DSC_DATALAKE_AZURE_PREFIX             optional folder inside the container, so lakes can share it
 
 Real environment variables win over the `.env` file.

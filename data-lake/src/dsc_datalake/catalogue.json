@@ -244,13 +244,13 @@
         "cost": null,
         "quality_status": null,
         "storage": null,
-        "consumer_api": null,
+        "consumer_api": "dsc_datalake.datasets.index_membership.members(events, index_id, on, known_at=...) on caller-supplied events; not built into DataLake because no verified source exists",
         "price_basis": null,
         "kind": "raw",
         "market": "Indian equities and NSE futures initially; applicability must be verified per dataset",
         "keys": [
           "instrument_id",
-          "universe_id",
+          "index_id",
           "effective_from"
         ],
         "units": "Membership intervals",
@@ -259,7 +259,7 @@
         "missing_data_policy": "Unknown coverage stays unknown. Fetch requested missing keys/ranges; persist validated coverage. Source errors do not establish coverage. No scheduled daily refresh.",
         "schema": [
           "instrument_id",
-          "universe_id",
+          "index_id",
           "effective_from",
           "effective_to",
           "announced_at",

@@ -217,7 +217,7 @@ def test_get_stock_prices_keeps_the_coverage_gate(make, http):
     serve_bonus_week(http)
     lake = make()
     with pytest.warns(FutureWarning), pytest.raises(ActionCoverageError):
-        lake.get_stock_prices("ACME", WEEK[0], WEEK[-1])
+        lake.get_stock_prices("ACME", WEEK[0], WEEK[-1], on_unverified_coverage="raise")
 
 
 def test_publication_time_comes_from_the_approved_rule_never_the_lake(make, http, clock):
@@ -298,11 +298,13 @@ def test_a_reviewed_closed_session_is_not_fetched(make, http):
 # ----- Adjustment and coverage -----
 
 
-def test_adjusted_rows_without_coverage_raise_unless_flagged(make, http):
+def test_strict_adjusted_rows_without_coverage_raise_unless_flagged(make, http):
     serve_bonus_week(http)
     lake = make()
     with pytest.raises(ActionCoverageError, match="exchange_ledger_only"):
-        lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], adjust="split_adjusted")
+        lake.get_equity_prices(
+            "ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", on_unverified_coverage="raise"
+        )
     frame = lake.get_equity_prices(
         "ACME", WEEK[0], WEEK[-1], adjust="split_adjusted", on_unverified_coverage="flag"
     )

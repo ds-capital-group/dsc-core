@@ -65,7 +65,7 @@ DSC_DATALAKE_AZURE_CONTAINER=dsc-lake
 DSC_DATALAKE_AZURE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...
 # or, instead of the connection string, the account URL and a key or a SAS token:
 # DSC_DATALAKE_AZURE_ACCOUNT_URL=https://<account>.blob.core.windows.net
-# DSC_DATALAKE_AZURE_SAS_TOKEN=sv=...   (read, add, create, write, delete and list)
+# DSC_DATALAKE_AZURE_SAS_TOKEN=sv=...   (which permissions: see below)
 # DSC_DATALAKE_AZURE_PREFIX=research    (optional folder, so lakes can share a container)
 ```
 
@@ -83,14 +83,29 @@ storage a lake uses:
 The lake never falls back to the folder when Azure settings are present but unusable (a missing
 container, a refused key, an unreachable account, the SDK not installed): writing there would
 quietly start a second copy of the lake. It also never creates the container, so a typo in its
-name fails instead of starting an empty lake. A SAS token needs read, add, create, write, delete
-and list permissions on the container. Accounts with a hierarchical namespace (Data Lake
+name fails instead of starting an empty lake. A SAS token that fills the lake needs read, add,
+create, write, delete and list permissions on the container. Accounts with a hierarchical namespace (Data Lake
 Storage Gen2) work too.
 
 The lake keeps the same files and folders in the container (under the prefix) as on disk, and
 everything else behaves the same: several programs and machines can share one container, and
 two asking for the same missing item cause one fetch. Locks are blob leases that free
 themselves within a minute if a program dies holding one.
+
+**Read-only access, for research.** Give people who only read the lake a container SAS token with
+**read and list** only, set with `DSC_DATALAKE_AZURE_ACCOUNT_URL`, `..._CONTAINER` and
+`..._SAS_TOKEN` (no connection string, which would win and can write). Whoever owns the storage
+account creates the token and sets its expiry. With it:
+
+- Every read of stored data works: `cache="offline"`, `cache="normal"` when everything asked for
+  is stored, `snapshot_id=...`, `as_of=...`, `history`, `receipts` and `summary`. Use
+  `cache="offline"` for research, so a missing day is a `CacheMissError` and not an attempt to
+  fetch.
+- Anything that must change the lake raises `ReadOnlyLakeError` (a `PermissionError`) before
+  anything is downloaded: a read that has to fetch, `refresh`, `delete`, `prune` and `snapshot`.
+  It names the dataset and key. Ask someone with write access to make the pin and share its ID.
+- An expired or wrong token is not reported as read-only. It stays an `AzureStorageError`, or a
+  `StorageConfigError` when the lake is made.
 
 Each stored file is a network request, so reads are slower than from disk. Measured from India
 against an Azure Blob Storage test container, as the median of five runs:
@@ -205,12 +220,12 @@ answers NSE symbols with `get_equity_prices`; the old Yahoo behaviour is
 | `BSE:` symbols | `MigrationError`; use `get_yahoo_prices` |
 | `quarantine=`, `as_of=` | `MigrationError`; Yahoo-only, use `get_yahoo_prices` (`known_at`/`snapshot_id` for NSE) |
 | a `snapshot("stock_daily_prices", ...)` pin | `MigrationError` from the new API; read it with `get_yahoo_prices` |
-| adjusted rows always returned | rows without `verified` action coverage raise `ActionCoverageError` unless `on_unverified_coverage="flag"` |
+| adjusted rows always returned | `unverified` rows raise `ActionCoverageError`; `exchange_ledger_only` rows come back with an `ActionCoverageWarning` |
 
 The alias passes other keyword arguments to `get_equity_prices`. Until the reviewed coverage,
 census and identity facts are approved no row is `verified` (see the DSC-44 evidence), so
-existing callers must either pass `on_unverified_coverage="flag"` and read `action_coverage`,
-or stay on `get_yahoo_prices`.
+existing callers get rows labelled `exchange_ledger_only` with a warning: read
+`action_coverage`, or stay on `get_yahoo_prices`.
 
 ### `lake.get_yahoo_prices(symbols, start, end, *, adjust="none", quarantine="drop", cache="normal", on_error="raise", snapshot_id=None, as_of=None)`
 
@@ -311,6 +326,21 @@ write or `prune`; expired versions are still inaccessible through the query API.
 cache. Old library processes do not understand group manifests and must not share the data root
 with the new writer. Legacy caches are adopted automatically; do not hand-edit their files.
 
+**Which versions can share a lake.** `dsc_datalake.__version__` says which one you have.
+
+| Version | Exchange calendar it stores | Reads a calendar stored by |
+| --- | --- | --- |
+| 0.4.0 | parser version 2 | Every row of this table |
+| 0.3.0 from before 30-Nov-2026 | no parser version | Only itself |
+| 0.3.0 from 30-Nov-2026 on | parser version 2 | Itself and 0.4.0 |
+
+Both 0.3.0 builds carry the same number, so upgrade everyone to 0.4.0. Upgrade the readers before
+the program that fills the lake: once 0.4.0 (or the later 0.3.0) writes the calendar, the earlier
+0.3.0 treats it as not stored. Offline, that build then reports market holidays as missing
+sessions; online, it replaces the calendar with its own form. 0.4.0 refuses an older calendar
+only if its reviewed evidence differs, or if a stored year shows no holiday at all (the older
+parser could store an empty NSE list as "no holidays"); the next online read fetches it again.
+
 **Knowledge time is conservative.** A version is usable historically only after its local commit
 and receipt time, and no earlier than a verified provider publication timestamp if supplied.
 This does not manufacture provider publication history. Yahoo's verified publication time stays
@@ -386,7 +416,7 @@ adjusted = lake.get_equity_prices(
     "2024-10-21",
     "2024-10-31",
     adjust="split_adjusted",
-    on_unverified_coverage="flag",  # label rows without approved coverage instead of raising
+    on_unverified_coverage="flag",  # label rows without approved coverage, without a warning
 )
 pin = lake.snapshot_adjusted_equity_prices(
     "RELIANCE", "2024-10-21", "2024-10-31", convention="split_adjusted"
@@ -403,7 +433,7 @@ same = lake.get_equity_prices(
 
 `get_equity_prices(identifiers, start, end, *, adjust="none", price_quality="raw", by="symbol",
 series_priority=("EQ", "BE", "BZ"), anchor=None, known_at=None, replay="observed", reviewed_terms=(),
-on_unresolved="raise", on_unverified_coverage="raise", cache="normal", on_error="raise",
+on_unresolved="raise", on_unverified_coverage="warn", cache="normal", on_error="raise",
 snapshot_id=None)` is the canonical equity price contract. It reads the official NSE session
 files described in the next section, and adds:
 
@@ -441,9 +471,42 @@ files described in the next section, and adds:
   unresolved; `exchange_ledger_only` when there is no coverage fact (the NSE feed is all
   there is); `unverified` otherwise, with `coverage_reason` (e.g.
   `anchor_after_verified_through`, `row_after_verified_through`, `unresolved_factor:<date>`,
-  `unverified_session:<date>`)
-  and `coverage_fact_ids`. Rows that aren't verified raise `ActionCoverageError` unless
-  `on_unverified_coverage="flag"`.
+  `unexplained_price_jump:<date>`, `unverified_session:<date>`, or `action_list_unavailable`
+  when `on_error="skip"` skipped the stock's action list, so nothing was adjusted)
+  and `coverage_fact_ids`. By default `unverified` rows raise `ActionCoverageError`
+  and `exchange_ledger_only` rows come back with one `ActionCoverageWarning` naming the
+  stocks: NSE's list is their only evidence and may miss events.
+  `on_unverified_coverage="raise"` refuses both, for work that needs reviewed data, and
+  `"flag"` labels both without a warning.
+- **Weekends nobody reviewed.** NSE circulars were reviewed only for the dates in
+  `nse_calendar_evidence`, so an earlier or later weekend can't be proved closed. If NSE's
+  previous close on the next bar equals the last bar's close, the rows are
+  `exchange_ledger_only` (reason `unreviewed_weekend:<date>` for a reviewed stock), never
+  `verified`. If it differs, a session may be missing and they are `unverified`.
+- **Unexplained price jumps.** An adjusted read compares each bar with the one before it. If
+  NSE printed a different previous close (by more than 5%; 25% down or 50% up when the stock was
+  absent in between), or the ISIN changed and the price moved by more than 25% down or 50% up,
+  and no listed corporate action explains it, the day is an unresolved `unexplained_price_jump`:
+  the call raises `UnresolvedAdjustmentError`, or with `on_unresolved="flag"` sets
+  `continuity_break` and leaves the rows before it `unverified`. Large moves with a matching
+  previous close and the same ISIN are treated as real. Raw prices are never changed.
+- **Possible missed splits and bonuses.** NSE doesn't restate the previous close for a bonus, so
+  one missing from its list looks like a real fall. An overnight move of 25% or more with
+  nothing listed, in rows that aren't `verified`, gets `possible_missed_action` in
+  `quality_flags` and an `ActionCoverageWarning` (not with `"flag"`). Check it: if it was an
+  event, the adjusted prices before it are wrong. Smaller ones, such as a 1:4 bonus, are missed.
+- **Warnings.** The call warns with `IncompletePricesWarning` (a `UserWarning`) when:
+  - an identifier has no rows in the whole range, e.g. a mistyped symbol;
+  - part of the range is under another symbol because NSE renamed the stock. The warning names
+    the symbols; `by="isin"` returns every symbol's rows. It needs the rename list, which a
+    normal read fetches only when a symbol falls short. "ISIN not checked" means the files
+    around the rename aren't stored. A rename that also changed the ISIN isn't reported;
+  - a symbol falls short and the rename list can't be read, so renames can't be ruled out. A
+    new listing gets this too, until the list is stored;
+  - with `cache="offline"` and `adjust`, the prices or the anchor run past the day the stock's
+    corporate-action list was last fetched, so later events are missing.
+
+  `bars.attrs["incomplete"]` holds the same messages. To make them fatal: `warnings.simplefilter("error", IncompletePricesWarning)`.
 - **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
   with its digest), `versions` (parser, factors, coverage, identity), `skipped_sessions`
   (with `on_error="skip"`; each query's next bar gets `after_unverified_session` in
@@ -1341,16 +1404,17 @@ diagnostics or pinned diagnostic inputs. Canonical observed equity prices suppor
 
 `get_adjusted_prices(symbols, start, end, *, convention="total_return", prices=None,
 price_basis=None, anchor=None, known_at=None, reviewed_terms=(), extraordinary_threshold=None,
-on_unresolved="raise", on_unverified_coverage="raise", cache="normal")` and the pure
+on_unresolved="raise", on_unverified_coverage="warn", cache="normal")` and the pure
 `adjust_prices(prices, factors, *, price_basis, convention, anchor=None, on_unresolved="raise")`
 keep `open, high, low, close, volume` unchanged and add `adj_open, adj_high, adj_low, adj_close,
 adj_volume, price_factor, volume_factor, continuity_break, price_basis, adjustment_convention,
 anchor_date, factor_version`. `get_adjusted_prices` also adds `action_coverage`,
 `coverage_reason` and `coverage_fact_ids` under the same rules as `get_equity_prices`, for
-Yahoo and caller-supplied prices alike. Rows that aren't `verified` raise
-`ActionCoverageError` unless `on_unverified_coverage="flag"`. The pure `adjust_prices` has
+Yahoo and caller-supplied prices alike. `on_unverified_coverage`
+works as it does there. The pure `adjust_prices` has
 no evidence and adds no coverage. Without approved coverage facts nothing is `verified`, so
-the early-history call `get_adjusted_prices("RELIANCE", "1996-01-01", "2004-12-31")` raises.
+the early-history call `get_adjusted_prices("RELIANCE", "1996-01-01", "2004-12-31")` warns, and
+raises with `on_unverified_coverage="raise"`.
 
 | `price_basis` | Means | What is applied |
 | --- | --- | --- |
@@ -2216,6 +2280,76 @@ an offline restart and a pinned read. `examples/nse_fo_rolls_reconciliation.py` 
 **Not covered:** stock-futures continuous series and PnL (DSC-43); exact session counts for
 2015-2018 (DSC-42); fills, costs, margin and delivery; sessions other than those sampled.
 
+## Daily refresh for production forecasts
+
+**Don't schedule this yet.** NSE's terms restrict automated collection
+([ownership and permitted use](catalogue.md#ownership-and-permitted-use)); DSC-75 must settle
+the rights first. The library never runs it by itself.
+
+```python
+from dsc_datalake import DataLake
+from dsc_datalake.daily_refresh import check_refresh_ran, refresh_daily, require_ready
+
+lake = DataLake()
+refresh_daily(lake, ["TCS", "INFY"], start="2024-01-01", alert=send_message)  # the job
+check_refresh_ran(lake, ["TCS", "INFY"], alert=send_message)  # a separate check, later
+
+run = require_ready(lake, ["TCS", "INFY"])  # first line of a forecast; raises NotReadyError
+prices = lake.get_equity_prices(
+    run.symbols,
+    run.start,
+    run.session,
+    adjust=run.convention,
+    snapshot_id=run.snapshot_id,
+    on_unverified_coverage="flag",
+)
+```
+
+`alert` is any function that takes one line of text. A run fetches every missing session file
+from `start` to the latest session whose file is final (18:30 India time, later after a late
+session), the calendar and each stock's action list. It isn't ready, and alerts, when:
+
+- the calendar, a session file or an action list can't be fetched;
+- the newest file's row count is outside 0.7 to 1.3 times the median of the 20 sessions before it
+  (`row_count_range` changes this; the limits are a starting point, not measured);
+- a stock has no row on the latest session (renamed, suspended or untraded), changed ISIN
+  without an approved link, or has an unresolved corporate action;
+- part of a stock's history since `start` is under an earlier symbol, or that can't be checked.
+
+`run.warnings` lists what doesn't block: overnight moves of 25% or more with no listed corporate
+action (see "Possible missed splits and bonuses" above), first sessions after days without a
+trade, and stocks whose rows begin after the first session (a new listing, or history that NSE's
+rename list doesn't connect). Those on the latest session are alerted too. An action list read before the session's file
+was final is read again.
+
+`require_ready` uses the newest run that had all the stocks asked for. A later run for any of
+them that wasn't ready blocks until they are refreshed together again. It works with read-only
+access: after the last run, any weekday counts as a session once its file would be final, so run
+the refresh on holidays too, or forecasts stay blocked after one. A weekend counts only when a
+reviewed circular announced a session, so a special weekend session announced after the calendar
+review ends is not expected, with or without write access.
+
+A stock whose actions nobody has reviewed doesn't block the run. It is listed in
+`run.unreviewed_symbols`, so a forecast can refuse it. `refresh_history(lake)` lists every run.
+
+The inputs of each ready run are copied to `_run_inputs/`, so its `snapshot_id` keeps working
+after normal pins expire. Runs share copies of unchanged files: the first run roughly doubles the
+space of the session files it uses, and each later run adds one session file, one calendar and one
+action list per stock. Nothing removes old copies. A library with different parser, factor or
+coverage versions refuses the pin, so keep the version that made it.
+
+### Runbook
+
+| What happened | What to do |
+| --- | --- |
+| A run failed or you're unsure | Run it again. Stored files aren't fetched again, and the newest run for the session decides. |
+| NSE is down or the file is late | Forecasts stay blocked. Rerun once the file is out; missed sessions are filled in the same run. Don't bypass `require_ready`. |
+| A run was missed | The next run fills the gap. If `check_refresh_ran` alerted, find out why the job didn't start. |
+| A file looks wrong (row count) | Compare it with NSE's site. If NSE has corrected it, call `lake.refresh("nse_cm_bhavcopy", "<date>")` and rerun. If it is right, rerun with a wider `row_count_range`. |
+| Renamed stock or changed ISIN | Use the new symbol with a `start` on or after the rename. `start` applies to every stock in a run, so refresh renamed stocks in a run of their own to keep the others' history. For a changed ISIN, get the ISIN link reviewed and approved. |
+| Unresolved corporate action | It needs reviewed terms. Until then run and forecast without that stock. |
+| "calendar review covers ... only through" | The calendar owner must review newer NSE circulars. This alerts but doesn't block. |
+
 ## Onboarding registry
 
 ```python
@@ -2245,6 +2379,32 @@ source's no-data contract; errors do not establish coverage. Neither proves onbo
 Offline reads use current cache contents. Use `snapshot_id` or `as_of` for retained historical
 versions; only the current and previous versions can be read.
 
+## Historical universes and the accepted sample
+
+```python
+from dsc_datalake import load_accepted_sample
+from dsc_datalake.datasets.index_membership import members
+
+members(events, "NIFTY50", "2024-06-03", known_at="2024-06-03T00:00:00Z")
+sample = load_accepted_sample()  # raises NoAcceptedSampleError: none is accepted yet
+```
+
+`members` answers who was in an index on a day from membership events **you supply**; the library
+ships none, because there is no verified source yet (DSC-29). `events` has one row per interval
+`[effective_from, effective_to)` with `index_id`, `instrument_id`, `announced_at`, `available_at`
+and `reason`. It is append-only: to end a membership, append the interval again with its
+`effective_to` and the later publication time. Each index starts with rows of reason `baseline`.
+A missing index, or a date before its baseline, raises `LookupError` instead of returning today's
+members. With `known_at`, later notices are ignored. The call can't tell how far you reviewed:
+dates after your last notice return the last known members.
+
+`load_accepted_sample` returns the stocks and dates approved for forecast research, as a fresh
+dict. It re-runs the acceptance gate (`sample_problems`) on each load and raises
+`InvalidSampleError` when the file doesn't pass. The gate needs a named person's acceptance,
+approved action coverage for every stock up to `label_end`, a reason for every exclusion, counts
+that add up, and the `survivor_selected` label where there is no dated membership. Pass a path to
+check a draft. No sample has been accepted yet (DSC-55).
+
 ## Errors
 
 All of these can be imported from `dsc_datalake`.
@@ -2259,8 +2419,9 @@ All of these can be imported from `dsc_datalake`.
 | `SessionUnknownError` | The calendar has no reviewed evidence for a day an expiry adjustment or next-session lookup depends on. |
 | `IncompatibleAdjustmentError` | The prices' basis can't take the requested adjustment without double-counting (already adjusted, mislabelled, provider total return, derivatives, or reviewed capital factors on provider-adjusted prices). A `ValueError`. |
 | `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
-| `ActionCoverageError` | `get_equity_prices` adjusted rows lack verified action coverage over their date-to-anchor window; `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
+| `ActionCoverageError` | `get_equity_prices` adjusted rows are `unverified` over their date-to-anchor window (or, with `on_unverified_coverage="raise"`, rest on NSE's list alone); `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
 | `SourceAvailabilityUnknownError` | Under equity `known_at`, a row or factor depends on something whose public time isn't proven; `on_unresolved="flag"` labels it. Under F&O price `known_at`, retained calendar hours cannot prove session completion; the call raises with dates, never silently drops those bars. |
+| `NoAcceptedSampleError` / `InvalidSampleError` | `load_accepted_sample` found no packaged sample (a `LookupError`), or one that fails the acceptance gate (a `ValueError`). |
 | `EvidenceError` | A reviewed-evidence manifest is malformed, or a pinned manifest digest isn't packaged with this library. A `ValueError`. |
 | `MigrationError` | A request the canonical NSE call doesn't serve (BSE symbols, mixed exchanges, a Yahoo pin), with what to use instead. A `ValueError`. |
 | `UnresolvedContractTermsError` | `fo_notional`, `fo_tick_value`, `fo_premium_value` or `requires_delivery` needs a contract term the dated evidence doesn't prove. A `ValueError`. |
@@ -2272,6 +2433,7 @@ All of these can be imported from `dsc_datalake`.
 | `ValueError` / `KeyError` / `TypeError` | The call itself is wrong: an unknown dataset, a bad symbol, missing dates, an unknown option. |
 | `StorageConfigError` | Making a lake: the storage settings are incomplete or wrong (including a malformed connection string), the `.env` file named by `DSC_DATALAKE_ENV_FILE` doesn't exist, or the Azure container can't be used (missing, refused credentials, unreachable, SDK not installed). The message names the setting. A `ValueError`; nothing is written anywhere. |
 | `FileExistsError` | `copy_storage` into a storage that already holds lake files, without `overwrite=True`. |
+| `ReadOnlyLakeError` | The call has to change the lake (fetch, `refresh`, `delete`, `prune` or `snapshot`), but the storage credential can only read. Names the dataset and key. A `PermissionError`. |
 | `AzureStorageError` | Azure refused or failed a storage request while the lake was working. An `OSError`, like a disk error with local storage. |
 | `LockLostError` | An `AzureStorageError`: a held lock's lease couldn't be renewed, so another program may have written the same item at the same time. Raised when the work under the lock finishes; check that item. |
 
@@ -2294,8 +2456,8 @@ logging.basicConfig(level=logging.INFO)
 | --- | --- |
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed`, `storage_selected`, `storage_copied` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts`, `rename_lookup_unavailable`, `rejected_save_failed` |
-| ERROR | `data_rejected`, `payload_rejected`, `storage_lock_lost` |
+| WARNING | `fetch_failed`, `warning_check_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts`, `rename_lookup_unavailable`, `rejected_save_failed` |
+| ERROR | `data_rejected`, `payload_rejected`, `storage_lock_lost`, `alert_failed` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
 `seconds` or `missing` for some events), for anyone who wants to send logs on as JSON.
@@ -2357,6 +2519,8 @@ lake's calendar doesn't have yet; they can change once those days are stored.
     receipts/<id>/*.parquet          original adapter tables, while retained
     receipts/<id>/original.bin       optional adapter payload, while retained
   _snapshots/<id>.json               immutable pins; metadata only
+  _daily_refresh/<number>.json       one record per daily refresh run
+  _run_inputs/                      data kept for ready runs, same paths as above
   _locks/                           lock files
   _rejected/                        rejected-row diagnostics
 ```
@@ -2402,7 +2566,7 @@ lake won't ask for those days again.
   source here (calendar, security master, corporate actions, bhavcopy).
 - Yahoo has little data for delisted Indian stocks, so backtests over it look better than reality.
 - Official NSE equity bars include delisted securities for the sessions they traded, but only
-  for identifiers you ask for: there is no historical universe yet (DSC-29). Equity
+  for identifiers you ask for: the library has no historical universe data yet (DSC-29). Equity
   classification reads ISIN digits, not a verified instrument master; bars before 22-Jun-2011
   have no ISIN; NSE's publication time is not recorded. Only a small sample is reconciled (see
   [What was checked](#what-was-checked)).

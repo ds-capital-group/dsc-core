@@ -46,6 +46,7 @@ flowchart TD
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
 | `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate, separate from runtime cache coverage; `unresolved_governance` feeds the `governance_unverified` warning. |
 | `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
+| `daily_refresh.py` | The production refresh: fills missing sessions, checks them, keeps a ready run's inputs, records runs, and gates forecasts. Schedules nothing. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
@@ -119,8 +120,10 @@ from interrupted staging is not part of history and cannot be selected by `as_of
 
 Current readers resolve one manifest for the whole group. No data files are overwritten. A
 reader racing two commits can lose a version to retention; unlocked live reads retry when the
-head changes. Historical/related reads take the key lock and either read the requested retained
-revision or raise `HistoryUnavailableError`. They never silently substitute the latest revision.
+head changes. Historical/related reads take no lock either, so they work with a read-only
+credential. `RevisionStore.read_retained` resolves the revision again if one of its files
+disappears: an expired revision then raises `HistoryUnavailableError`, while a file missing from
+a revision that is still retained raises `DataIntegrityError`. They never silently substitute the latest revision.
 Hash mismatches raise `DataIntegrityError`. Snapshot capture locks all keys in sorted folder-name
 order, then writes one immutable pin referencing their group revisions. It does not copy data.
 
@@ -163,6 +166,19 @@ item: this change reduces writes, not read-memory usage or intraday support.
 
 Deletion publishes an empty group manifest (a tombstone), preserving the prior revision under
 the same retention rule. It is a cache removal, not an immediate physical privacy erasure.
+
+### The exception: inputs of production runs
+
+A daily refresh makes a new action list every day, so a two-version pin expires within days.
+`daily_refresh.py` therefore calls `RevisionStore.archive` for every revision a ready run's pin
+names. It copies the data files, then the manifest, to `_run_inputs/` under their usual paths.
+A read by `revision_id` looks there only after normal retention says the revision has expired;
+`as_of`, pruning and all other pins are unchanged. Files are immutable and named by a random ID,
+so runs share copies, and the usual SHA-256 check applies. The archive is never pruned.
+
+Runs take one storage lock (`_daily_refresh`) from the first fetch to the record, so numbers
+can't clash. A record is written before alerts are sent: if alerting fails, forecasts still
+block. `require_ready` blocks on anything it can't establish.
 
 ## Receipts and knowledge time
 
@@ -302,7 +318,10 @@ failure as truth and never ask again.
   stale CDN copy, so the lake reports `incomplete_download` (a failed status, kept apart from
   `fetch_failed` and `invalid_file`) and the next run tries again.
 - `Source.settings()` returns anything that changes the values a source returns; it's stored in
-  the entry so changing it invalidates old data.
+  the entry so changing it invalidates old data. `Source.accepts_settings(stored)` decides
+  whether an entry can be read; the default is exact equality. Override it only for a listed
+  older form whose rows are known to equal today's, and use `accepts_older_rows` to refuse rows
+  the older form could have got wrong.
 
 ### Yahoo Finance specifics
 
@@ -389,7 +408,8 @@ Renames also chain (LTI -> LTIM -> LTM). What goes wrong without each guard:
   and a pinned read uses it without looking anything up, because re-verifying would read CM
   files outside the pin. `_equity_versions()` includes `LINEAGE_VERSION`.
 - **Ordinary reads cost nothing.** A ticker in today's security master skips the rename list
-  entirely; only unlisted tickers read it.
+  entirely; only unlisted tickers read it. The exception is a `get_equity_prices` symbol that
+  doesn't reach both ends of its range: a warning then needs the list.
 - **`follow_renames` keeps the requested symbol.** Factor rows join the caller's prices by
   `symbol`, so relabelling them to the current symbol would make the join guard in
   `get_adjusted_prices` raise, or rows silently get no factor. The ledger has the same shape
@@ -430,7 +450,12 @@ listing, weekend, annual-list conflict, regular weekday. What goes wrong without
   An empty clearing segment is omitted, so its weekday settlement status stays unknown;
   returning an empty dictionary for that segment would assert no settlement holidays.
   `NseExchangeCalendarSource.settings()["parser_version"] = 2` invalidates current coverage
-  from the older parser. Historical reads still reproduce their selected calendar; they do
+  from the older parser, with one exception: `accepts_settings` also reads the same settings
+  without `parser_version` (DSC-66). Parser 2 only added the two empty-list rules above, so rows
+  from nonempty lists are identical. `accepts_older_rows` refuses the entry if any stored year
+  and segment has no trading holiday, or no settlement holiday, because that is what an empty
+  list looked like. A stored part of a year without a holiday is refused too, and fetched again.
+  Bumping `parser_version` again ends the exception until it is reviewed. Historical reads still reproduce their selected calendar; they do
   not retroactively repair an older source response.
 - The trading master listed the 02-Mar-2024 Saturday live session as a holiday, and omits some
   Muhurat weekdays entirely (01-Nov-2024 and seven earlier years). Session-like descriptions
@@ -974,6 +999,17 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   open-interest reports do not supply the bhavcopy's rows. The exact-date regression uses
   the retained holiday rules and synthetic archive responses.
 
+## Index membership and the accepted sample
+
+`datasets/index_membership.py` holds the `historical_universe` dataset and the pure `members`
+function. An interval's newest version by `available_at` wins, so `known_at` filtering happens
+before versions are chosen. The dataset is deliberately not in `add_built_in_datasets`: it has no
+verified source, and a callable dataset that always fails would look onboarded.
+
+`datasets/accepted_sample.py` holds the acceptance gate and the loader for
+`accepted_sample.json`, which isn't packaged until someone accepts a sample. The gate is checked
+against the evidence digest the sample names, so later manifests don't break a frozen sample.
+
 ## Canonical equity prices: identity, lineage, coverage and pins
 
 `get_equity_prices` is built on read from the same session files as `get_nse_equity_prices`;
@@ -994,6 +1030,12 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   `lineage_id`, and the price call marks a factor of another lineage `identity_mismatch`.
 - **One row per (query, date).** Series priority picks the row; two candidates of the same
   priority raise rather than pick one silently.
+- **Incomplete results warn, they don't raise** (`datasets/equity_warnings.py`, DSC-67 and
+  DSC-72). One mistyped or renamed symbol must not break a 500-stock call. Renames are checked
+  with `_check_rename(cache="offline")`, so a warning never downloads session files; a changed
+  ISIN drops the rename (a ticker can be reused), and an uncheckable one is labelled. An
+  unreadable rename list only loses the hint. The old-action-list check compares the last day
+  in the observation log with the last bar or anchor, and skips pins, whose list is fixed.
 - **Request-horizon coverage.** A row dated `d` adjusted to anchor `A` depends on every event
   in `(d, A]`, so coverage is judged per row, not per series (`equity_coverage.row_coverage`).
   `verified` needs an approved `action_coverage` window over `[d, A]` for the row's lineage,
@@ -1096,6 +1138,10 @@ malformed credentials, or an unreachable account. Secrets are `repr=False` field
   works without a rename. `write_table` serialises to bytes first.
 - **Errors.** `_azure_errors` turns `ResourceNotFoundError` into `FileNotFoundError` and every
   other `AzureError` into `AzureStorageError(OSError)`, so the cache's handling is unchanged.
+  A 403 whose code says the credential lacks the permission is `AzurePermissionError`, also a
+  `PermissionError`, as a read-only disk raises. Other 403s (expired or badly signed SAS,
+  firewall) stay plain `AzureStorageError`. `Cache._lock` turns a `PermissionError` on taking
+  the lock into `ReadOnlyLakeError`, which is why every write must take the lock first.
 - **Listing.** `walk_blobs` with a `/` delimiter. With a hierarchical namespace (Data Lake
   Storage Gen2) folders are blobs themselves, marked `hdi_isfolder=true`; they're listed as
   folders, as an empty folder is on disk, never as files. A folder can't be deleted before its
@@ -1686,6 +1732,31 @@ you make a choice a future reader might otherwise undo.
     digest and counts alone cannot identify the response. The log stores the announcement
     digest in its existing evidence text so historical observations stay readable. An old
     log without the digest cannot establish an identical retry at exactly the same timestamp.
+126. **A price jump the action list can't explain is an unresolved event (DSC-74).** The ledger
+    trusts NSE's list, so an event NSE omits (CCAVENUE, 19-Oct-2026) left a false tenfold gain
+    marked `verified`. `price_jumps.unexplained_jumps` adds an unresolved factor row for it,
+    so raising, breaks, coverage and pins need no second path, and no factor is inferred. A
+    large move alone never counts, because DHFL, YESBANK and ZEEL really fell; the sign is a
+    restated previous close or a changed ISIN. The thresholds and the real moves behind them are
+    in the module. A jump is seen only between two bars of one read: not at its first bar, not
+    beyond its last bar with a later `anchor`, and not for caller-supplied prices.
+    `COVERAGE_VERSION` is `coverage-3`, so older adjusted pins no longer reproduce.
+127. **Unreviewed coverage warns, known problems raise (DSC-69).** With no approved
+    coverage every adjusted call raised, so every caller passed `"flag"` and stopped seeing
+    `unverified` rows too. The default `on_unverified_coverage="warn"` returns
+    `exchange_ledger_only` rows labelled, with a warning, and still raises for `unverified`
+    ones. `"raise"` keeps the strict gate of decisions 92 and 93. No evidence was approved to
+    get here. A skipped action list is `unverified`: its prices were never adjusted.
+128. **Prices can show that an unreviewed weekend was closed, but never verify it.** The
+    reviewed circular window is 2019 to 19-Oct-2026, so every other weekend was
+    `unverified_session` and default reads raised for most of history. An unchanged previous
+    close is evidence that nothing traded, per stock (`weekends_closed_by_price`); it only
+    lifts the row to `exchange_ledger_only`, because a session at an unchanged price looks the same.
+129. **An unlisted bonus gets a warning, not a block.** On 102 applied split and bonus dates
+    in the lake NSE restated the previous close on none, and a bonus keeps its ISIN, so it
+    can't be told from a crash. `unlisted_gaps` marks moves of 25% or more for a person.
+130. **Checks made only to warn never fail a read.** Any error is logged as
+    `warning_check_failed`, and the warning says that the check couldn't be made.
 
 ## Pilot preflight
 
