@@ -1,6 +1,6 @@
 """DSC-69: the default adjusted call must be usable before a stock is reviewed.
 
-The library currently takes the second option, provisionally. The first test passes under either:
+The library takes the second option. The first test passes under either:
 - keep raising, with approved coverage packaged for a first set of stocks; or
 - return rows labelled `exchange_ledger_only`, with a warning.
 Whatever is chosen, an unresolved corporate action must still raise.
@@ -133,7 +133,7 @@ def test_raw_prices_need_no_coverage(make):
     assert pd.Series(found.result["close"]).tolist() == [200.0] * 3 + [100.0] * 2
 
 
-# ----- The provisional default: label and warn -----
+# ----- The default: label and warn -----
 
 
 def read(lake, **options):
