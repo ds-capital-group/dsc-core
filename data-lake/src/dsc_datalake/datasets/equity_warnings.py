@@ -91,17 +91,28 @@ def other_symbols(
     return earlier[::-1] + later
 
 
-def missing_rows_message(query: str, span: tuple, days: list, by: str, renames: list) -> str | None:
-    """What to tell the caller about one short query, or None when nothing is known missing."""
+def missing_rows_message(
+    query: str, span: tuple, days: list, by: str, renames: list, *, checked: bool = True
+) -> str | None:
+    """What to tell the caller about one short query, or None when nothing is known missing.
+
+    `checked=False` says renames couldn't be looked up, so a short range may be one.
+    """
+    unchecked = (
+        "; NSE's rename list couldn't be read, so rows under another symbol can't be ruled out"
+    )
     asked = f"{days[0].date()} to {days[-1].date()}"
     if span[0] is None:
         text = f"{query} has no rows in the sessions read from {asked} (by={by!r})"
         if not renames:
-            return text + "; check the identifier, or whether it traded then in these series"
-    elif not renames:
+            text += "; check the identifier, or whether it traded then in these series"
+            return text if checked else text + unchecked
+    elif not renames and checked:
         return None
     else:
         text = f"{query} only has rows from {span[0].date()} to {span[1].date()} of {asked}"
+        if not renames:
+            return text + unchecked
     listed = ", ".join(
         f"{old} -> {new} on {on}" + ("" if proven else " (ISIN not checked)")
         for old, new, on, proven in renames

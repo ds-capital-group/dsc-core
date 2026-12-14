@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 from corporate_action_fixtures import FakeHttp, record
 from evidence_fixtures import evidence, fact
+from nse_calendar_fixtures import master_json
 from nse_equity_fixtures import ACME, CalendarFiles, bar, equity_lake, serve_session
 from quant_readiness_fixtures import signals_of
 
@@ -24,6 +25,7 @@ from dsc_datalake import (
 from dsc_datalake.datasets.equity_coverage import NEEDED_FAMILIES, coverage_windows
 from dsc_datalake.datasets.equity_identity import lineage_table, security_lineages
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
+from dsc_datalake.sources.nse_exchange_calendar import master_url
 
 WEEK = ["2024-07-03", "2024-07-04", "2024-07-05", "2024-07-08", "2024-07-09"]
 CONVENTIONS = sorted(NEEDED_FAMILIES)
@@ -141,7 +143,7 @@ def read(lake, **options):
 
 
 def test_the_default_warns_and_names_the_stock(make):
-    with pytest.warns(ActionCoverageWarning, match="No reviewed action coverage for ACME"):
+    with pytest.warns(ActionCoverageWarning, match="No complete reviewed coverage for ACME"):
         read(make(BONUS))
 
 
@@ -165,3 +167,82 @@ def test_reviewed_coverage_that_stops_short_still_raises_by_default(make):
 def test_verified_rows_give_no_warning(make):
     found = signals_of(lambda: read(make(BONUS, *coverage("split_adjusted"))))
     assert found.error is None and not found.mentioning("coverage")
+
+
+# ----- Reads that couldn't be adjusted, and weekends nobody reviewed -----
+
+
+@pytest.mark.parametrize("convention", CONVENTIONS)
+def test_prices_without_an_action_list_are_never_called_adjusted(make, convention):
+    """`on_error="skip"` skips the missing list, which leaves the bonus in the prices."""
+    lake = make(BONUS)
+    lake.get_equity_prices("ACME", WEEK[0], WEEK[-1])  # prices only, so the list isn't stored
+    options = {"adjust": convention, "cache": "offline", "on_error": "skip"}
+    options["on_unresolved"] = "flag"  # the fixture's prices also restate the previous close
+    with pytest.raises(ActionCoverageError, match="action_list_unavailable"):
+        lake.get_equity_prices("ACME", WEEK[0], WEEK[-1], **options)
+    frame = lake.get_equity_prices(
+        "ACME", WEEK[0], WEEK[-1], on_unverified_coverage="flag", **options
+    )
+    assert set(frame["action_coverage"]) == {"unverified"}
+    assert set(frame["coverage_reason"]) == {"action_list_unavailable"}
+
+
+AFTER_REVIEW = ["2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15"]  # Thu to Tue
+
+
+@pytest.fixture
+def unreviewed_weekend(make_lake, clock):
+    def build(*facts, monday_prev=100.0):
+        clock.set_india_time(2026, 12, 15, 20)
+        http, files = FakeHttp(), CalendarFiles()
+        for kind in ("trading", "clearing"):
+            files.payloads[master_url(kind, 2026)] = master_json([("25-Dec-2026", "Christmas")])
+        http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = b"[]"
+        http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+        for day in AFTER_REVIEW:
+            previous = monday_prev if day == "2026-12-14" else 100.0
+            serve_session(http, day, [bar("ACME", 100.0, prev=previous)])
+        return equity_lake(
+            make_lake,
+            clock,
+            http,
+            files,
+            listing={"ACME": [{"series": "EQ", "isin": ACME}]},
+            equity_evidence=evidence(*facts),
+        )
+
+    return build
+
+
+def read_weekend(lake, **options):
+    return lake.get_equity_prices(
+        "ACME", AFTER_REVIEW[0], AFTER_REVIEW[-1], adjust="split_adjusted", **options
+    )
+
+
+def test_a_weekend_the_prices_show_closed_warns_instead_of_raising(unreviewed_weekend):
+    with pytest.warns(ActionCoverageWarning, match="ACME"):
+        frame = read_weekend(unreviewed_weekend())
+    assert set(frame["action_coverage"]) == {"exchange_ledger_only"}
+
+
+def test_a_weekend_the_prices_show_trading_on_still_raises(unreviewed_weekend):
+    """Monday's previous close isn't Friday's close, so a weekend session may be missing."""
+    with pytest.raises(ActionCoverageError, match="unverified_session"):
+        read_weekend(unreviewed_weekend(monday_prev=103.0))
+
+
+def test_an_unreviewed_weekend_is_never_verified(unreviewed_weekend):
+    census, window = coverage("split_adjusted")
+    for found in (census, window):
+        for name, value in found["payload"].items():
+            if isinstance(value, str) and value.startswith("2024-"):
+                found["payload"][name] = value.replace("2024-", "2026-")
+            elif value == 2024:
+                found["payload"][name] = 2026
+    frame = read_weekend(unreviewed_weekend(census, window), on_unverified_coverage="flag")
+    assert frame["action_coverage"].tolist() == ["exchange_ledger_only"] * 2 + ["verified"] * 2
+    assert frame["coverage_reason"].iloc[0] == "unreviewed_weekend:2026-12-12"
+    with pytest.raises(ActionCoverageError):
+        read_weekend(unreviewed_weekend(census, window), on_unverified_coverage="raise")

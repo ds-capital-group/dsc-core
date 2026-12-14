@@ -11,7 +11,8 @@ every load, so a file that doesn't pass can't be used. No sample has been accept
 from __future__ import annotations
 
 import json
-from datetime import date
+import re
+from datetime import date, timedelta
 from importlib.resources import files
 from pathlib import Path
 
@@ -21,6 +22,10 @@ from dsc_datalake.evidence import EquityEvidence, load_equity_evidence
 
 SAMPLE_FILE = "accepted_sample.json"
 UNIVERSE_BASES = ("index_membership", "survivor_selected")
+NOT_A_PERSON = {"ai", "agent", "bot", "claude", "gpt", "model", "tbd", "unassigned", "unknown"}
+"""Words that show `accepted_by` isn't a person's name."""
+MAX_CLOSURE = timedelta(days=7)
+"""Longer than any closure of NSE, so a longer gap means sessions were left out."""
 REQUIRED_FIELDS = {
     "sample_id",
     "accepted_by",
@@ -81,7 +86,8 @@ def sample_problems(sample: dict, found: EquityEvidence) -> list[str]:
         return [f"missing fields: {missing or ['exclusions']}"]
     out = []
     authority = str(sample["accepted_by"]).lower()
-    if "auto" in authority or authority in ("tbd", "unassigned"):
+    words = set(re.findall(r"[a-z]+", authority))
+    if "auto" in authority or not words or words & NOT_A_PERSON:
         out.append("accepted_by must be a person, not an automatic sign-off")
     start, end, label_end = (date.fromisoformat(sample[n]) for n in ("start", "end", "label_end"))
     if not start <= end <= label_end:
@@ -89,6 +95,12 @@ def sample_problems(sample: dict, found: EquityEvidence) -> list[str]:
     days = [date.fromisoformat(d) for d in sample["sessions"]]
     if days != sorted(set(days)) or days[0] < start or days[-1] > end:
         out.append("sessions must be unique, in order and within the sample's dates")
+    else:
+        edges = [start, *days, end]
+        if any(b - a > MAX_CLOSURE for a, b in zip(edges, edges[1:], strict=False)):
+            out.append(f"sessions leave more than {MAX_CLOSURE.days} days without one")
+    if not re.fullmatch(r"[0-9a-f]{32}", str(sample["snapshot_id"])):
+        out.append("snapshot_id isn't a data-lake pin")
     universe = sample["universe"]
     if universe.get("basis") not in UNIVERSE_BASES:
         out.append(f"universe basis must be one of {UNIVERSE_BASES}")

@@ -101,6 +101,22 @@ def test_every_field_is_required(name):
 
 
 BAD = {
+    "accepted_by_a_program": ({"accepted_by": "Claude"}, "must be a person"),
+    "made_up_snapshot": ({"snapshot_id": "latest"}, "snapshot_id"),
+    "sessions_left_out": (
+        {"start": "2024-06-03", "sessions": ["2024-06-03", "2024-07-05"]},
+        "days without one",
+    ),
+    # The stocks' coverage ends on 31-Dec, inside the sample's own dates it is complete.
+    "only_the_label_is_uncovered": (
+        {
+            "start": "2024-12-30",
+            "end": "2024-12-31",
+            "sessions": ["2024-12-30", "2024-12-31"],
+            "label_end": "2025-01-01",
+        },
+        "has no approved",
+    ),
     "auto_sign_off": ({"accepted_by": "auto_signoff"}, "automatic sign-off"),
     "dates_reversed": ({"end": "2024-07-01"}, "start <= end"),
     "labels_end_too_early": ({"label_end": "2024-07-04"}, "label_end"),

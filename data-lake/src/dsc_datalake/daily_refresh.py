@@ -20,17 +20,24 @@ import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 
 from dsc_datalake.cache import CacheMissError, FetchFailedError
 from dsc_datalake.data_lake import DataLake, _session_final
+from dsc_datalake.datasets.corporate_actions import (
+    CORPORATE_ACTION_OBSERVATION_LOG,
+    CORPORATE_ACTION_OBSERVATIONS,
+)
+from dsc_datalake.datasets.exchange_calendar import EXCHANGE_CALENDAR
 from dsc_datalake.datasets.indian_stocks import clean_symbol
 from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY
+from dsc_datalake.datasets.price_jumps import POSSIBLE_MISSED_ACTION
 from dsc_datalake.date_ranges import to_date
 from dsc_datalake.revisions import HistoryUnavailableError
 from dsc_datalake.sources import nse_calendar_evidence
+from dsc_datalake.sources.nse_bhavcopy import PUBLICATION_LAG, PUBLISHED_AFTER
 from dsc_datalake.sources.source import TemporarySourceError
 
 logger = logging.getLogger("dsc_datalake")
@@ -48,6 +55,7 @@ ROW_COUNT_SESSIONS = 20
 REVIEW_WARNING = timedelta(days=14)
 """Warn this long before the reviewed NSE circular window ends."""
 BLOCKING_REASONS = (
+    "action_list_unavailable",
     "unresolved_factor",
     "unexplained_price_jump",
     "unverified_session",
@@ -55,6 +63,13 @@ BLOCKING_REASONS = (
 )
 """Coverage reasons that name a known problem. Merely unreviewed coverage is reported in
 `unreviewed_symbols` and doesn't block."""
+
+
+NOTED_FLAGS = {
+    POSSIBLE_MISSED_ACTION: "large overnight move with no listed corporate action",
+    "after_absence": "first session after one or more without a trade",
+}
+"""Price `quality_flags` that go into a run's `warnings`."""
 
 
 class NotReadyError(RuntimeError):
@@ -69,6 +84,9 @@ class RefreshStatus:
     """The latest finished session, or None when the calendar couldn't be read."""
     ready: bool
     problems: list[str]
+    warnings: list[str]
+    """Things to look at that don't block: large moves with no listed corporate action, and days
+    a stock didn't trade. Those on the latest session are alerted too."""
     snapshot_id: str | None
     """Pin of the inputs of a ready run, for `get_equity_prices(..., snapshot_id=...)` with
     `adjust=convention`. Unlike other pins, its data is kept after newer versions arrive."""
@@ -104,7 +122,7 @@ def refresh_daily(
     try:
         with storage.lock(RUNS_FOLDER):
             started = lake._clock().isoformat()
-            session, problems, unreviewed, pin = None, [], [], None
+            session, problems, notes, unreviewed, pin = None, [], [], [], None
             try:
                 sessions = _finished_sessions(lake, first, cache="normal")
                 if not sessions:
@@ -116,7 +134,9 @@ def refresh_daily(
                 problems += _fill_sessions(lake, sessions, retry_wait_seconds)
                 problems += _unusual_row_counts(lake, sessions, row_count_range)
                 if not problems:
-                    found, unreviewed = _check_prices(lake, tickers, first, session, convention)
+                    found, notes, unreviewed = _check_prices(
+                        lake, tickers, first, session, convention
+                    )
                     problems += found
                 if not problems:
                     try:
@@ -127,6 +147,7 @@ def refresh_daily(
                 session=str(session) if session else None,
                 ready=not problems,
                 problems=problems,
+                warnings=notes,
                 snapshot_id=pin,
                 symbols=tickers,
                 unreviewed_symbols=unreviewed,
@@ -140,12 +161,17 @@ def refresh_daily(
     except Exception as error:
         alert(f"Daily refresh failed before it could be recorded: {_line(error)}")
         raise
-    _send(alert, [*(f"Daily refresh: {p}" for p in problems), *_review_warning(lake)])
+    fresh = [n for n in notes if f" on {session}" in n]
+    _send(alert, [*(f"Daily refresh: {p}" for p in [*problems, *fresh]), *_review_warning(lake)])
     return status
 
 
 def require_ready(lake: DataLake, symbols: str | Iterable[str]) -> RefreshStatus:
-    """The ready run a forecast of `symbols` may use now, else NotReadyError."""
+    """The ready run a forecast of `symbols` may use now, else NotReadyError.
+
+    It is the newest run for the latest session that had all of `symbols`. A later run for any
+    of them that wasn't ready blocks, until all of `symbols` are refreshed together again.
+    """
     tickers = _tickers(symbols)
     try:
         session = _latest_session(lake)
@@ -188,7 +214,9 @@ def refresh_history(lake: DataLake) -> pd.DataFrame:
 # ----- Sessions -----
 
 
-def _finished_sessions(lake: DataLake, first: date, *, cache: str) -> list[date]:
+def _finished_sessions(
+    lake: DataLake, first: date, *, cache: str, last: date | None = None
+) -> list[date]:
     """Sessions from `first` whose file is final now. A weekday the calendar can't vouch for
     counts as a session, so it is looked for rather than skipped."""
     dataset, _ = lake._find(NSE_CM_BHAVCOPY)
@@ -196,7 +224,7 @@ def _finished_sessions(lake: DataLake, first: date, *, cache: str) -> list[date]
     today = now.astimezone(dataset.timezone).date()
     if first > today:
         return []
-    calendar = lake.get_exchange_calendar(first, today, segments="CM", cache=cache)
+    calendar = lake.get_exchange_calendar(first, last or today, segments="CM", cache=cache)
     found = []
     for row in calendar.itertuples():
         day, status = row.session_date.date(), row.trading_status
@@ -207,14 +235,36 @@ def _finished_sessions(lake: DataLake, first: date, *, cache: str) -> list[date]
     return sorted(found)
 
 
+def _stored_sessions(lake: DataLake, first: date) -> list[date]:
+    """`_finished_sessions` for a lake that can't be written, whose calendar ends at the last run.
+
+    A weekday after that end can't be shown closed, so it counts as a session once its file would
+    be final, and then no run matches it. Weekends count only when the calendar says so.
+    """
+    dataset, _ = lake._find(NSE_CM_BHAVCOPY)
+    now = lake._clock().astimezone(dataset.timezone)
+    stored = lake.summary(EXCHANGE_CALENDAR)
+    end = to_date(stored["stored_to"].iloc[0])
+    last = min(end, now.date())
+    found = _finished_sessions(lake, first, cache="offline", last=last)
+    for day in pd.date_range(last + timedelta(days=1), now.date()):
+        final = day.date() < now.date() or now.time() >= PUBLISHED_AFTER
+        if day.dayofweek < 5 and final:
+            found.append(day.date())
+    return found
+
+
 def _latest_session(lake: DataLake) -> date:
-    """Read from what's stored when that reaches today, so a read-only forecast can ask."""
+    """Read from what's stored, so a forecast that can only read the lake can ask."""
     dataset, _ = lake._find(NSE_CM_BHAVCOPY)
     first = lake._clock().astimezone(dataset.timezone).date() - LOOK_BACK
     try:
         sessions = _finished_sessions(lake, first, cache="offline")
     except CacheMissError:
-        sessions = _finished_sessions(lake, first, cache="normal")
+        try:
+            sessions = _finished_sessions(lake, first, cache="normal")
+        except PermissionError:
+            sessions = _stored_sessions(lake, first)
     if not sessions:
         raise LookupError(f"the calendar shows no finished session since {first}")
     return sessions[-1]
@@ -269,27 +319,42 @@ def _unusual_row_counts(
 
 def _check_prices(
     lake: DataLake, tickers: list[str], first: date, session: date, convention: str
-) -> tuple[list[str], list[str]]:
-    """(problems, stocks with unreviewed coverage), observing each action list on the way."""
+) -> tuple[list[str], list[str], list[str]]:
+    """(problems, warnings, stocks with unreviewed coverage), observing each action list."""
 
     def read(names):
         return lake.get_equity_prices(
             names, first, session, adjust=convention, on_unverified_coverage="flag"
         )
 
-    problems, frames = [], []
-    try:
-        frames.append(read(tickers))
-    except Exception:
-        # One bad stock fails the joint read, so ask for each to name it.
-        for ticker in tickers:
-            try:
-                frames.append(read([ticker]))
-            except Exception as error:
-                problems.append(f"{ticker}: {_line(error)}")
-    failed = {p.split(":", 1)[0] for p in problems}
+    def read_all():
+        try:
+            return [read(tickers)], {}
+        except Exception:
+            # One bad stock fails the joint read, so ask for each to name it.
+            frames, failed = [], {}
+            for ticker in tickers:
+                try:
+                    frames.append(read([ticker]))
+                except Exception as error:
+                    failed[ticker] = _line(error)
+            return frames, failed
+
+    frames, failed = read_all()
+    listed = {s for f in frames for s in f.attrs["ledger_symbols"]} | set(failed)
+    old = _lists_read_too_early(lake, sorted(listed), session)
+    if old:
+        try:
+            lake.get_corporate_action_ledger([f"NSE:{s}" for s in old], cache="refresh")
+        except Exception as error:
+            names = ", ".join(old)
+            return [f"{names}: action list can't be read again: {_line(error)}"], [], []
+        frames, failed = read_all()
+    problems = [f"{ticker}: {why}" for ticker, why in failed.items()]
+    # Missing history isn't an error for a price read, but a forecast would train on the rest.
+    problems += [f"history is incomplete: {m}" for f in frames for m in f.attrs["incomplete"]]
     bars = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-    unreviewed = []
+    notes, unreviewed = [], []
     for ticker in tickers:
         if ticker in failed:
             continue
@@ -297,6 +362,10 @@ def _check_prices(
         if mine.empty or mine["date"].max().date() != session:
             problems.append(f"{ticker}: no row on {session} (renamed, suspended or untraded)")
             continue
+        flags = mine["quality_flags"].fillna("").str.split(";")
+        for flag, text in NOTED_FLAGS.items():
+            days = mine.loc[[flag in f for f in flags], "date"]
+            notes += [f"{ticker} on {day.date()}: {text}" for day in days]
         reasons = mine["coverage_reason"].dropna().astype(str)
         known = reasons[reasons.str.startswith(BLOCKING_REASONS)]
         if mine["continuity_break"].any() or not known.empty:
@@ -304,7 +373,29 @@ def _check_prices(
             problems.append(f"{ticker}: adjusted prices can't be trusted ({why})")
         elif mine["action_coverage"].ne("verified").any():
             unreviewed.append(ticker)
-    return problems, unreviewed
+    return problems, notes, unreviewed
+
+
+def _lists_read_too_early(lake: DataLake, symbols: list[str], session: date) -> list[str]:
+    """Stocks whose newest action list was read before `session`'s file was final.
+
+    The lake reads a list at most once a day, so one read in the morning would otherwise hide an
+    event that NSE listed later that day.
+    """
+    dataset, source = lake._find(CORPORATE_ACTION_OBSERVATIONS)
+    group = lake._group(dataset, source)
+    final = pd.Timestamp(datetime.combine(session, PUBLISHED_AFTER, dataset.timezone))
+    calendar = lake.get_exchange_calendar(session, session, segments="CM", cache="offline")
+    closes = calendar["close_utc"].dropna()
+    if not closes.empty:
+        final = max(final, closes.iloc[0] + PUBLICATION_LAG)
+    found = []
+    for symbol in symbols:
+        key = lake._make_keys(dataset, f"NSE:{symbol}")[0]
+        log = lake._cache.read_stored(group, source, key)[CORPORATE_ACTION_OBSERVATION_LOG]
+        if not log.empty and pd.to_datetime(log["observed_at"], utc=True).max() < final:
+            found.append(symbol)
+    return found
 
 
 def _keep_inputs(
@@ -338,7 +429,8 @@ def _run_path(number: int) -> str:
 
 
 def _newest_run(lake: DataLake, session: date, tickers: list[str]) -> RefreshStatus | None:
-    """The newest run for `session` or later that included every one of `tickers`."""
+    """The run that decides for `tickers`: the newest for `session` that had all of them, or a
+    later one for some of them that wasn't ready."""
     storage = lake._cache.storage
     for number in reversed(_run_numbers(storage)):
         run = RefreshStatus(**storage.read_json(_run_path(number)))
@@ -346,7 +438,10 @@ def _newest_run(lake: DataLake, session: date, tickers: list[str]) -> RefreshSta
             continue
         if run.session < str(session):
             return None  # runs are in time order
-        if run.session == str(session) and set(tickers) <= set(run.symbols):
+        if run.session != str(session):
+            continue
+        shared = set(tickers) & set(run.symbols)
+        if shared == set(tickers) or (shared and not run.ready):
             return run
     return None
 

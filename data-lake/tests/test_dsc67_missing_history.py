@@ -240,3 +240,29 @@ def test_a_missing_rename_list_is_named_offline(open_lake):
         )
     )
     assert isinstance(found.error, CacheMissError) and found.mentioning("rename")
+
+
+# ----- When the rename check itself can't be made -----
+
+
+def test_a_short_range_says_renames_could_not_be_checked(open_lake):
+    """The rename list isn't stored, so 9 rows of a longer range must not look complete."""
+    lake = open_lake()
+    lake.get_equity_prices("STEADY", START, END)
+    found = signals_of(lambda: lake.get_equity_prices("NEWCO", START, END, cache="offline"))
+    assert found.error is None and len(found.result) > 0
+    assert found.mentioning("NEWCO", "rename list couldn't be read")
+    complete = signals_of(lambda: lake.get_equity_prices("STEADY", START, END, cache="offline"))
+    assert complete.messages == []
+
+
+def test_a_damaged_rename_list_does_not_fail_a_raw_read(lake, open_lake):
+    lake.get_equity_prices("STEADY", START, END)
+    damaged = list(lake._cache.storage.root.glob("nse_symbol_changes/**/*.parquet"))
+    for file in damaged:
+        file.write_bytes(b"junk")
+    found = signals_of(
+        lambda: open_lake().get_equity_prices(["STEADY", "FRESH"], START, END, cache="offline")
+    )
+    assert damaged and found.error is None and set(found.result["query"]) == {"STEADY", "FRESH"}
+    assert found.mentioning("warning_check_failed") and found.mentioning("FRESH", "rename list")

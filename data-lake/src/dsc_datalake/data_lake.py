@@ -55,6 +55,7 @@ from dsc_datalake.datasets.corporate_actions import (
 )
 from dsc_datalake.datasets.equity_coverage import (
     COVERAGE_VERSION,
+    ActionCoverageWarning,
     check_coverage_mode,
     coverage_windows,
     enforce_coverage,
@@ -202,7 +203,11 @@ from dsc_datalake.datasets.nse_fo_prices import (
     build_fo_price_coverage,
 )
 from dsc_datalake.datasets.nse_price_quality import assess_price_quality, check_price_quality_mode
-from dsc_datalake.datasets.price_jumps import with_unexplained_jumps
+from dsc_datalake.datasets.price_jumps import (
+    POSSIBLE_MISSED_ACTION,
+    unlisted_gaps,
+    with_unexplained_jumps,
+)
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     AmbiguousIdentityError,
@@ -927,6 +932,7 @@ class DataLake:
                     failed = set(error.failures)
         frames, notices, logs = [], [], []
         action_commits = {}
+        skipped = sorted(key["symbol"] for key in keys if key_label(key) in failed)
         for key in keys:
             if key_label(key) in failed:
                 continue
@@ -939,6 +945,7 @@ class DataLake:
                     raise CacheMissError(
                         f"No corporate-action observation stored for {key_label(key)}"
                     )
+                skipped.append(key["symbol"])
                 continue
             frames.append(stored[CORPORATE_ACTION_OBSERVATIONS])
             notices.append(stored[CORPORATE_ACTION_NOTICES])
@@ -954,7 +961,9 @@ class DataLake:
         ]
         frames = [f for f in frames if not f.empty]
         if not frames and not facts:
-            return empty_ledger(evidence.digest)
+            ledger = empty_ledger(evidence.digest)
+            ledger.actions.attrs["skipped_symbols"] = skipped
+            return ledger
         notice_frames = [f for f in notices if not f.empty]
         log_frames = [f for f in logs if not f.empty]
         ledger = build_ledger(
@@ -984,6 +993,7 @@ class DataLake:
         ].reset_index(drop=True)
         if as_of is not None:
             actions.attrs["lake_committed_at_by_symbol"] = action_commits
+        actions.attrs["skipped_symbols"] = skipped
         return CorporateActionLedger(actions, rows, ledger.evidence_digest)
 
     def get_bhavcopy(
@@ -1285,7 +1295,7 @@ class DataLake:
         if on_unresolved == "raise":
             check_identity(bars, run["by"], table, unresolved_option="on_unresolved='flag'")
         rename_context: dict = {}
-        self._warn_missing_rows(
+        incomplete = self._missing_rows(
             run,
             cache="offline" if snapshot_id else cache,
             as_of=moment if observed else None,
@@ -1345,13 +1355,18 @@ class DataLake:
                 else bars.reindex(columns=[*bars.columns, *ADJUSTED_COLUMNS])
             )
             if cache == "offline" and snapshot_id is None:
-                self._warn_stale_actions(bars, lineage_rows)
+                incomplete += self._stale_actions(bars, lineage_rows)
             for ids in bars["coverage_fact_ids"].dropna():
                 used.update(i for i in ids.split(";") if i)
             enforce_coverage(bars, on_unverified_coverage, names="query")
+            if on_unverified_coverage != "flag":
+                _warn_possible_missed_actions(bars)
+        for message in incomplete:
+            warn_incomplete(message)
         bars = bars.reset_index(drop=True)
         bars.attrs.update(
             dsc_frame=EQUITY_PRICES,
+            incomplete=incomplete,
             replay=replay if moment is not None else None,
             price_basis="raw" if adjust == "none" else "lake_adjusted",
             adjust=adjust,
@@ -1364,20 +1379,28 @@ class DataLake:
         )
         return _nse_price_quality(bars, sessions, price_quality)
 
-    def _warn_missing_rows(self, run: dict, *, cache: str, as_of, context: dict) -> None:
-        """Warn for each query with no rows, or whose other rows are under another symbol.
+    def _missing_rows(self, run: dict, *, cache: str, as_of, context: dict) -> list[str]:
+        """A message per query with no rows, or whose other rows are under another symbol.
 
         The rename list is read only when a query falls short, and a rename is checked against
-        stored session files only, so this adds at most that one list to what is fetched.
+        stored session files only, so this adds at most that one list to what is fetched. A
+        check that can't be made is said in the message; it never fails the read.
         """
         days = read_days(run["sessions"])
-        changes = None
-        for query, span in short_queries(run["queries"], run["bars"], days).items():
-            renames = []
-            if run["by"] == "symbol":
-                if changes is None:
-                    changes = self._rename_list(cache=cache, as_of=as_of, context=context)
-                if not changes.empty:
+        short = short_queries(run["queries"], run["bars"], days)
+        if not short:
+            return []
+        by_symbol = run["by"] == "symbol"
+        changes = (
+            self._rename_list(cache=cache, as_of=as_of, context=context)
+            if by_symbol
+            else pd.DataFrame()
+        )
+        messages = []
+        for query, span in short.items():
+            renames, checked = [], changes is not None
+            if checked and not changes.empty:
+                try:
                     renames = other_symbols(
                         changes,
                         query,
@@ -1385,12 +1408,16 @@ class DataLake:
                         days,
                         lambda hop: self._check_rename(hop, cache="offline", as_of=as_of)[0],
                     )
-            message = missing_rows_message(query, span, days, run["by"], renames)
-            if message:
-                warn_incomplete(message)
+                except Exception as error:
+                    _log_warning_check(query, error)
+                    checked = False
+            messages.append(
+                missing_rows_message(query, span, days, run["by"], renames, checked=checked)
+            )
+        return [m for m in messages if m]
 
-    def _rename_list(self, *, cache: str, as_of, context: dict) -> pd.DataFrame:
-        """NSE's rename list for a warning: the newest readable one, empty when there is none.
+    def _rename_list(self, *, cache: str, as_of, context: dict) -> pd.DataFrame | None:
+        """NSE's rename list for a warning: the newest readable one, None when there is none.
 
         The list the call itself would read is left in `context`, so `_lineage` doesn't read it
         again. An older fallback isn't: it may name a rename here, but not choose factors.
@@ -1403,12 +1430,13 @@ class DataLake:
                 if policy == ("offline" if cache == "offline" else "normal"):
                     context["changes"] = changes
                 return changes
-            except (CacheMissError, FetchFailedError, HistoryUnavailableError, OSError):
-                continue  # e.g. NSE is down, or this storage can't be written
-        return pd.DataFrame()
+            except Exception as error:  # NSE down, read-only storage, a damaged file
+                _log_warning_check(NSE_SYMBOL_CHANGES, error)
+        return None
 
-    def _warn_stale_actions(self, bars: pd.DataFrame, ledger_symbols: dict) -> None:
-        """Warn for each query whose rows or anchor are later than its last action observation."""
+    def _stale_actions(self, bars: pd.DataFrame, ledger_symbols: dict) -> list[str]:
+        """A message per query whose rows or anchor are later than its last action observation."""
+        messages = []
         dataset, source = self._find(CORPORATE_ACTION_OBSERVATIONS)
         group = self._group(dataset, source)
         for query, rows in bars.groupby("query", sort=False):
@@ -1423,7 +1451,8 @@ class DataLake:
             observed = log["observation_date"].max().date()
             through = max(rows["date"].max(), rows["anchor_date"].max()).date()
             if through > observed:
-                warn_incomplete(stale_actions_message(query, symbol, observed, through))
+                messages.append(stale_actions_message(query, symbol, observed, through))
+        return messages
 
     def _adjust_equity_query(
         self,
@@ -1528,6 +1557,7 @@ class DataLake:
             convention=adjust,
             lineage_id=lineage[0] if lineage else None,
             blocked_sessions=skipped,
+            actions_read=f"NSE:{symbol}" not in factors.attrs.get("skipped_symbols", []),
         )
         available = factor_availability(group["date"], anchor_day, factors)
         unidentified = group["identity_status"] != "resolved"
@@ -1545,6 +1575,14 @@ class DataLake:
                 "unverified",
                 "identity_unresolved",
             ]
+        # Reviewed coverage already says the list is complete, so only other rows are marked.
+        gaps = out["date"].isin(unlisted_gaps(resolved, factors))
+        reviewed = out["action_coverage"].eq("verified")
+        gaps &= ~(reviewed & reviewed.shift(fill_value=True))
+        out.loc[gaps, "quality_flags"] = [
+            ";".join(filter(None, [flags, POSSIBLE_MISSED_ACTION]))
+            for flags in out.loc[gaps, "quality_flags"]
+        ]
         return out, symbol, used
 
     def _equity_versions(self) -> dict[str, str]:
@@ -3516,6 +3554,7 @@ class DataLake:
         used.update(f for f in factors["terms_fact_id"].dropna())
         factors.attrs["evidence_digest"] = evidence.digest
         factors.attrs["evidence_facts"] = evidence.used(used)
+        factors.attrs["skipped_symbols"] = ledger.actions.attrs.get("skipped_symbols", [])
         if observed:
             factors.attrs["reference_availability_basis"] = "lake_commit"
         return factors
@@ -4130,6 +4169,33 @@ def _azure_storage(settings: Settings) -> Storage:
         ) from error
     return AzureBlobStorage.from_settings(
         settings.azure, lock_timeout_seconds=settings.lock_timeout_seconds
+    )
+
+
+def _log_warning_check(subject: str, error: Exception) -> None:
+    """A check made only to warn the caller failed; the read itself goes on."""
+    logger.warning(
+        "warning_check_failed: %s: %s: %s",
+        subject,
+        type(error).__name__,
+        error,
+        extra={"event": "warning_check_failed"},
+    )
+
+
+def _warn_possible_missed_actions(bars: pd.DataFrame) -> None:
+    """One warning naming the first large overnight moves that no listed event explains."""
+    marked = bars[bars["quality_flags"].str.contains(POSSIBLE_MISSED_ACTION, regex=False)]
+    if marked.empty:
+        return
+    found = [f"{q} on {d.date()}" for q, d in zip(marked["query"], marked["date"], strict=True)]
+    listed = ", ".join(found[:5]) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
+    warnings.warn(
+        f"Large overnight price move with no listed corporate action: {listed}. It may be a real "
+        "move, or a split or bonus missing from NSE's list, in which case the adjusted prices "
+        f"before it are wrong. These rows have quality_flags '{POSSIBLE_MISSED_ACTION}'",
+        ActionCoverageWarning,
+        stacklevel=3,
     )
 
 

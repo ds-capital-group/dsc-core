@@ -16,12 +16,18 @@ A jump is one of two signs, because a large price move alone is usually real:
 
 Factors already applied between the two bars are divided out first. An event already unresolved
 there is reported as itself.
+
+NSE does not restate the previous close for ordinary splits and bonuses, and a bonus keeps its
+ISIN, so one it left off the list looks exactly like a real crash. Those can't be blocked without
+blocking real falls; `unlisted_gaps` names them so the caller can be warned.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 
+import numpy as np
 import pandas as pd
 
 UNEXPLAINED_PRICE_JUMP = "unexplained_price_jump"
@@ -38,6 +44,14 @@ YESBANK's real +45% on 16-Mar-2020, which stays inside. The smallest split move 
 (COCHINSHIP). A 2-to-1 consolidation that then falls by the 20% price band is still +60%."""
 
 
+UNLISTED_GAP = 0.25
+"""Overnight move, last close to open, that is worth a warning when nothing is listed for it. A
+1:2 bonus is -33% and a 1:3 one is -25%; smaller ones are lost among real moves."""
+
+POSSIBLE_MISSED_ACTION = "possible_missed_action"
+"""`quality_flags` value on the first bar after such a move."""
+
+
 def unexplained_jumps(bars: pd.DataFrame, factors: pd.DataFrame, *, symbol: str) -> pd.DataFrame:
     """One unresolved factor row per unexplained jump between consecutive bars of one security.
 
@@ -45,23 +59,9 @@ def unexplained_jumps(bars: pd.DataFrame, factors: pd.DataFrame, *, symbol: str)
     """
     if len(bars) < 2:
         return pd.DataFrame(columns=factors.columns)
-    dates = pd.to_datetime(factors["ex_date"])
-    blocked = factors["status"].eq("unresolved") & factors["in_convention"].eq(True)
-    applied = factors["status"].eq("applied") & factors["in_convention"].eq(True)
-    cash = factors["entitlement_type"].eq("cash_dividend")
     found = []
-    rows = bars.sort_values("date").to_dict("records")
-    for before, bar in zip(rows, rows[1:], strict=False):
-        last = _price(before["close"])
-        if last is None:
-            continue
-        between = (dates > pd.Timestamp(before["date"])) & (dates <= pd.Timestamp(bar["date"]))
-        if (between & blocked).any():
-            continue
+    for before, bar, last, share, dividend, _ in _candidates(bars, factors):
         # NSE may or may not rebase for a dividend, so a restatement may match either way.
-        share = math.prod(factors.loc[between & applied & ~cash, "price_factor"].astype(float))
-        paid = factors.loc[between & cash & ~factors["status"].eq("inactive"), "cash_amount"]
-        dividend = 1 - min(float(paid.fillna(0).astype(float).sum()) / last, 0.99)
         if _restated(before, bar, last, (1.0, share, dividend, share * dividend)) or _moved(
             before, bar, last, share * dividend
         ):
@@ -77,6 +77,63 @@ def unexplained_jumps(bars: pd.DataFrame, factors: pd.DataFrame, *, symbol: str)
                 }
             )
     return pd.DataFrame(found).reindex(columns=factors.columns)
+
+
+def unlisted_gaps(bars: pd.DataFrame, factors: pd.DataFrame) -> list[pd.Timestamp]:
+    """Dates of overnight moves beyond `UNLISTED_GAP` that no listed event explains."""
+    found = []
+    for _, bar, last, share, dividend, other in _candidates(bars, factors):
+        now = _price(bar["open"]) or _price(bar["close"])
+        if not other and now is not None:
+            if abs(now / last / (share * dividend) - 1) >= UNLISTED_GAP - 1e-9:
+                found.append(pd.Timestamp(bar["date"]))
+    return found
+
+
+def _candidates(bars: pd.DataFrame, factors: pd.DataFrame) -> Iterator[tuple]:
+    """The pairs of consecutive bars that could be a jump or a gap, with what is listed there:
+    (bar before, bar, last close, share factor, dividend factor, other events listed).
+
+    Nearly every pair is quiet, so columns are compared first. Pairs across an already
+    unresolved event are left out.
+    """
+    if len(bars) < 2:
+        return
+    rows = bars.sort_values("date")
+    days = pd.to_datetime(rows["date"]).to_numpy()
+    dates = pd.to_datetime(factors["ex_date"])
+    last = rows["close"].astype(float).shift().to_numpy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        restated = np.abs(rows["prev_close"].astype(float).to_numpy() / last - 1) > RESTATED
+        opened = rows["open"].astype(float)
+        opened = opened.where(opened > 0, rows["close"].astype(float)).to_numpy()
+        gap = np.abs(opened / last - 1) >= UNLISTED_GAP - 1e-9
+    isin = rows["isin"].astype(object)
+    changed = (isin.notna() & isin.shift().notna() & (isin != isin.shift())).to_numpy()
+    look = restated | gap | changed
+    # An event with no price move is also wrong, so its first bar is always looked at.
+    first = np.searchsorted(days, dates.dropna().to_numpy(dtype=days.dtype))
+    look[first[first < len(rows)]] = True
+    look[0] = False
+
+    in_convention = factors["in_convention"].eq(True)
+    blocked = factors["status"].eq("unresolved") & in_convention
+    applied = factors["status"].eq("applied") & in_convention
+    cash = factors["entitlement_type"].eq("cash_dividend")
+    live = ~factors["status"].eq("inactive")
+    for at in np.flatnonzero(look):
+        before, bar = rows.iloc[at - 1].to_dict(), rows.iloc[at].to_dict()
+        close = _price(before["close"])
+        if close is None:
+            continue
+        between = (dates > pd.Timestamp(before["date"])) & (dates <= pd.Timestamp(bar["date"]))
+        if (between & blocked).any():
+            continue
+        share = math.prod(factors.loc[between & applied & ~cash, "price_factor"].astype(float))
+        paid = factors.loc[between & cash & live, "cash_amount"]
+        dividend = 1 - min(float(paid.fillna(0).astype(float).sum()) / close, 0.99)
+        other = bool((between & live & ~cash & ~in_convention).any())
+        yield before, bar, close, share, dividend, other
 
 
 def with_unexplained_jumps(

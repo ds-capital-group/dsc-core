@@ -15,8 +15,10 @@ from nse_calendar_fixtures import master_json
 from nse_equity_fixtures import BETA, CalendarFiles, bar, equity_lake, serve_session
 from quant_readiness_fixtures import signals_of
 
-from dsc_datalake import UnresolvedAdjustmentError
+from dsc_datalake import ActionCoverageWarning, UnresolvedAdjustmentError
+from dsc_datalake.datasets.adjustment_factors import FACTOR_COLUMNS
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
+from dsc_datalake.datasets.price_jumps import unexplained_jumps
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
 from dsc_datalake.sources.nse_exchange_calendar import master_url
 
@@ -95,7 +97,7 @@ def approved(year):
 
 @pytest.fixture
 def lake_of(make_lake, clock):
-    def build(rows, actions=()):
+    def build(rows, actions=(), *, reviewed=True):
         clock.set_india_time(2026, 11, 28)
         http = FakeHttp()
         bars = {day: (close, prev, isin) for day, close, prev, isin in rows}
@@ -121,7 +123,7 @@ def lake_of(make_lake, clock):
             http,
             files,
             listing={"JUMPCO": [{"series": "EQ", "isin": rows[-1][3]}]},
-            equity_evidence=approved(int(rows[0][0][:4])),
+            equity_evidence=approved(int(rows[0][0][:4])) if reviewed else evidence(),
         )
 
     return build
@@ -264,3 +266,97 @@ def test_an_already_unresolved_event_is_reported_once(lake_of):
     with pytest.raises(UnresolvedAdjustmentError) as refused:
         adjusted(lake_of(rows, [demerger]), rows)
     assert refused.value.events["entitlement_type"].tolist() == ["demerger"]
+
+
+@pytest.mark.parametrize(("restated", "found"), [(94.0, True), (96.0, False)])
+def test_the_restatement_limit_is_five_percent(lake_of, restated, found):
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[1], restated, restated, OLD)]
+    assert jump_days(lake_of(rows), rows) == ([WEEK[1]] if found else [])
+
+
+@pytest.mark.parametrize(
+    ("close", "found"), [(74.0, True), (76.0, False), (149.0, False), (151.0, True)]
+)
+def test_the_limits_of_a_move_across_an_isin_change(lake_of, close, found):
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[1], close, 100.0, NEW)]
+    assert jump_days(lake_of(rows), rows) == ([WEEK[1]] if found else [])
+
+
+def test_a_large_restatement_after_an_absence_is_a_jump(lake_of):
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[3], 1000.0, 1000.0, OLD)]
+    assert jump_days(lake_of(rows), rows) == [WEEK[3]]
+
+
+def test_a_restatement_after_an_unread_session_is_left_to_coverage():
+    """The last trade may be in the unread file, so the difference proves nothing."""
+    bars = pd.DataFrame(
+        {
+            "date": pd.to_datetime([WEEK[0], WEEK[2]]),
+            "open": [100.0, 50.0],
+            "close": [100.0, 50.0],
+            "prev_close": [100.0, 50.0],
+            "isin": [OLD, OLD],
+            "quality_flags": ["", "after_unverified_session"],
+        }
+    )
+    factors = pd.DataFrame(columns=FACTOR_COLUMNS)
+    assert unexplained_jumps(bars, factors, symbol="X").empty
+    bars["quality_flags"] = ""
+    assert len(unexplained_jumps(bars, factors, symbol="X")) == 1
+
+
+# ----- Events NSE left off its list that look like a real fall -----
+
+
+BONUS_FALL = [
+    (WEEK[0], 200.0, 200.0, OLD),
+    (WEEK[1], 100.0, 200.0, OLD),
+    (WEEK[2], 100.0, 100.0, OLD),
+]
+
+
+@pytest.fixture
+def unreviewed(lake_of):
+    """The same lake without approved coverage, as for every real stock today."""
+
+    def build(rows, actions=()):
+        return lake_of(rows, actions, reviewed=False)
+
+    return build
+
+
+def missed(frame) -> list[str]:
+    marked = frame["quality_flags"].str.contains("possible_missed_action")
+    return frame.loc[marked, "date"].dt.strftime("%Y-%m-%d").tolist()
+
+
+def test_a_fall_that_may_be_an_unlisted_bonus_warns(unreviewed):
+    """NSE doesn't restate the previous close for a bonus, so it can't be told from a crash."""
+    lake = unreviewed(BONUS_FALL)
+    with pytest.warns(ActionCoverageWarning, match=f"JUMPCO on {WEEK[1]}"):
+        frame = adjusted(lake, BONUS_FALL)
+    assert missed(frame) == [WEEK[1]] and not frame["continuity_break"].any()
+    found = signals_of(lambda: adjusted(lake, BONUS_FALL, on_unverified_coverage="flag"))
+    assert missed(found.result) == [WEEK[1]] and not found.mentioning("overnight")
+
+
+def test_a_bonus_listed_on_the_right_day_does_not_warn(unreviewed):
+    bonus = record("Bonus 1:1", "04-Jul-2024", symbol="JUMPCO", isin=OLD)
+    found = signals_of(lambda: adjusted(unreviewed(BONUS_FALL, [bonus]), BONUS_FALL))
+    assert missed(found.result) == [] and not found.mentioning("overnight")
+
+
+def test_a_bonus_listed_on_the_wrong_day_warns_on_both(unreviewed):
+    bonus = record("Bonus 1:1", "05-Jul-2024", symbol="JUMPCO", isin=OLD)
+    found = signals_of(lambda: adjusted(unreviewed(BONUS_FALL, [bonus]), BONUS_FALL))
+    assert missed(found.result) == [WEEK[1], WEEK[2]]
+
+
+@pytest.mark.parametrize(("close", "warns"), [(76.0, False), (75.0, True), (124.0, False)])
+def test_the_limit_for_an_unlisted_move(unreviewed, close, warns):
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[1], close, 100.0, OLD)]
+    assert bool(missed(adjusted(unreviewed(rows), rows))) is warns
+
+
+def test_reviewed_stocks_are_not_warned_about_real_falls(lake_of):
+    assert missed(adjusted(lake_of(BONUS_FALL), BONUS_FALL)) == []

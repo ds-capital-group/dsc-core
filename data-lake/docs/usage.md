@@ -471,12 +471,18 @@ files described in the next section, and adds:
   unresolved; `exchange_ledger_only` when there is no coverage fact (the NSE feed is all
   there is); `unverified` otherwise, with `coverage_reason` (e.g.
   `anchor_after_verified_through`, `row_after_verified_through`, `unresolved_factor:<date>`,
-  `unexplained_price_jump:<date>`, `unverified_session:<date>`)
+  `unexplained_price_jump:<date>`, `unverified_session:<date>`, or `action_list_unavailable`
+  when `on_error="skip"` skipped the stock's action list, so nothing was adjusted)
   and `coverage_fact_ids`. By default `unverified` rows raise `ActionCoverageError`
   and `exchange_ledger_only` rows come back with one `ActionCoverageWarning` naming the
   stocks: NSE's list is their only evidence and may miss events.
   `on_unverified_coverage="raise"` refuses both, for work that needs reviewed data, and
   `"flag"` labels both without a warning.
+- **Weekends nobody reviewed.** NSE circulars were reviewed only for the dates in
+  `nse_calendar_evidence`, so an earlier or later weekend can't be proved closed. If NSE's
+  previous close on the next bar equals the last bar's close, the rows are
+  `exchange_ledger_only` (reason `unreviewed_weekend:<date>` for a reviewed stock), never
+  `verified`. If it differs, a session may be missing and they are `unverified`.
 - **Unexplained price jumps.** An adjusted read compares each bar with the one before it. If
   NSE printed a different previous close (by more than 5%; 25% down or 50% up when the stock was
   absent in between), or the ISIN changed and the price moved by more than 25% down or 50% up,
@@ -484,16 +490,23 @@ files described in the next section, and adds:
   the call raises `UnresolvedAdjustmentError`, or with `on_unresolved="flag"` sets
   `continuity_break` and leaves the rows before it `unverified`. Large moves with a matching
   previous close and the same ISIN are treated as real. Raw prices are never changed.
+- **Possible missed splits and bonuses.** NSE doesn't restate the previous close for a bonus, so
+  one missing from its list looks like a real fall. An overnight move of 25% or more with
+  nothing listed, in rows that aren't `verified`, gets `possible_missed_action` in
+  `quality_flags` and an `ActionCoverageWarning` (not with `"flag"`). Check it: if it was an
+  event, the adjusted prices before it are wrong. Smaller ones, such as a 1:4 bonus, are missed.
 - **Warnings.** The call warns with `IncompletePricesWarning` (a `UserWarning`) when:
   - an identifier has no rows in the whole range, e.g. a mistyped symbol;
   - part of the range is under another symbol because NSE renamed the stock. The warning names
     the symbols; `by="isin"` returns every symbol's rows. It needs the rename list, which a
     normal read fetches only when a symbol falls short. "ISIN not checked" means the files
     around the rename aren't stored. A rename that also changed the ISIN isn't reported;
+  - a symbol falls short and the rename list can't be read, so renames can't be ruled out. A
+    new listing gets this too, until the list is stored;
   - with `cache="offline"` and `adjust`, the prices or the anchor run past the day the stock's
     corporate-action list was last fetched, so later events are missing.
 
-  To make these fatal: `warnings.simplefilter("error", IncompletePricesWarning)`.
+  `bars.attrs["incomplete"]` holds the same messages. To make them fatal: `warnings.simplefilter("error", IncompletePricesWarning)`.
 - **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
   with its digest), `versions` (parser, factors, coverage, identity), `skipped_sessions`
   (with `on_error="skip"`; each query's next bar gets `after_unverified_session` in
@@ -2300,7 +2313,18 @@ session), the calendar and each stock's action list. It isn't ready, and alerts,
 - the newest file's row count is outside 0.7 to 1.3 times the median of the 20 sessions before it
   (`row_count_range` changes this; the limits are a starting point, not measured);
 - a stock has no row on the latest session (renamed, suspended or untraded), changed ISIN
-  without an approved link, or has an unresolved corporate action.
+  without an approved link, or has an unresolved corporate action;
+- part of a stock's history since `start` is under an earlier symbol, or that can't be checked.
+
+`run.warnings` lists what doesn't block: overnight moves of 25% or more with no listed corporate
+action (see "Possible missed splits and bonuses" above), and first sessions after days without a
+trade. Those on the latest session are alerted too. An action list read before the session's file
+was final is read again.
+
+`require_ready` uses the newest run that had all the stocks asked for. A later run for any of
+them that wasn't ready blocks until they are refreshed together again. It works with read-only
+access: after the last run, any weekday counts as a session once its file would be final, so run
+the refresh on holidays too, or forecasts stay blocked after one.
 
 A stock whose actions nobody has reviewed doesn't block the run. It is listed in
 `run.unreviewed_symbols`, so a forecast can refuse it. `refresh_history(lake)` lists every run.
@@ -2319,7 +2343,7 @@ coverage versions refuses the pin, so keep the version that made it.
 | NSE is down or the file is late | Forecasts stay blocked. Rerun once the file is out; missed sessions are filled in the same run. Don't bypass `require_ready`. |
 | A run was missed | The next run fills the gap. If `check_refresh_ran` alerted, find out why the job didn't start. |
 | A file looks wrong (row count) | Compare it with NSE's site. If NSE has corrected it, call `lake.refresh("nse_cm_bhavcopy", "<date>")` and rerun. If it is right, rerun with a wider `row_count_range`. |
-| Renamed stock or changed ISIN | Update the symbol list, or get the ISIN link reviewed and approved. |
+| Renamed stock or changed ISIN | Use the new symbol with a `start` on or after the rename, or get the ISIN link reviewed and approved. |
 | Unresolved corporate action | It needs reviewed terms. Until then run and forecast without that stock. |
 | "calendar review covers ... only through" | The calendar owner must review newer NSE circulars. This alerts but doesn't block. |
 
@@ -2429,7 +2453,7 @@ logging.basicConfig(level=logging.INFO)
 | --- | --- |
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed`, `storage_selected`, `storage_copied` |
-| WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts`, `rename_lookup_unavailable`, `rejected_save_failed` |
+| WARNING | `fetch_failed`, `warning_check_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts`, `rename_lookup_unavailable`, `rejected_save_failed` |
 | ERROR | `data_rejected`, `payload_rejected`, `storage_lock_lost`, `alert_failed` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,

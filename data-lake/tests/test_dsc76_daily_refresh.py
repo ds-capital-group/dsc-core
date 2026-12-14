@@ -29,6 +29,7 @@ import pandas as pd
 import pytest
 from corporate_action_fixtures import FakeHttp, record
 from evidence_fixtures import evidence, fact
+from nse_calendar_fixtures import master_json
 from nse_equity_fixtures import (
     ACME,
     BETA,
@@ -40,10 +41,14 @@ from nse_equity_fixtures import (
     serve_session,
     url_of,
 )
+from quant_readiness_fixtures import ReadOnlyStorage
 
 from dsc_datalake import HistoryUnavailableError, SourceError, TemporarySourceError
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
+from dsc_datalake.datasets.symbol_lineage import nse_symbol_changes
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
+from dsc_datalake.sources.nse_exchange_calendar import master_url
+from dsc_datalake.sources.nse_security_master import NSE_FILES, NseSymbolChangeSource
 
 FRI, MON, TUE, HOLIDAY, THU, NEXT_FRI = (f"2025-02-{d}" for d in (21, 24, 25, 26, 27, 28))
 SESSIONS = [FRI, MON, TUE, THU, NEXT_FRI]
@@ -439,3 +444,154 @@ def test_a_damaged_archive_fails_instead_of_hanging(job, make_lake):
         job.lake().get_equity_prices(
             SYMBOLS, FRI, FRI, adjust="split_adjusted", snapshot_id=first.snapshot_id
         )
+
+
+# ----- Ready only when every stock's newest facts are good -----
+
+
+def refresh(job, symbols, **options):
+    return api().refresh_daily(
+        job.lake(), symbols, alert=job.alerts.append, retry_wait_seconds=0, start=FRI, **options
+    )
+
+
+def test_a_later_failed_run_for_one_stock_blocks_the_group(job):
+    assert job.run(TUE).ready
+    serve_actions(job.http, "ACME", record("Demerger", "25-Feb-2025", isin=ACME))
+    job.at(HOLIDAY, 9)  # a new day, so the list is read again
+    assert not refresh(job, ["ACME"]).ready
+    assert job.blocked()
+    api().require_ready(job.lake(), ["BETA"])  # the failure says nothing about BETA
+
+
+def test_a_later_good_run_for_one_stock_does_not_block_the_group(job):
+    job.run(TUE)
+    assert refresh(job, ["ACME"]).ready and not job.blocked()
+
+
+def test_an_action_list_read_before_the_session_ended_is_read_again(job):
+    job.at(TUE, 9)
+    job.lake().get_corporate_action_ledger(SYMBOLS)
+    serve_actions(job.http, "ACME", record("Demerger", "25-Feb-2025", isin=ACME))
+    status = job.run(TUE)
+    assert not status.ready and any("ACME" in p and "demerger" in p for p in status.problems)
+
+
+def test_history_under_an_old_symbol_is_not_ready(job):
+    for day in (FRI, MON):
+        serve(job.http, day, acme=("OLDACME", ACME))
+    changes = (
+        b"NAME OF THE COMPANY,OLD SYMBOL,NEW SYMBOL,EFFECTIVE DATE\n"
+        b"Acme Limited,OLDACME,ACME,25-FEB-2025\n"
+    )
+    names = b"SYMBOL,OLD NAME OF THE COMPANY,NEW NAME OF THE COMPANY,EFFECTIVE DATE\n"
+    plain = job.lake
+
+    def with_renames():
+        lake = plain()
+        source = NseSymbolChangeSource(clock=job.clock, first_retry_wait_seconds=0)
+        source._download = {
+            NSE_FILES["symbol_changes"]: changes,
+            NSE_FILES["name_changes"]: names,
+        }.__getitem__
+        lake.add_dataset(nse_symbol_changes, source)
+        return lake
+
+    job.lake = with_renames
+    status = job.run(TUE)
+    assert not status.ready and any("OLDACME" in p for p in status.problems), status.problems
+
+
+def without_acme(job, day):
+    rows = [bar("BETA", 50.0, isin=BETA), *(bar(s, 10.0, isin=i) for s, i in FILLERS)]
+    serve_session(job.http, day, rows)
+
+
+def test_days_without_a_trade_are_recorded_but_do_not_block(job):
+    without_acme(job, MON)
+    status = job.run(TUE)
+    assert status.ready and any("ACME" in w and TUE in w for w in status.warnings)
+    assert any("ACME" in a for a in job.alerts)
+    later = job.run(THU)
+    assert later.warnings and len(job.alerts) == 1  # recorded again, alerted once
+
+
+def test_a_possible_missed_bonus_is_alerted(make_lake, clock):
+    job = Job(make_lake, clock, reviewed=False)
+    rows = [bar("ACME", 50.0, prev=100.0), bar("BETA", 50.0, isin=BETA)]
+    serve_session(job.http, TUE, rows + [bar(s, 10.0, isin=i) for s, i in FILLERS])
+    status = job.run(TUE)
+    assert status.ready and any("ACME" in w for w in status.warnings)
+    assert any("ACME" in a and "corporate action" in a for a in job.alerts)
+
+
+def test_known_coverage_problems_block(job, monkeypatch):
+    """Nothing reads `flag`ged rows but the refresh, so it must look at their reasons itself."""
+    from dsc_datalake.daily_refresh import BLOCKING_REASONS
+
+    plain = job.lake
+    for reason in BLOCKING_REASONS:
+
+        def flagged(reason=reason):
+            lake = plain()
+            read = lake.get_equity_prices
+
+            def prices(*args, **options):
+                frame = read(*args, **options)
+                if options.get("on_unverified_coverage") == "flag":
+                    frame[["action_coverage", "coverage_reason"]] = ["unverified", f"{reason}:x"]
+                return frame
+
+            monkeypatch.setattr(lake, "get_equity_prices", prices)
+            return lake
+
+        job.lake = flagged
+        status = job.run(TUE)
+        assert not status.ready and any(reason in p for p in status.problems)
+
+
+# ----- A forecast that can only read the lake -----
+
+
+@pytest.mark.parametrize(
+    ("day", "hour", "blocked"),
+    [
+        (TUE, 23, False),
+        (HOLIDAY, 8, False),  # the morning after, before any new run
+        (HOLIDAY, 20, True),  # nothing stored shows that it was a holiday
+        (THU, 8, True),
+    ],
+)
+def test_a_read_only_forecast_is_ready_until_a_new_session_could_have_ended(
+    job, day, hour, blocked
+):
+    job.run(TUE)
+    job.at(day, hour)
+    plain = job.lake
+
+    def read_only():
+        lake = plain()
+        lake._cache.storage = ReadOnlyStorage(lake._cache.storage)
+        lake._cache.revisions.storage = lake._cache.storage
+        return lake
+
+    job.lake = read_only
+    assert job.blocked() is blocked
+
+
+@pytest.mark.parametrize("reviewed", [True, False])
+def test_dates_after_the_calendar_review_can_be_ready(make_lake, clock, reviewed):
+    job = Job(make_lake, clock, reviewed=reviewed)
+    files = CalendarFiles()
+    for kind in ("trading", "clearing"):
+        files.payloads[master_url(kind, 2026)] = master_json([("25-Dec-2026", "Christmas")])
+    job.lake = lambda: equity_lake(
+        make_lake, clock, job.http, files, listing=job.listing, equity_evidence=evidence()
+    )
+    for day in ("2026-12-11", "2026-12-14"):
+        serve(job.http, day)
+    job.at("2026-12-14")
+    status = api().refresh_daily(
+        job.lake(), SYMBOLS, start="2026-12-11", alert=job.alerts.append, retry_wait_seconds=0
+    )
+    assert status.ready, status.problems

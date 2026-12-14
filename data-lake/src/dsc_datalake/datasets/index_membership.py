@@ -3,8 +3,9 @@
 `historical_universe` is append-only. One row is one membership interval `[effective_from,
 effective_to)` as one notice stated it; a null `effective_to` means no end was announced. Ending a
 membership appends the same interval again with `effective_to` set and its own `announced_at` and
-`available_at`, so the older row still says what was known before. The first verified list of an
-index has `reason="baseline"`, and nothing can be said about any earlier date.
+`available_at`, so the older row still says what was known before. A wrong start date is withdrawn
+the same way, with `effective_to` equal to `effective_from`, next to the right one. The first
+verified list of an index has `reason="baseline"`, and nothing can be said about any earlier date.
 
 There is no verified source of this history yet (DSC-29), so the dataset is not built into the
 lake: callers supply `events`. Never fill it from today's constituents.
@@ -46,6 +47,7 @@ def check_membership(frame: pd.DataFrame) -> list[Problem]:
     if reversed_.any():
         problems.append(Problem("index membership ends before it starts", True, frame[reversed_]))
     rows = _latest(frame).sort_values(INTERVAL)
+    rows = rows[rows["effective_to"].isna() | (rows["effective_to"] > rows["effective_from"])]
     previous_end = rows.groupby(["index_id", "instrument_id"])["effective_to"].shift()
     repeated = rows.duplicated(["index_id", "instrument_id"])
     overlaps = repeated & (previous_end.isna() | (rows["effective_from"] < previous_end))

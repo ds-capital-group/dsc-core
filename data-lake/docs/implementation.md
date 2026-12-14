@@ -1746,7 +1746,17 @@ you make a choice a future reader might otherwise undo.
     `unverified` rows too. The default `on_unverified_coverage="warn"` returns
     `exchange_ledger_only` rows labelled, with a warning, and still raises for `unverified`
     ones. `"raise"` keeps the strict gate of decisions 92 and 93. No evidence was approved to
-    get here, and the owner may still choose to raise by default with a first approved set.
+    get here. A skipped action list is `unverified`: its prices were never adjusted.
+128. **Prices can show that an unreviewed weekend was closed, but never verify it.** The
+    reviewed circular window is 2019 to 19-Oct-2026, so every other weekend was
+    `unverified_session` and default reads raised for most of history. An unchanged previous
+    close is evidence that nothing traded, per stock (`weekends_closed_by_price`); it only
+    lifts the row to `exchange_ledger_only`, because a session at an unchanged price looks the same.
+129. **An unlisted bonus gets a warning, not a block.** On 102 applied split and bonus dates
+    in the lake NSE restated the previous close on none, and a bonus keeps its ISIN, so it
+    can't be told from a crash. `unlisted_gaps` marks moves of 25% or more for a person.
+130. **Checks made only to warn never fail a read.** Any error is logged as
+    `warning_check_failed`, and the warning says that the check couldn't be made.
 
 ## Pilot preflight
 

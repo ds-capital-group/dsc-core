@@ -162,3 +162,23 @@ def test_the_dataset_keeps_every_field_the_ticket_asks_for():
 def test_index_membership_is_a_built_in_dataset(tmp_path):
     ticket = {e.dataset_id for e in load_registry().values() if e.issue == "DSC-29"}
     assert ticket <= set(DataLake(root=tmp_path).list_datasets()["dataset"])
+
+
+def test_a_corrected_start_date_replaces_the_wrong_one():
+    wrong, right = "2024-09-10", "2024-09-03"
+    fixed = events(
+        event("F", wrong, public="2024-08-01"),
+        event("F", wrong, wrong, public="2024-08-20", reason="corrected"),
+        event("F", right, public="2024-08-20", reason="corrected"),
+    )
+    assert "F" in names("2024-09-05", frame=fixed)
+    assert "F" not in names("2024-09-05", frame=fixed, known_at="2024-08-10T00:00Z")
+
+
+def test_known_at_uses_publication_not_announcement():
+    """A notice dated the 1st that reached the public on the 5th wasn't known on the 3rd."""
+    late = event("F", "2024-08-02", public="2024-08-01")
+    late["available_at"] = pd.Timestamp("2024-08-05 18:00", tz="Asia/Kolkata").tz_convert("UTC")
+    frame = events(late)
+    assert "F" not in names("2024-08-02", frame=frame, known_at="2024-08-03T00:00Z")
+    assert "F" in names("2024-08-02", frame=frame, known_at="2024-08-06T00:00Z")
