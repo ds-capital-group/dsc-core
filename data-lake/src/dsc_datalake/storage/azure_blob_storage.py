@@ -54,6 +54,10 @@ class AzureStorageError(OSError):
     """Azure Blob Storage refused or failed a request (other than "not found")."""
 
 
+class AzurePermissionError(AzureStorageError, PermissionError):
+    """The credential is valid but isn't allowed to do this, e.g. a write with a read-only SAS."""
+
+
 class LockLostError(AzureStorageError):
     """A held lock's lease couldn't be renewed, so another process may have taken the lock."""
 
@@ -141,7 +145,8 @@ class AzureBlobStorage(Storage):
         except HttpResponseError as error:
             raise StorageConfigError(
                 f"Azure refused to list {self!r} ({error.status_code} {error.error_code}); "
-                "the credentials need read, add, create, write, delete and list permissions"
+                "the credentials need at least read and list permissions (plus add, create, "
+                "write and delete to fill the lake)"
             ) from error
         except AzureError as error:
             raise StorageConfigError(f"Couldn't reach Azure for {self!r}: {error}") from error
@@ -264,9 +269,7 @@ class _LeaseLock:
                 continue
             except HttpResponseError as error:
                 if error.status_code != 409:
-                    raise AzureStorageError(
-                        f"Couldn't lock {self.blob.blob_name}: {error}"
-                    ) from error
+                    raise _storage_error(f"Couldn't lock {self.blob.blob_name}", error) from error
             except AzureError as error:
                 raise AzureStorageError(f"Couldn't lock {self.blob.blob_name}: {error}") from error
             if time.monotonic() >= deadline:
@@ -300,7 +303,7 @@ class _LeaseLock:
                 # A concurrent worker created and leased the blob after our acquire got
                 # a 404. It exists; retry acquisition and wait for that holder normally.
                 return
-            raise AzureStorageError(f"Couldn't create {self.blob.blob_name}: {error}") from error
+            raise _storage_error(f"Couldn't create {self.blob.blob_name}", error) from error
         except AzureError as error:
             raise AzureStorageError(f"Couldn't create {self.blob.blob_name}: {error}") from error
 
@@ -334,7 +337,23 @@ def _azure_errors(path: str) -> Iterator[None]:
     except ResourceNotFoundError as error:
         raise FileNotFoundError(f"No such file in Azure storage: {path}") from error
     except AzureError as error:
-        raise AzureStorageError(f"Azure storage failed for {path}: {error}") from error
+        raise _storage_error(f"Azure storage failed for {path}", error) from error
+
+
+_NOT_PERMITTED = frozenset({"AuthorizationPermissionMismatch", "InsufficientAccountPermissions"})
+"""403 codes that mean "this credential may not do that". Other 403s (an expired SAS, a wrong
+signature, a firewall) are ordinary failures and must not look like read-only access."""
+
+
+def _storage_error(what: str, error: AzureError) -> AzureStorageError:
+    refused = getattr(error, "status_code", None) == 403
+    code = getattr(error, "error_code", None)
+    kind = (
+        AzurePermissionError
+        if refused and str(getattr(code, "value", code)) in _NOT_PERMITTED
+        else AzureStorageError
+    )
+    return kind(f"{what}: {error}")
 
 
 def _marks_folder(metadata) -> bool:

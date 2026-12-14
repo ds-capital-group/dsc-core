@@ -65,7 +65,7 @@ DSC_DATALAKE_AZURE_CONTAINER=dsc-lake
 DSC_DATALAKE_AZURE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...
 # or, instead of the connection string, the account URL and a key or a SAS token:
 # DSC_DATALAKE_AZURE_ACCOUNT_URL=https://<account>.blob.core.windows.net
-# DSC_DATALAKE_AZURE_SAS_TOKEN=sv=...   (read, add, create, write, delete and list)
+# DSC_DATALAKE_AZURE_SAS_TOKEN=sv=...   (which permissions: see below)
 # DSC_DATALAKE_AZURE_PREFIX=research    (optional folder, so lakes can share a container)
 ```
 
@@ -83,14 +83,29 @@ storage a lake uses:
 The lake never falls back to the folder when Azure settings are present but unusable (a missing
 container, a refused key, an unreachable account, the SDK not installed): writing there would
 quietly start a second copy of the lake. It also never creates the container, so a typo in its
-name fails instead of starting an empty lake. A SAS token needs read, add, create, write, delete
-and list permissions on the container. Accounts with a hierarchical namespace (Data Lake
+name fails instead of starting an empty lake. A SAS token that fills the lake needs read, add,
+create, write, delete and list permissions on the container. Accounts with a hierarchical namespace (Data Lake
 Storage Gen2) work too.
 
 The lake keeps the same files and folders in the container (under the prefix) as on disk, and
 everything else behaves the same: several programs and machines can share one container, and
 two asking for the same missing item cause one fetch. Locks are blob leases that free
 themselves within a minute if a program dies holding one.
+
+**Read-only access, for research.** Give people who only read the lake a container SAS token with
+**read and list** only, set with `DSC_DATALAKE_AZURE_ACCOUNT_URL`, `..._CONTAINER` and
+`..._SAS_TOKEN` (no connection string, which would win and can write). Whoever owns the storage
+account creates the token and sets its expiry. With it:
+
+- Every read of stored data works: `cache="offline"`, `cache="normal"` when everything asked for
+  is stored, `snapshot_id=...`, `as_of=...`, `history`, `receipts` and `summary`. Use
+  `cache="offline"` for research, so a missing day is a `CacheMissError` and not an attempt to
+  fetch.
+- Anything that must change the lake raises `ReadOnlyLakeError` (a `PermissionError`) before
+  anything is downloaded: a read that has to fetch, `refresh`, `delete`, `prune` and `snapshot`.
+  It names the dataset and key. Ask someone with write access to make the pin and share its ID.
+- An expired or wrong token is not reported as read-only. It stays an `AzureStorageError`, or a
+  `StorageConfigError` when the lake is made.
 
 Each stored file is a network request, so reads are slower than from disk. Measured from India
 against an Azure Blob Storage test container, as the median of five runs:
@@ -310,6 +325,21 @@ write or `prune`; expired versions are still inaccessible through the query API.
 **Upgrading:** restart notebook kernels and other clients together before writing to an upgraded
 cache. Old library processes do not understand group manifests and must not share the data root
 with the new writer. Legacy caches are adopted automatically; do not hand-edit their files.
+
+**Which versions can share a lake.** `dsc_datalake.__version__` says which one you have.
+
+| Version | Exchange calendar it stores | Reads a calendar stored by |
+| --- | --- | --- |
+| 0.4.0 | parser version 2 | Every row of this table |
+| 0.3.0 from before 30-Nov-2026 | no parser version | Only itself |
+| 0.3.0 from 30-Nov-2026 on | parser version 2 | Itself and 0.4.0 |
+
+Both 0.3.0 builds carry the same number, so upgrade everyone to 0.4.0. Upgrade the readers before
+the program that fills the lake: once 0.4.0 (or the later 0.3.0) writes the calendar, the earlier
+0.3.0 treats it as not stored. Offline, that build then reports market holidays as missing
+sessions; online, it replaces the calendar with its own form. 0.4.0 refuses an older calendar
+only if its reviewed evidence differs, or if a stored year shows no holiday at all (the older
+parser could store an empty NSE list as "no holidays"); the next online read fetches it again.
 
 **Knowledge time is conservative.** A version is usable historically only after its local commit
 and receipt time, and no earlier than a verified provider publication timestamp if supplied.
@@ -2272,6 +2302,7 @@ All of these can be imported from `dsc_datalake`.
 | `ValueError` / `KeyError` / `TypeError` | The call itself is wrong: an unknown dataset, a bad symbol, missing dates, an unknown option. |
 | `StorageConfigError` | Making a lake: the storage settings are incomplete or wrong (including a malformed connection string), the `.env` file named by `DSC_DATALAKE_ENV_FILE` doesn't exist, or the Azure container can't be used (missing, refused credentials, unreachable, SDK not installed). The message names the setting. A `ValueError`; nothing is written anywhere. |
 | `FileExistsError` | `copy_storage` into a storage that already holds lake files, without `overwrite=True`. |
+| `ReadOnlyLakeError` | The call has to change the lake (fetch, `refresh`, `delete`, `prune` or `snapshot`), but the storage credential can only read. Names the dataset and key. A `PermissionError`. |
 | `AzureStorageError` | Azure refused or failed a storage request while the lake was working. An `OSError`, like a disk error with local storage. |
 | `LockLostError` | An `AzureStorageError`: a held lock's lease couldn't be renewed, so another program may have written the same item at the same time. Raised when the work under the lock finishes; check that item. |
 

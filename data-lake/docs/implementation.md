@@ -119,8 +119,10 @@ from interrupted staging is not part of history and cannot be selected by `as_of
 
 Current readers resolve one manifest for the whole group. No data files are overwritten. A
 reader racing two commits can lose a version to retention; unlocked live reads retry when the
-head changes. Historical/related reads take the key lock and either read the requested retained
-revision or raise `HistoryUnavailableError`. They never silently substitute the latest revision.
+head changes. Historical/related reads take no lock either, so they work with a read-only
+credential. `RevisionStore.read_retained` resolves the revision again if one of its files
+disappears: an expired revision then raises `HistoryUnavailableError`, while a file missing from
+a revision that is still retained raises `DataIntegrityError`. They never silently substitute the latest revision.
 Hash mismatches raise `DataIntegrityError`. Snapshot capture locks all keys in sorted folder-name
 order, then writes one immutable pin referencing their group revisions. It does not copy data.
 
@@ -302,7 +304,10 @@ failure as truth and never ask again.
   stale CDN copy, so the lake reports `incomplete_download` (a failed status, kept apart from
   `fetch_failed` and `invalid_file`) and the next run tries again.
 - `Source.settings()` returns anything that changes the values a source returns; it's stored in
-  the entry so changing it invalidates old data.
+  the entry so changing it invalidates old data. `Source.accepts_settings(stored)` decides
+  whether an entry can be read; the default is exact equality. Override it only for a listed
+  older form whose rows are known to equal today's, and use `accepts_older_rows` to refuse rows
+  the older form could have got wrong.
 
 ### Yahoo Finance specifics
 
@@ -430,7 +435,12 @@ listing, weekend, annual-list conflict, regular weekday. What goes wrong without
   An empty clearing segment is omitted, so its weekday settlement status stays unknown;
   returning an empty dictionary for that segment would assert no settlement holidays.
   `NseExchangeCalendarSource.settings()["parser_version"] = 2` invalidates current coverage
-  from the older parser. Historical reads still reproduce their selected calendar; they do
+  from the older parser, with one exception: `accepts_settings` also reads the same settings
+  without `parser_version` (DSC-66). Parser 2 only added the two empty-list rules above, so rows
+  from nonempty lists are identical. `accepts_older_rows` refuses the entry if any stored year
+  and segment has no trading holiday, or no settlement holiday, because that is what an empty
+  list looked like. A stored part of a year without a holiday is refused too, and fetched again.
+  Bumping `parser_version` again ends the exception until it is reviewed. Historical reads still reproduce their selected calendar; they do
   not retroactively repair an older source response.
 - The trading master listed the 02-Mar-2024 Saturday live session as a holiday, and omits some
   Muhurat weekdays entirely (01-Nov-2024 and seven earlier years). Session-like descriptions
@@ -1096,6 +1106,10 @@ malformed credentials, or an unreachable account. Secrets are `repr=False` field
   works without a rename. `write_table` serialises to bytes first.
 - **Errors.** `_azure_errors` turns `ResourceNotFoundError` into `FileNotFoundError` and every
   other `AzureError` into `AzureStorageError(OSError)`, so the cache's handling is unchanged.
+  A 403 whose code says the credential lacks the permission is `AzurePermissionError`, also a
+  `PermissionError`, as a read-only disk raises. Other 403s (expired or badly signed SAS,
+  firewall) stay plain `AzureStorageError`. `Cache._lock` turns a `PermissionError` on taking
+  the lock into `ReadOnlyLakeError`, which is why every write must take the lock first.
 - **Listing.** `walk_blobs` with a `/` delimiter. With a hierarchical namespace (Data Lake
   Storage Gen2) folders are blobs themselves, marked `hdi_isfolder=true`; they're listed as
   folders, as an empty folder is on disk, never as files. A folder can't be deleted before its

@@ -1741,6 +1741,11 @@ class DataLake:
             except CacheMissError as error:
                 record["file_status"] = NOT_STORED if required else UNKNOWN_NOT_STORED
                 record["detail"] = "not stored; cache='offline' never fetches"
+                if status == "calendar_unavailable":
+                    record["detail"] += (
+                        "; the exchange calendar isn't usable from storage either, so this may "
+                        "be a market holiday"
+                    )
                 return record, None, error
             except HistoryUnavailableError as error:
                 # A key with any stored history had, or may have had, a file the read can't

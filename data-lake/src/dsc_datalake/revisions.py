@@ -95,6 +95,22 @@ class RevisionStore:
             )
         return None
 
+    def read_retained[T](self, folder: str, load: Callable[[dict], T], **selector) -> T:
+        """`load(document)` for one retained revision, without a lock.
+
+        Committed files never change, so the only race is two newer commits expiring the
+        revision mid-read. Resolving again then raises HistoryUnavailableError. A file missing
+        while its revision is still retained is damage, not a race.
+        """
+        while True:
+            document = self.resolve(folder, **selector)
+            try:
+                return load(document)
+            except FileNotFoundError as error:
+                retained = {d["revision_id"] for d in self.retained(folder)}
+                if document["revision_id"] in retained:
+                    raise DataIntegrityError("A retained version is missing a data file") from error
+
     def publish(
         self,
         folder: str,

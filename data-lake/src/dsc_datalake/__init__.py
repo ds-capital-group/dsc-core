@@ -1,6 +1,6 @@
 """dsc_datalake: ask for data and get it from storage, fetching only what's missing."""
 
-from dsc_datalake.cache import CacheMissError, FetchFailedError
+from dsc_datalake.cache import CacheMissError, FetchFailedError, ReadOnlyLakeError
 from dsc_datalake.checks import DataCheckError, Problem
 from dsc_datalake.data_lake import DataLake, to_wide
 from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
@@ -86,7 +86,7 @@ from dsc_datalake.sources.source import (
 from dsc_datalake.storage import LocalStorage, Storage, copy_storage
 from dsc_datalake.temporal import SessionEvidenceConflictError, SourceAvailabilityUnknownError
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "kalshi_id",
@@ -157,6 +157,7 @@ __all__ = [
     "HistoryUnavailableError",
     "Dataset",
     "FetchFailedError",
+    "ReadOnlyLakeError",
     "FetchRequest",
     "FetchResult",
     "Problem",
