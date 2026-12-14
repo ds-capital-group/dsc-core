@@ -1,0 +1,389 @@
+"""The daily production refresh: fill the lake, check it, and say whether forecasts may run.
+
+This module only does the work when called. It schedules nothing, and NSE's terms restrict
+automated collection, so don't put it on a schedule before DSC-75 settles the usage rights.
+
+- `refresh_daily` fetches what's missing up to the latest finished session, checks it, keeps
+  the inputs and records the run. Data problems are returned and alerted, never raised.
+- `require_ready` is what a forecast calls first; it raises `NotReadyError` unless the newest
+  run for the latest finished session was ready. Anything it can't establish blocks.
+- `check_refresh_ran` is called by something other than the job, because a job that never
+  started can't report itself.
+
+Runs are `_daily_refresh/<number>.json`, written under one lock and never changed.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from datetime import date, timedelta
+
+import pandas as pd
+
+from dsc_datalake.cache import CacheMissError, FetchFailedError
+from dsc_datalake.data_lake import DataLake, _session_final
+from dsc_datalake.datasets.indian_stocks import clean_symbol
+from dsc_datalake.datasets.nse_bhavcopy import NSE_CM_BHAVCOPY
+from dsc_datalake.date_ranges import to_date
+from dsc_datalake.revisions import HistoryUnavailableError
+from dsc_datalake.sources import nse_calendar_evidence
+from dsc_datalake.sources.source import TemporarySourceError
+
+logger = logging.getLogger("dsc_datalake")
+
+RUNS_FOLDER = "_daily_refresh"
+LOOK_BACK = timedelta(days=14)
+"""How far back the latest finished session is looked for; longer than any NSE closure."""
+ATTEMPTS = 3
+"""Tries per session file after a temporary failure, on top of the source's own retries."""
+ROW_COUNT_RANGE = (0.7, 1.3)
+"""A session file is unusual when its rows, over the median of the sessions before it, fall
+outside this. Wide on purpose: it catches truncated or doubled files, not listings."""
+ROW_COUNT_SESSIONS = 20
+"""How many of the newest sessions the row-count check reads."""
+REVIEW_WARNING = timedelta(days=14)
+"""Warn this long before the reviewed NSE circular window ends."""
+BLOCKING_REASONS = ("unresolved_factor", "unverified_session", "identity_unresolved")
+"""Coverage reasons that name a known problem. Merely unreviewed coverage is reported in
+`unreviewed_symbols` and doesn't block."""
+
+
+class NotReadyError(RuntimeError):
+    """The latest finished session has no ready refresh, so a forecast must not run."""
+
+
+@dataclass(frozen=True)
+class RefreshStatus:
+    """One recorded run."""
+
+    session: str | None
+    """The latest finished session, or None when the calendar couldn't be read."""
+    ready: bool
+    problems: list[str]
+    snapshot_id: str | None
+    """Pin of the inputs of a ready run, for `get_equity_prices(..., snapshot_id=...)` with
+    `adjust=convention`. Unlike other pins, its data is kept after newer versions arrive."""
+    symbols: list[str]
+    unreviewed_symbols: list[str]
+    """Stocks whose corporate actions rest on NSE's list alone (no approved coverage)."""
+    start: str
+    convention: str
+    started_at: str
+    finished_at: str
+
+
+def refresh_daily(
+    lake: DataLake,
+    symbols: str | Iterable[str],
+    *,
+    start: str | date,
+    alert: Callable[[str], object],
+    convention: str = "split_adjusted",
+    retry_wait_seconds: float = 30,
+    row_count_range: tuple[float, float] = ROW_COUNT_RANGE,
+) -> RefreshStatus:
+    """Bring `start` to the latest finished session up to date for `symbols`, and record it.
+
+    `alert` gets one line of text per problem. Rerunning is safe: stored files aren't fetched
+    again. Runs take turns on a lock. Only a storage failure, which leaves nothing to record
+    the run in, is raised, after an alert.
+    """
+    tickers, first = _tickers(symbols), to_date(start)
+    if convention == "none":
+        raise ValueError("convention must be an adjusted one; raw prices need no readiness run")
+    storage = lake._cache.storage
+    try:
+        with storage.lock(RUNS_FOLDER):
+            started = lake._clock().isoformat()
+            session, problems, unreviewed, pin = None, [], [], None
+            try:
+                sessions = _finished_sessions(lake, first, cache="normal")
+                if not sessions:
+                    raise LookupError(f"no finished session since {first}")
+                session = sessions[-1]
+            except Exception as error:
+                problems.append(f"calendar: {_line(error)}")
+            else:
+                problems += _fill_sessions(lake, sessions, retry_wait_seconds)
+                problems += _unusual_row_counts(lake, sessions, row_count_range)
+                if not problems:
+                    found, unreviewed = _check_prices(lake, tickers, first, session, convention)
+                    problems += found
+                if not problems:
+                    try:
+                        pin = _keep_inputs(lake, tickers, first, session, convention)
+                    except Exception as error:
+                        problems.append(f"{session}: inputs couldn't be kept: {_line(error)}")
+            status = RefreshStatus(
+                session=str(session) if session else None,
+                ready=not problems,
+                problems=problems,
+                snapshot_id=pin,
+                symbols=tickers,
+                unreviewed_symbols=unreviewed,
+                start=str(first),
+                convention=convention,
+                started_at=started,
+                finished_at=lake._clock().isoformat(),
+            )
+            number = max(_run_numbers(storage), default=0) + 1
+            storage.write_json(_run_path(number), asdict(status))
+    except Exception as error:
+        alert(f"Daily refresh failed before it could be recorded: {_line(error)}")
+        raise
+    _send(alert, [*(f"Daily refresh: {p}" for p in problems), *_review_warning(lake)])
+    return status
+
+
+def require_ready(lake: DataLake, symbols: str | Iterable[str]) -> RefreshStatus:
+    """The ready run a forecast of `symbols` may use now, else NotReadyError."""
+    tickers = _tickers(symbols)
+    try:
+        session = _latest_session(lake)
+    except Exception as error:
+        raise NotReadyError(f"The latest session can't be established: {_line(error)}") from error
+    run = _newest_run(lake, session, tickers)
+    if run is None:
+        raise NotReadyError(f"No refresh of {', '.join(tickers)} is recorded for {session}")
+    if not run.ready:
+        raise NotReadyError(f"The refresh for {session} isn't ready: {'; '.join(run.problems)}")
+    return run
+
+
+def check_refresh_ran(
+    lake: DataLake, symbols: str | Iterable[str], *, alert: Callable[[str], object]
+) -> None:
+    """Alert when no run is recorded for the latest finished session. Call it after the run
+    is due. A run that failed has already alerted."""
+    tickers = _tickers(symbols)
+    try:
+        session = _latest_session(lake)
+    except Exception as error:
+        alert(f"Daily refresh check: the latest session can't be established: {_line(error)}")
+        return
+    if _newest_run(lake, session, tickers) is None:
+        alert(f"Daily refresh: no run of {', '.join(tickers)} is recorded for {session}")
+
+
+def refresh_history(lake: DataLake) -> pd.DataFrame:
+    """One row per recorded run, oldest first."""
+    storage = lake._cache.storage
+    runs = [storage.read_json(_run_path(number)) for number in _run_numbers(storage)]
+    frame = pd.DataFrame(runs, columns=list(RefreshStatus.__dataclass_fields__))
+    frame["session"] = pd.to_datetime(frame["session"])
+    for column in ("started_at", "finished_at"):
+        frame[column] = pd.to_datetime(frame[column], utc=True, format="ISO8601")
+    return frame
+
+
+# ----- Sessions -----
+
+
+def _finished_sessions(lake: DataLake, first: date, *, cache: str) -> list[date]:
+    """Sessions from `first` whose file is final now. A weekday the calendar can't vouch for
+    counts as a session, so it is looked for rather than skipped."""
+    dataset, _ = lake._find(NSE_CM_BHAVCOPY)
+    now = lake._clock()
+    today = now.astimezone(dataset.timezone).date()
+    if first > today:
+        return []
+    calendar = lake.get_exchange_calendar(first, today, segments="CM", cache=cache)
+    found = []
+    for row in calendar.itertuples():
+        day, status = row.session_date.date(), row.trading_status
+        if status == "closed" or (status != "open" and day.weekday() >= 5):
+            continue
+        if day < today or _session_final(now, status, row.close_utc):
+            found.append(day)
+    return sorted(found)
+
+
+def _latest_session(lake: DataLake) -> date:
+    """Read from what's stored when that reaches today, so a read-only forecast can ask."""
+    dataset, _ = lake._find(NSE_CM_BHAVCOPY)
+    first = lake._clock().astimezone(dataset.timezone).date() - LOOK_BACK
+    try:
+        sessions = _finished_sessions(lake, first, cache="offline")
+    except CacheMissError:
+        sessions = _finished_sessions(lake, first, cache="normal")
+    if not sessions:
+        raise LookupError(f"the calendar shows no finished session since {first}")
+    return sessions[-1]
+
+
+# ----- Filling and checking -----
+
+
+def _fill_sessions(lake: DataLake, sessions: list[date], wait: float) -> list[str]:
+    stored = set(lake._stored_keys(NSE_CM_BHAVCOPY, sessions[0], sessions[-1]))
+    problems = []
+    for day in sessions:
+        if day.isoformat() in stored:
+            continue
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                lake.get_bhavcopy(day)
+                break
+            except Exception as error:
+                if attempt < ATTEMPTS and _is_temporary(error):
+                    time.sleep(wait)
+                    continue
+                problems.append(f"{day}: session file unavailable: {_line(error)}")
+                break
+    return problems
+
+
+def _is_temporary(error: Exception) -> bool:
+    causes = error.failures.values() if isinstance(error, FetchFailedError) else [error]
+    return all(isinstance(cause, TemporarySourceError) for cause in causes)
+
+
+def _unusual_row_counts(
+    lake: DataLake, sessions: list[date], allowed: tuple[float, float]
+) -> list[str]:
+    """Compare the newest session with the ones before it."""
+    counts = []
+    for day in sessions[-ROW_COUNT_SESSIONS - 1 :]:
+        try:
+            counts.append(len(lake.get_bhavcopy(day, cache="offline")))
+        except CacheMissError:
+            continue  # already reported as unavailable
+        except Exception as error:
+            return [f"{day}: stored session file can't be read: {_line(error)}"]
+    if len(counts) < 2:
+        return []
+    usual = pd.Series(counts[:-1]).median()
+    if allowed[0] * usual <= counts[-1] <= allowed[1] * usual:
+        return []
+    return [f"{sessions[-1]}: unusual row count {counts[-1]}; recent sessions have {usual:g}"]
+
+
+def _check_prices(
+    lake: DataLake, tickers: list[str], first: date, session: date, convention: str
+) -> tuple[list[str], list[str]]:
+    """(problems, stocks with unreviewed coverage), observing each action list on the way."""
+
+    def read(names):
+        return lake.get_equity_prices(
+            names, first, session, adjust=convention, on_unverified_coverage="flag"
+        )
+
+    problems, frames = [], []
+    try:
+        frames.append(read(tickers))
+    except Exception:
+        # One bad stock fails the joint read, so ask for each to name it.
+        for ticker in tickers:
+            try:
+                frames.append(read([ticker]))
+            except Exception as error:
+                problems.append(f"{ticker}: {_line(error)}")
+    failed = {p.split(":", 1)[0] for p in problems}
+    bars = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    unreviewed = []
+    for ticker in tickers:
+        if ticker in failed:
+            continue
+        mine = bars[bars["query"] == ticker]
+        if mine.empty or mine["date"].max().date() != session:
+            problems.append(f"{ticker}: no row on {session} (renamed, suspended or untraded)")
+            continue
+        reasons = mine["coverage_reason"].dropna().astype(str)
+        known = reasons[reasons.str.startswith(BLOCKING_REASONS)]
+        if mine["continuity_break"].any() or not known.empty:
+            why = known.iloc[0] if not known.empty else "continuity_break"
+            problems.append(f"{ticker}: adjusted prices can't be trusted ({why})")
+        elif mine["action_coverage"].ne("verified").any():
+            unreviewed.append(ticker)
+    return problems, unreviewed
+
+
+def _keep_inputs(
+    lake: DataLake, tickers: list[str], first: date, session: date, convention: str
+) -> str:
+    """Pin what the run used and copy it out of reach of the two-version retention."""
+    pin = lake.snapshot_adjusted_equity_prices(tickers, first, session, convention=convention)
+    parts, waiting = {}, [pin]
+    while waiting:
+        document = lake._cache.snapshot_info(waiting.pop())
+        waiting += [p for p in document.get("components", {}).values() if p]
+        for part in document["selection"]:
+            parts[part["folder"], part["revision_id"]] = None
+    if not parts:
+        raise HistoryUnavailableError(f"Pin {pin} names no stored data")
+    with ThreadPoolExecutor(max_workers=lake.settings.max_parallel_fetches) as pool:
+        list(pool.map(lambda part: lake._cache.revisions.archive(*part), parts))
+    return pin
+
+
+# ----- Run records and alerts -----
+
+
+def _run_numbers(storage) -> list[int]:
+    names = (name.removesuffix(".json") for name in storage.list_files(RUNS_FOLDER))
+    return sorted(int(name) for name in names if name.isdigit())
+
+
+def _run_path(number: int) -> str:
+    return f"{RUNS_FOLDER}/{number:08d}.json"
+
+
+def _newest_run(lake: DataLake, session: date, tickers: list[str]) -> RefreshStatus | None:
+    """The newest run for `session` or later that included every one of `tickers`."""
+    storage = lake._cache.storage
+    for number in reversed(_run_numbers(storage)):
+        run = RefreshStatus(**storage.read_json(_run_path(number)))
+        if run.session is None:
+            continue
+        if run.session < str(session):
+            return None  # runs are in time order
+        if run.session == str(session) and set(tickers) <= set(run.symbols):
+            return run
+    return None
+
+
+def _review_warning(lake: DataLake) -> list[str]:
+    dataset, _ = lake._find(NSE_CM_BHAVCOPY)
+    today = lake._clock().astimezone(dataset.timezone).date()
+    through = nse_calendar_evidence.EXCEPTIONS_REVIEWED_THROUGH
+    if today + REVIEW_WARNING < through:
+        return []
+    return [
+        f"Daily refresh: the calendar review covers NSE circulars only through {through}; later "
+        "special sessions or late holidays may be missing until it is reviewed again"
+    ]
+
+
+def _send(alert: Callable[[str], object], lines: list[str]) -> None:
+    """Try every alert even if one fails, then raise the first failure."""
+    failure = None
+    for line in lines:
+        try:
+            alert(line)
+        except Exception as error:
+            logger.error("alert_failed: %s (%s)", line, error, extra={"event": "alert_failed"})
+            failure = failure or error
+    if failure is not None:
+        raise failure
+
+
+def _tickers(symbols: str | Iterable[str]) -> list[str]:
+    names = [symbols] if isinstance(symbols, str) else list(symbols)
+    found = []
+    for name in names:
+        exchange, ticker = clean_symbol(str(name)).split(":", 1)
+        if exchange != "NSE":
+            raise ValueError(f"{name}: the daily refresh covers NSE stocks only")
+        if ticker not in found:
+            found.append(ticker)
+    if not found:
+        raise ValueError("Name at least one symbol")
+    return found
+
+
+def _line(error: Exception) -> str:
+    return f"{type(error).__name__}: {' '.join(str(error).split())}"

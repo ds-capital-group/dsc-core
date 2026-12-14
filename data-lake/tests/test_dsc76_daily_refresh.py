@@ -1,6 +1,6 @@
 """DSC-76: the daily refresh, its alerts, and the check that stops a forecast on bad inputs.
 
-**Proposed, provisional contract** (nothing below exists yet), in `dsc_datalake.daily_refresh`:
+The contract, in `dsc_datalake.daily_refresh`:
 
 - `refresh_daily(lake, symbols, *, start, alert, retry_wait_seconds=...) -> status` fetches
   everything missing from `start` to the latest finished session: prices, calendar and corporate
@@ -22,6 +22,7 @@ Thu 27, Fri 28.
 """
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pandas as pd
@@ -39,13 +40,10 @@ from nse_equity_fixtures import (
     serve_session,
     url_of,
 )
-from quant_readiness_fixtures import blocked_by
 
-from dsc_datalake import SourceError, TemporarySourceError
+from dsc_datalake import HistoryUnavailableError, SourceError, TemporarySourceError
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
-
-not_built = blocked_by("DSC-76", "there is no daily refresh", raises=(ImportError, AttributeError))
 
 FRI, MON, TUE, HOLIDAY, THU, NEXT_FRI = (f"2025-02-{d}" for d in (21, 24, 25, 26, 27, 28))
 SESSIONS = [FRI, MON, TUE, THU, NEXT_FRI]
@@ -102,13 +100,13 @@ def verified(symbol, isin):
 class Job:
     """One scheduled job: every run starts from a new lake object, like a new process."""
 
-    def __init__(self, make_lake, clock):
+    def __init__(self, make_lake, clock, *, reviewed=True):
         self.http, self.clock, self.alerts = FakeHttp(), clock, []
         self.listing = {
             "ACME": [{"series": "EQ", "isin": ACME}],
             "BETA": [{"series": "EQ", "isin": BETA}],
         }
-        facts = [*verified("acme", ACME), *verified("beta", BETA)]
+        facts = [*verified("acme", ACME), *verified("beta", BETA)] if reviewed else []
         self.lake = lambda: equity_lake(
             make_lake,
             clock,
@@ -159,7 +157,6 @@ def session_of(status) -> str:
 # ----- Good runs -----
 
 
-@not_built
 def test_a_good_run_is_ready_and_quiet(job):
     status = job.run(TUE)
     assert status.ready and list(status.problems) == [] and session_of(status) == TUE
@@ -168,7 +165,6 @@ def test_a_good_run_is_ready_and_quiet(job):
     assert job.alerts == []
 
 
-@not_built
 def test_a_ready_run_holds_the_prices_a_forecast_needs(job):
     status = job.run(TUE)
     prices = job.lake().get_equity_prices(
@@ -178,7 +174,6 @@ def test_a_ready_run_holds_the_prices_a_forecast_needs(job):
     assert len(prices) == 6 and set(prices["action_coverage"]) == {"verified"}
 
 
-@not_built
 def test_a_rerun_downloads_nothing_again(job):
     job.run(TUE)
     calls = list(job.http.calls)
@@ -186,7 +181,6 @@ def test_a_rerun_downloads_nothing_again(job):
     assert again.ready and job.http.calls == calls and job.alerts == []
 
 
-@not_built
 def test_a_temporary_failure_is_retried(job):
     good, attempts = job.http.payloads[url_of(TUE)], []
 
@@ -204,7 +198,6 @@ def test_a_temporary_failure_is_retried(job):
 # ----- Days without a session -----
 
 
-@not_built
 @pytest.mark.parametrize(
     ("today", "latest"),
     [(HOLIDAY, TUE), ("2025-02-22", FRI), ("2025-02-23", FRI)],
@@ -219,7 +212,6 @@ def test_a_closed_day_raises_no_false_alert(job, today, latest):
     assert status.ready and session_of(status) == latest and job.alerts == []
 
 
-@not_built
 def test_today_is_not_expected_before_its_file_is_final(job):
     job.run(MON)
     job.at(TUE, 18, 29)
@@ -275,7 +267,6 @@ FAILURES = {
 }
 
 
-@not_built
 @pytest.mark.parametrize("failure", FAILURES, ids=lambda f: f.__name__)
 def test_a_problem_alerts_and_blocks_the_forecast(job, failure):
     assert job.run(MON).ready  # yesterday was fine, so only today's problem can block
@@ -286,7 +277,6 @@ def test_a_problem_alerts_and_blocks_the_forecast(job, failure):
     assert job.blocked()
 
 
-@not_built
 def test_a_run_that_never_started_alerts_and_blocks(job):
     job.run(MON)
     job.at(TUE)
@@ -294,14 +284,12 @@ def test_a_run_that_never_started_alerts_and_blocks(job):
     assert any(TUE in a for a in job.alerts) and job.blocked()
 
 
-@not_built
 def test_a_lake_that_was_never_refreshed_blocks(job):
     job.at(TUE)
     job.check()
     assert job.alerts and job.blocked()
 
 
-@not_built
 def test_a_run_for_other_stocks_does_not_count(job):
     job.at(TUE)
     contract = api()
@@ -313,7 +301,6 @@ def test_a_run_for_other_stocks_does_not_count(job):
         contract.require_ready(job.lake(), SYMBOLS)
 
 
-@not_built
 def test_the_calendar_review_running_out_raises_an_alert(job, monkeypatch):
     """New circulars after the reviewed window can change sessions without the library knowing."""
     from datetime import date
@@ -328,7 +315,6 @@ def test_the_calendar_review_running_out_raises_an_alert(job, monkeypatch):
 # ----- Recovery -----
 
 
-@not_built
 def test_a_missed_day_is_filled_by_the_next_run(job):
     job.run(FRI)
     status = job.run(TUE)  # Monday's run never happened
@@ -337,7 +323,6 @@ def test_a_missed_day_is_filled_by_the_next_run(job):
     assert sorted(prices["date"].dt.date.astype(str).unique()) == [FRI, MON, TUE]
 
 
-@not_built
 def test_a_late_file_is_picked_up_by_a_rerun_and_unblocks(job):
     good = job.http.payloads[url_of(TUE)]
     file_is_late(job)
@@ -346,7 +331,6 @@ def test_a_late_file_is_picked_up_by_a_rerun_and_unblocks(job):
     assert job.run(TUE, hour=22).ready and not job.blocked()
 
 
-@not_built
 def test_an_earlier_gap_blocks_even_when_today_is_fine(job):
     job.run(FRI)
     job.http.payloads[url_of(MON)] = None
@@ -357,7 +341,6 @@ def test_an_earlier_gap_blocks_even_when_today_is_fine(job):
 # ----- Keeping and explaining past runs -----
 
 
-@not_built
 def test_a_past_runs_inputs_survive_later_refreshes(job):
     """Each refresh stores a new action list, and the lake keeps only two versions of it."""
 
@@ -378,7 +361,6 @@ def test_a_past_runs_inputs_survive_later_refreshes(job):
     pd.testing.assert_frame_equal(inputs(first), before)
 
 
-@not_built
 def test_every_run_is_recorded(job):
     job.run(MON)
     file_is_late(job)
@@ -388,3 +370,49 @@ def test_every_run_is_recorded(job):
     assert history["ready"].tolist() == [True, False]
     assert TUE in str(history["problems"].iloc[1])
     assert (history["finished_at"] >= history["started_at"]).all()
+
+
+def test_runs_at_the_same_time_are_all_recorded(job):
+    job.run(MON)  # everything is stored, so the two runs differ only in their records
+    with ThreadPoolExecutor(2) as pool:
+        runs = [f.result() for f in [pool.submit(job.run) for _ in range(2)]]
+    assert all(run.ready for run in runs)
+    assert api().refresh_history(job.lake())["ready"].tolist() == [True] * 3
+
+
+def test_other_pins_still_expire_after_two_versions(job):
+    """Keeping a run's inputs must not lengthen retention for anything else."""
+    job.run(FRI)
+    lake = job.lake()
+    job.at(MON)
+    lake.get_corporate_action_ledger("ACME", cache="refresh")
+    pin = lake.snapshot("corporate_action_observations", "ACME")
+    lake.get_corporate_action_ledger("ACME", snapshot_id=pin)  # readable for now
+    for day in (TUE, THU):
+        job.at(day)
+        lake.get_corporate_action_ledger("ACME", cache="refresh")
+    with pytest.raises(HistoryUnavailableError, match="expired"):
+        lake.get_corporate_action_ledger("ACME", snapshot_id=pin)
+
+
+def test_unreviewed_coverage_is_reported_but_does_not_block(make_lake, clock):
+    """DSC-69 is open: no stock has approved coverage yet, so blocking would stop every run."""
+    job = Job(make_lake, clock, reviewed=False)
+    status = job.run(TUE)
+    assert status.ready and status.unreviewed_symbols == SYMBOLS and job.alerts == []
+
+
+def test_one_failing_alert_does_not_hide_the_others(job):
+    serve_actions(job.http, "ACME", record("Demerger", "25-Feb-2025", isin=ACME))
+    action_list_is_stale(job)
+    job.at(TUE)
+    sent = []
+
+    def broken(line):
+        sent.append(line)
+        raise ConnectionError("no network")
+
+    with pytest.raises(ConnectionError):
+        api().refresh_daily(job.lake(), SYMBOLS, start=FRI, alert=broken, retry_wait_seconds=0)
+    assert any("ACME" in a for a in sent) and any("BETA" in a for a in sent)
+    assert job.blocked()  # the run was recorded before the alerts went out

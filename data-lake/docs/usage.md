@@ -2216,6 +2216,58 @@ an offline restart and a pinned read. `examples/nse_fo_rolls_reconciliation.py` 
 **Not covered:** stock-futures continuous series and PnL (DSC-43); exact session counts for
 2015-2018 (DSC-42); fills, costs, margin and delivery; sessions other than those sampled.
 
+## Daily refresh for production forecasts
+
+**Don't schedule this yet.** NSE's terms restrict automated collection
+([ownership and permitted use](catalogue.md#ownership-and-permitted-use)); DSC-75 must settle
+the rights first. The library never runs it by itself.
+
+```python
+from dsc_datalake import DataLake
+from dsc_datalake.daily_refresh import check_refresh_ran, refresh_daily, require_ready
+
+lake = DataLake()
+refresh_daily(lake, ["TCS", "INFY"], start="2024-01-01", alert=send_message)  # the job
+check_refresh_ran(lake, ["TCS", "INFY"], alert=send_message)  # a separate check, later
+
+run = require_ready(lake, ["TCS", "INFY"])  # first line of a forecast; raises NotReadyError
+prices = lake.get_equity_prices(
+    run.symbols, run.start, run.session, adjust=run.convention, snapshot_id=run.snapshot_id,
+    on_unverified_coverage="flag",
+)
+```
+
+`alert` is any function that takes one line of text. A run fetches every missing session file
+from `start` to the latest session whose file is final (18:30 India time, later after a late
+session), the calendar and each stock's action list. It isn't ready, and alerts, when:
+
+- the calendar, a session file or an action list can't be fetched;
+- the newest file's row count is outside 0.7 to 1.3 times the median of the 20 sessions before it
+  (`row_count_range` changes this; the limits are a starting point, not measured);
+- a stock has no row on the latest session (renamed, suspended or untraded), changed ISIN
+  without an approved link, or has an unresolved corporate action.
+
+A stock whose actions nobody has reviewed doesn't block the run. It is listed in
+`run.unreviewed_symbols`, so a forecast can refuse it. `refresh_history(lake)` lists every run.
+
+The inputs of each ready run are copied to `_run_inputs/`, so its `snapshot_id` keeps working
+after normal pins expire. Runs share copies of unchanged files: the first run roughly doubles the
+space of the session files it uses, and each later run adds one session file, one calendar and one
+action list per stock. Nothing removes old copies. A library with different parser, factor or
+coverage versions refuses the pin, so keep the version that made it.
+
+### Runbook
+
+| What happened | What to do |
+| --- | --- |
+| A run failed or you're unsure | Run it again. Stored files aren't fetched again, and the newest run for the session decides. |
+| NSE is down or the file is late | Forecasts stay blocked. Rerun once the file is out; missed sessions are filled in the same run. Don't bypass `require_ready`. |
+| A run was missed | The next run fills the gap. If `check_refresh_ran` alerted, find out why the job didn't start. |
+| A file looks wrong (row count) | Compare it with NSE's site. If NSE has corrected it, call `lake.refresh("nse_cm_bhavcopy", "<date>")` and rerun. If it is right, rerun with a wider `row_count_range`. |
+| Renamed stock or changed ISIN | Update the symbol list, or get the ISIN link reviewed and approved. |
+| Unresolved corporate action | It needs reviewed terms. Until then run and forecast without that stock. |
+| "calendar review covers ... only through" | The calendar owner must review newer NSE circulars. This alerts but doesn't block. |
+
 ## Onboarding registry
 
 ```python
@@ -2322,7 +2374,7 @@ logging.basicConfig(level=logging.INFO)
 | DEBUG | `cache_hit` |
 | INFO | `cache_miss`, `cache_refresh`, `cache_saved`, `cache_deleted`, `cache_outdated`, `cutoff_delayed`, `storage_selected`, `storage_copied` |
 | WARNING | `fetch_failed`, `history_rewritten`, `cache_out_of_step`, `data_warning`, `skipped`, `calendar_unavailable`, `governance_unverified`, `calendar_review_stale`, `calendar_unverified`, `calendar_unreviewed_change`, `session_coverage_unresolved`, `fo_coverage_unresolved`, `fo_evidence_review_stale`, `fo_roll_provisional`, `fo_fractional_contracts`, `rename_lookup_unavailable`, `rejected_save_failed` |
-| ERROR | `data_rejected`, `payload_rejected`, `storage_lock_lost` |
+| ERROR | `data_rejected`, `payload_rejected`, `storage_lock_lost`, `alert_failed` |
 
 Each record also carries the fields `event`, `dataset`, `key` and `source` (plus `rows`,
 `seconds` or `missing` for some events), for anyone who wants to send logs on as JSON.
@@ -2384,6 +2436,8 @@ lake's calendar doesn't have yet; they can change once those days are stored.
     receipts/<id>/*.parquet          original adapter tables, while retained
     receipts/<id>/original.bin       optional adapter payload, while retained
   _snapshots/<id>.json               immutable pins; metadata only
+  _daily_refresh/<number>.json       one record per daily refresh run
+  _run_inputs/                      data kept for ready runs, same paths as above
   _locks/                           lock files
   _rejected/                        rejected-row diagnostics
 ```

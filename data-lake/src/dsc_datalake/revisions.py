@@ -59,6 +59,10 @@ def revision_folder(dataset: Dataset, source: Source, key: dict[str, str] | None
     return root if key is None else f"{root}/{key_to_folder_name(key, dataset.key_columns)}"
 
 
+RUN_INPUTS = "_run_inputs"
+"""Folder of the revisions production runs used, kept after normal retention expires them."""
+
+
 class RevisionStore:
     def __init__(self, storage: Storage, clock: Callable[[], datetime]):
         self.storage = storage
@@ -89,11 +93,46 @@ class RevisionStore:
             if as_of is not None and timestamp(document["published_at"]) > as_of:
                 continue
             return document
+        if revision_id is not None and as_of is None:
+            document = self.storage.read_json(f"{RUN_INPUTS}/{folder}/{revision_id}.json")
+            if document is not None:
+                return document
         if revision_id is not None or as_of is not None:
             raise HistoryUnavailableError(
                 "Requested version is unavailable or expired; only current and previous are retained"
             )
         return None
+
+    def archive(self, folder: str, revision_id: str) -> None:
+        """Keep one revision's data for good, for a production run (see daily_refresh.py).
+
+        Copies it under `RUN_INPUTS`, outside the two-version retention, which stays as it is
+        for everything else. Files never change, so runs that used the same revision share one
+        copy. The manifest goes last: an interrupted copy is not an archive, and is redone.
+        """
+        target = f"{RUN_INPUTS}/{folder}/{revision_id}.json"
+        if self.storage.read_json(target) is not None:
+            return
+        document = self.resolve(folder, revision_id=revision_id)
+        for data in document["entries"].values():
+            item = data["storage_folder"]
+            kept = set(self.storage.list_files(f"{RUN_INPUTS}/{item}"))
+            for name in data["files"]:
+                if name not in kept:
+                    self.storage.write_bytes(
+                        f"{RUN_INPUTS}/{item}/{name}", self.storage.read_bytes(f"{item}/{name}")
+                    )
+        self.storage.write_json(target, document)
+
+    def _read_data(self, path: str) -> bytes:
+        try:
+            return self.storage.read_bytes(path)
+        except FileNotFoundError:
+            try:
+                return self.storage.read_bytes(f"{RUN_INPUTS}/{path}")
+            except FileNotFoundError:
+                pass
+            raise
 
     def publish(
         self,
@@ -217,10 +256,10 @@ class RevisionStore:
             path = f"{folder}/{name}"
             expected = entry.file_hashes.get(name)
             if expected is None:
-                tables.append(self.storage.read_table(path))
+                tables.append(pq.read_table(pa.BufferReader(self._read_data(path))))
                 continue
             # One read serves the hash check and the table, so remote storage downloads once.
-            data = self.storage.read_bytes(path)
+            data = self._read_data(path)
             if hashlib.sha256(data).hexdigest() != expected:
                 raise DataIntegrityError(f"Content hash mismatch: {path}")
             tables.append(pq.read_table(pa.BufferReader(data)))

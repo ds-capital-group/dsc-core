@@ -46,6 +46,7 @@ flowchart TD
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
 | `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate, separate from runtime cache coverage; `unresolved_governance` feeds the `governance_unverified` warning. |
 | `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
+| `daily_refresh.py` | The production refresh: fills missing sessions, checks them, keeps a ready run's inputs, records runs, and gates forecasts. Schedules nothing. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
@@ -163,6 +164,19 @@ item: this change reduces writes, not read-memory usage or intraday support.
 
 Deletion publishes an empty group manifest (a tombstone), preserving the prior revision under
 the same retention rule. It is a cache removal, not an immediate physical privacy erasure.
+
+### The exception: inputs of production runs
+
+A daily refresh makes a new action list every day, so a two-version pin expires within days.
+`daily_refresh.py` therefore calls `RevisionStore.archive` for every revision a ready run's pin
+names. It copies the data files, then the manifest, to `_run_inputs/` under their usual paths.
+A read by `revision_id` looks there only after normal retention says the revision has expired;
+`as_of`, pruning and all other pins are unchanged. Files are immutable and named by a random ID,
+so runs share copies, and the usual SHA-256 check applies. The archive is never pruned.
+
+Runs take one storage lock (`_daily_refresh`) from the first fetch to the record, so numbers
+can't clash. A record is written before alerts are sent: if alerting fails, forecasts still
+block. `require_ready` blocks on anything it can't establish.
 
 ## Receipts and knowledge time
 
