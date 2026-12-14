@@ -441,9 +441,16 @@ files described in the next section, and adds:
   unresolved; `exchange_ledger_only` when there is no coverage fact (the NSE feed is all
   there is); `unverified` otherwise, with `coverage_reason` (e.g.
   `anchor_after_verified_through`, `row_after_verified_through`, `unresolved_factor:<date>`,
-  `unverified_session:<date>`)
+  `unexplained_price_jump:<date>`, `unverified_session:<date>`)
   and `coverage_fact_ids`. Rows that aren't verified raise `ActionCoverageError` unless
   `on_unverified_coverage="flag"`.
+- **Unexplained price jumps.** An adjusted read compares each bar with the one before it. If
+  NSE printed a different previous close (by more than 5%; 25% down or 50% up when the stock was
+  absent in between), or the ISIN changed and the price moved by more than 25% down or 50% up,
+  and no listed corporate action explains it, the day is an unresolved `unexplained_price_jump`:
+  the call raises `UnresolvedAdjustmentError`, or with `on_unresolved="flag"` sets
+  `continuity_break` and leaves the rows before it `unverified`. Large moves with a matching
+  previous close and the same ISIN are treated as real. Raw prices are never changed.
 - **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
   with its digest), `versions` (parser, factors, coverage, identity), `skipped_sessions`
   (with `on_error="skip"`; each query's next bar gets `after_unverified_session` in

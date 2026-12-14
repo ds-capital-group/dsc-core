@@ -8,7 +8,7 @@ A row dated `d`, adjusted to anchor `A`, has the request horizon `[lo, hi]` with
   `verified_through >= hi`, and its families include every family the convention needs;
 - that coverage cites an approved `action_census` covering those families and years;
 - no factor in `(lo, hi]` is unresolved, a known gap, conflicting, not provably public at
-  `known_at`, or of another security;
+  `known_at`, or of another security, and no price jump there is unexplained (price_jumps.py);
 - no session in `(lo, hi]` is failed or unresolved.
 
 Without any coverage fact the row is `exchange_ledger_only`: the NSE feed is all there is,
@@ -27,9 +27,10 @@ import pandas as pd
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
 from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.nse_equity_prices import FAILED_STATUSES, UNRESOLVED_STATUSES
+from dsc_datalake.datasets.price_jumps import UNEXPLAINED_PRICE_JUMP
 from dsc_datalake.temporal import latest
 
-COVERAGE_VERSION = "coverage-2"
+COVERAGE_VERSION = "coverage-3"
 """Version of the coverage rules. Pins record it."""
 
 COVERAGE_STATUSES = ("verified", "exchange_ledger_only", "unverified")
@@ -131,6 +132,9 @@ def row_coverage(
         | (factors["status_reason"] == "identity_mismatch")
     ]
     break_days = sorted(pd.Timestamp(d) for d in blocking["ex_date"].dropna())
+    jumps = set(
+        pd.to_datetime(blocking.loc[blocking["status_reason"] == UNEXPLAINED_PRICE_JUMP, "ex_date"])
+    )
     bad_sessions = sorted(
         {pd.Timestamp(d) for d in blocked_sessions}
         | {
@@ -148,7 +152,8 @@ def row_coverage(
         holes = [d for d in bad_sessions if lo < d <= hi]
         status, reason, ids = "unverified", None, ()
         if breaks:
-            reason = f"unresolved_factor:{breaks[0].date()}"
+            kind = "unresolved_factor" if breaks[0] not in jumps else UNEXPLAINED_PRICE_JUMP
+            reason = f"{kind}:{breaks[0].date()}"
         elif holes:
             reason = f"unverified_session:{holes[0].date()}"
         elif not windows:

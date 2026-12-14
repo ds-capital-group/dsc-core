@@ -1,7 +1,7 @@
 """DSC-74: a price jump that NSE's action list doesn't explain goes unnoticed.
 
-Every lake here has approved coverage, so today its rows come back `verified` however wrong
-they are. The ticket doesn't say how a jump is reported, so any clear mark counts: an error, a
+Every lake here has approved coverage, so only the jump itself can
+keep its rows from being `verified`. The ticket doesn't say how a jump is reported, so any clear mark counts: an error, a
 warning naming the stock, a `continuity_break` on the day, or earlier rows not `verified`.
 """
 
@@ -13,8 +13,9 @@ from corporate_action_fixtures import FakeHttp, record
 from evidence_fixtures import evidence, fact
 from nse_calendar_fixtures import master_json
 from nse_equity_fixtures import BETA, CalendarFiles, bar, equity_lake, serve_session
-from quant_readiness_fixtures import blocked_by, signals_of
+from quant_readiness_fixtures import signals_of
 
+from dsc_datalake import UnresolvedAdjustmentError
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
 from dsc_datalake.sources.nse_exchange_calendar import master_url
@@ -137,7 +138,6 @@ def assert_trusted(frame):
     assert not frame["continuity_break"].any()
 
 
-@blocked_by("DSC-74", "prices are never compared with the action list")
 @pytest.mark.parametrize("options", [{}, {"on_unresolved": "flag"}], ids=["default", "flag"])
 @pytest.mark.parametrize("case", UNEXPLAINED)
 def test_an_unexplained_jump_is_never_returned_as_clean(lake_of, case, options):
@@ -158,7 +158,7 @@ def test_an_unexplained_jump_is_never_returned_as_clean(lake_of, case, options):
     )
 
 
-# ----- These pass today and must keep passing -----
+# ----- No false alarms -----
 
 
 @pytest.mark.parametrize("name", GENUINE_FALLS)
@@ -199,3 +199,68 @@ def test_published_prices_are_never_corrected(lake_of, case):
     raw = lake_of(rows).get_equity_prices("JUMPCO", rows[0][0], rows[-1][0])
     assert raw["close"].tolist() == [close for _, close, _, _ in rows]
     assert raw["prev_close"].tolist() == [prev for _, _, prev, _ in rows]
+
+
+# ----- Edges of the rule -----
+
+
+def jump_days(lake, rows) -> list[str]:
+    frame = adjusted(lake, rows, on_unresolved="flag", on_unverified_coverage="flag")
+    return frame.loc[frame["continuity_break"], "date"].dt.strftime("%Y-%m-%d").tolist()
+
+
+def test_a_jump_raises_and_is_named_by_default(lake_of):
+    rows, jump = UNEXPLAINED["previous_close_restated_same_isin"]
+    with pytest.raises(UnresolvedAdjustmentError, match=f"{jump} unexplained_price_jump"):
+        adjusted(lake_of(rows), rows)
+
+
+def test_only_rows_before_the_jump_lose_coverage(lake_of):
+    rows, jump = UNEXPLAINED["ccavenue_consolidation"]
+    frame = adjusted(lake_of(rows), rows, on_unresolved="flag", on_unverified_coverage="flag")
+    assert frame["action_coverage"].tolist() == ["unverified"] * 2 + ["verified"] * 2
+    assert frame["coverage_reason"].iloc[0] == f"unexplained_price_jump:{jump}"
+
+
+def test_a_genuine_rise_across_an_isin_change_is_not_a_jump(lake_of):
+    """YESBANK, 13 to 16-Mar-2020: a new ISIN and a real 45% rise after its rescue."""
+    rows = [(WEEK[0], 25.55, 25.55, OLD), (WEEK[1], 37.1, 25.55, NEW)]
+    assert_trusted(adjusted(lake_of(rows), rows))
+
+
+def test_the_first_bar_is_not_compared(lake_of):
+    rows = [(WEEK[0], 100.0, 1000.0, OLD), (WEEK[1], 101.0, 100.0, OLD)]
+    assert jump_days(lake_of(rows), rows) == []
+
+
+@pytest.mark.parametrize("published", [0, ""])
+def test_a_missing_previous_close_is_not_a_jump(lake_of, published):
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[1], 101.0, published, OLD)]
+    assert jump_days(lake_of(rows), rows) == []
+
+
+def test_a_moderate_difference_after_an_absence_is_not_a_jump(lake_of):
+    """It may have traded in a series that wasn't asked for, so its last close isn't here."""
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[3], 88.0, 88.0, OLD)]
+    assert jump_days(lake_of(rows), rows) == []
+
+
+def test_a_previous_close_restated_for_a_dividend_is_explained(lake_of):
+    """Split-adjusted prices skip dividends, but the dividend still explains the restatement."""
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[1], 80.0, 80.0, OLD)]
+    special = record("Special Dividend - Rs 20 Per Share", "04-Jul-2024", symbol="JUMPCO", isin=OLD)
+    assert jump_days(lake_of(rows, [special]), rows) == []
+
+
+def test_a_listed_event_of_the_wrong_size_does_not_explain_a_jump(lake_of):
+    rows = [(WEEK[0], 100.0, 100.0, OLD), (WEEK[1], 1000.0, 1000.0, NEW)]
+    small = record("Dividend - Rs 2 Per Share", "04-Jul-2024", symbol="JUMPCO", isin=OLD)
+    assert jump_days(lake_of(rows, [small]), rows) == [WEEK[1]]
+
+
+def test_an_already_unresolved_event_is_reported_once(lake_of):
+    rows, jump = UNEXPLAINED["previous_close_restated_same_isin"]
+    demerger = record("Demerger", "05-Jul-2024", symbol="JUMPCO", isin=OLD)
+    with pytest.raises(UnresolvedAdjustmentError) as refused:
+        adjusted(lake_of(rows, [demerger]), rows)
+    assert refused.value.events["entitlement_type"].tolist() == ["demerger"]

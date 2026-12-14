@@ -193,6 +193,7 @@ from dsc_datalake.datasets.nse_fo_prices import (
     build_fo_price_coverage,
 )
 from dsc_datalake.datasets.nse_price_quality import assess_price_quality, check_price_quality_mode
+from dsc_datalake.datasets.price_jumps import with_unexplained_jumps
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     AmbiguousIdentityError,
@@ -1420,6 +1421,9 @@ class DataLake:
         if lineage:
             other = factors["lineage_id"].notna() & (factors["lineage_id"] != lineage[0])
             factors.loc[other, ["status", "status_reason"]] = ["unresolved", "identity_mismatch"]
+        factors = with_unexplained_jumps(
+            factors, resolved, symbol=f"NSE:{symbol}", convention=adjust
+        )
         prices = pd.DataFrame(
             {
                 "symbol": f"NSE:{symbol}",
