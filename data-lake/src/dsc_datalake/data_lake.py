@@ -55,8 +55,9 @@ from dsc_datalake.datasets.corporate_actions import (
 )
 from dsc_datalake.datasets.equity_coverage import (
     COVERAGE_VERSION,
-    ActionCoverageError,
+    check_coverage_mode,
     coverage_windows,
+    enforce_coverage,
     factor_availability,
     row_coverage,
 )
@@ -193,6 +194,7 @@ from dsc_datalake.datasets.nse_fo_prices import (
     build_fo_price_coverage,
 )
 from dsc_datalake.datasets.nse_price_quality import assess_price_quality, check_price_quality_mode
+from dsc_datalake.datasets.price_jumps import with_unexplained_jumps
 from dsc_datalake.datasets.security_master import (
     SECURITY_MASTER,
     AmbiguousIdentityError,
@@ -1186,7 +1188,7 @@ class DataLake:
         replay: str = "observed",
         reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
         on_unresolved: str = "raise",
-        on_unverified_coverage: str = "raise",
+        on_unverified_coverage: str = "warn",
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
@@ -1206,8 +1208,10 @@ class DataLake:
 
         `adjust` is "none" or a convention ("split_adjusted", "special_dividend_adjusted",
         "total_return"), anchored at `anchor` (default: each query's last bar). Adjusted rows
-        carry `action_coverage`; rows not `verified` over their request horizon raise
-        ActionCoverageError unless `on_unverified_coverage="flag"`. `snapshot_id` takes a pin
+        carry `action_coverage` over their request horizon. `unverified` rows raise
+        ActionCoverageError; rows resting on NSE's list alone (`exchange_ledger_only`) come
+        back with an ActionCoverageWarning. `on_unverified_coverage="raise"` refuses both and
+        "flag" only labels. `snapshot_id` takes a pin
         from `snapshot_adjusted_equity_prices` (or, for adjust="none",
         `snapshot_nse_equity_prices`). See docs/usage.md for every column.
         For raw prices use `price_quality="flag"` to inspect published values and backtest
@@ -1218,12 +1222,9 @@ class DataLake:
         check_price_quality_mode(price_quality)
         if price_quality != "raw" and adjust != "none":
             raise ValueError("price_quality='flag' and 'strict' require adjust='none'")
-        for name, value in (
-            ("on_unresolved", on_unresolved),
-            ("on_unverified_coverage", on_unverified_coverage),
-        ):
-            if value not in ("raise", "flag"):
-                raise ValueError(f"{name} must be 'raise' or 'flag'")
+        if on_unresolved not in ("raise", "flag"):
+            raise ValueError("on_unresolved must be 'raise' or 'flag'")
+        check_coverage_mode(on_unverified_coverage)
         if on_error not in ("raise", "skip"):
             raise ValueError("on_error must be 'raise' or 'skip'")
         if replay not in {"observed", "assume_original"}:
@@ -1331,9 +1332,7 @@ class DataLake:
             )
             for ids in bars["coverage_fact_ids"].dropna():
                 used.update(i for i in ids.split(";") if i)
-            uncovered = bars[bars["action_coverage"] != "verified"]
-            if not uncovered.empty and on_unverified_coverage == "raise":
-                raise ActionCoverageError(uncovered)
+            enforce_coverage(bars, on_unverified_coverage, names="query")
         bars = bars.reset_index(drop=True)
         bars.attrs.update(
             dsc_frame=EQUITY_PRICES,
@@ -1420,6 +1419,9 @@ class DataLake:
         if lineage:
             other = factors["lineage_id"].notna() & (factors["lineage_id"] != lineage[0])
             factors.loc[other, ["status", "status_reason"]] = ["unresolved", "identity_mismatch"]
+        factors = with_unexplained_jumps(
+            factors, resolved, symbol=f"NSE:{symbol}", convention=adjust
+        )
         prices = pd.DataFrame(
             {
                 "symbol": f"NSE:{symbol}",
@@ -3450,7 +3452,7 @@ class DataLake:
         reviewed_terms: Iterable[ReviewedTerms] = (),
         extraordinary_threshold: float | None = None,
         on_unresolved: str = "raise",
-        on_unverified_coverage: str = "raise",
+        on_unverified_coverage: str = "warn",
         cache: str = "normal",
         follow_renames: bool = False,
     ) -> pd.DataFrame:
@@ -3464,10 +3466,9 @@ class DataLake:
         recorded as already applied and only dividends are added. Caller-supplied prices must
         declare `price_basis` ("raw" for exchange prices such as the NSE bhavcopy).
         Adjusted input is rejected. Rows carry `action_coverage` as in `get_equity_prices`;
-        rows not `verified` raise ActionCoverageError unless `on_unverified_coverage="flag"`.
+        `on_unverified_coverage` ("warn", "raise" or "flag") works as it does there.
         """
-        if on_unverified_coverage not in ("raise", "flag"):
-            raise ValueError("on_unverified_coverage must be 'raise' or 'flag'")
+        check_coverage_mode(on_unverified_coverage)
         if prices is None:
             if price_basis not in (None, "provider_adjusted"):
                 raise ValueError("Yahoo prices are provider_adjusted")
@@ -3508,9 +3509,7 @@ class DataLake:
             on_unresolved=on_unresolved,
         )
         adjusted = self._label_coverage(adjusted, factors, convention)
-        uncovered = adjusted[adjusted["action_coverage"] != "verified"]
-        if not uncovered.empty and on_unverified_coverage == "raise":
-            raise ActionCoverageError(uncovered)
+        enforce_coverage(adjusted, on_unverified_coverage, names="symbol")
         return adjusted
 
     def _label_coverage(

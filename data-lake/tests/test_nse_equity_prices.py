@@ -597,7 +597,13 @@ def test_raw_prices_stay_unchanged_and_feed_the_existing_factor_engine(
     raw = raw_prices_for_adjustment(bars)
     with pytest.raises(ActionCoverageError, match="exchange_ledger_only"):
         lake.get_adjusted_prices(
-            "ACME", WEEK[0], WEEK[-1], prices=raw, price_basis="raw", convention="split_adjusted"
+            "ACME",
+            WEEK[0],
+            WEEK[-1],
+            prices=raw,
+            price_basis="raw",
+            convention="split_adjusted",
+            on_unverified_coverage="raise",
         )
     adjusted = lake.get_adjusted_prices(
         "ACME",

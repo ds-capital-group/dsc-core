@@ -8,16 +8,19 @@ A row dated `d`, adjusted to anchor `A`, has the request horizon `[lo, hi]` with
   `verified_through >= hi`, and its families include every family the convention needs;
 - that coverage cites an approved `action_census` covering those families and years;
 - no factor in `(lo, hi]` is unresolved, a known gap, conflicting, not provably public at
-  `known_at`, or of another security;
+  `known_at`, or of another security, and no price jump there is unexplained (price_jumps.py);
 - no session in `(lo, hi]` is failed or unresolved.
 
 Without any coverage fact the row is `exchange_ledger_only`: the NSE feed is all there is,
 and it doesn't serve every historical action. A coverage fact that doesn't reach is
-`unverified`. Both raise `ActionCoverageError` unless the caller asks to flag them.
+`unverified` and raises `ActionCoverageError`. By default (`on_unverified_coverage="warn"`)
+`exchange_ledger_only` rows come back labelled with one `ActionCoverageWarning`; "raise"
+refuses them too, and "flag" labels everything silently. See `enforce_coverage`.
 """
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -27,9 +30,10 @@ import pandas as pd
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
 from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.nse_equity_prices import FAILED_STATUSES, UNRESOLVED_STATUSES
+from dsc_datalake.datasets.price_jumps import UNEXPLAINED_PRICE_JUMP
 from dsc_datalake.temporal import latest
 
-COVERAGE_VERSION = "coverage-2"
+COVERAGE_VERSION = "coverage-3"
 """Version of the coverage rules. Pins record it."""
 
 COVERAGE_STATUSES = ("verified", "exchange_ledger_only", "unverified")
@@ -55,6 +59,47 @@ class ActionCoverageError(LookupError):
         super().__init__(
             f"Adjusted rows lack verified action coverage: {listed}. Pass "
             "on_unverified_coverage='flag' to label them instead."
+        )
+
+
+class ActionCoverageWarning(UserWarning):
+    """Adjusted rows rest on NSE's action list alone: nobody has reviewed that it's complete."""
+
+
+ON_UNVERIFIED_COVERAGE = ("warn", "raise", "flag")
+
+
+def check_coverage_mode(value: str) -> None:
+    if value not in ON_UNVERIFIED_COVERAGE:
+        raise ValueError(f"on_unverified_coverage must be one of {ON_UNVERIFIED_COVERAGE}")
+
+
+def enforce_coverage(rows: pd.DataFrame, mode: str, *, names: str) -> None:
+    """Apply `on_unverified_coverage` to labelled rows; `names` is the column to list.
+
+    "warn" accepts only `exchange_ledger_only` rows. An `unverified` row has a known problem (an
+    unresolved event, an unreadable session, coverage that stops short), so it raises.
+    """
+    if mode == "flag":
+        return
+    uncovered = rows[rows["action_coverage"] != "verified"]
+    refused = (
+        uncovered
+        if mode == "raise"
+        else uncovered[uncovered["action_coverage"] != "exchange_ledger_only"]
+    )
+    if not refused.empty:
+        raise ActionCoverageError(refused)
+    if not uncovered.empty:
+        found = sorted(set(uncovered[names].astype(str)))
+        listed = ", ".join(found[:5]) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
+        warnings.warn(
+            f"No reviewed action coverage for {listed}: the adjusted prices use NSE's "
+            "corporate-action list alone, which may miss events. Those rows have "
+            "action_coverage='exchange_ledger_only'. Pass on_unverified_coverage='raise' to "
+            "refuse them or 'flag' to silence this.",
+            ActionCoverageWarning,
+            stacklevel=3,
         )
 
 
@@ -131,6 +176,9 @@ def row_coverage(
         | (factors["status_reason"] == "identity_mismatch")
     ]
     break_days = sorted(pd.Timestamp(d) for d in blocking["ex_date"].dropna())
+    jumps = set(
+        pd.to_datetime(blocking.loc[blocking["status_reason"] == UNEXPLAINED_PRICE_JUMP, "ex_date"])
+    )
     bad_sessions = sorted(
         {pd.Timestamp(d) for d in blocked_sessions}
         | {
@@ -148,7 +196,8 @@ def row_coverage(
         holes = [d for d in bad_sessions if lo < d <= hi]
         status, reason, ids = "unverified", None, ()
         if breaks:
-            reason = f"unresolved_factor:{breaks[0].date()}"
+            kind = "unresolved_factor" if breaks[0] not in jumps else UNEXPLAINED_PRICE_JUMP
+            reason = f"{kind}:{breaks[0].date()}"
         elif holes:
             reason = f"unverified_session:{holes[0].date()}"
         elif not windows:

@@ -61,10 +61,10 @@ prices = lake.get(
     "stock_daily_prices", keys=["RELIANCE", "BSE:INFY"], start="2015-01-01", end="2025-12-31"
 )
 
-# Adjusted for splits, bonuses and dividends. Rows without verified action coverage raise
-# ActionCoverageError unless you ask for them labelled.
+# Adjusted for splits, bonuses and dividends. Nobody has reviewed these action lists yet,
+# so the rows are labelled in `action_coverage` and a warning says so; "raise" refuses them.
 prices = lake.get_equity_prices(
-    ["TCS"], "2020-01-01", "2024-12-31", adjust="total_return", on_unverified_coverage="flag"
+    ["TCS"], "2020-01-01", "2024-12-31", adjust="total_return"
 )
 
 # Yahoo prices (BSE symbols too), already split- and bonus-adjusted by Yahoo.
@@ -216,7 +216,7 @@ factors = lake.get_adjustment_factors(
 )
 prices = lake.get_adjusted_prices(
     "HDFCBANK", "2019-01-01", "2025-12-31", convention="total_return", on_unverified_coverage="flag"
-)  # rows without verified action coverage raise by default; read `action_coverage`
+)  # "flag" silences the warning about unreviewed action lists; read `action_coverage`
 ```
 
 An auditable ledger from official NSE records: issuer-level actions and security-level

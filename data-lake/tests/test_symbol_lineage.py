@@ -321,6 +321,7 @@ def test_one_adjusted_call_reads_the_listing_and_rename_list_once(make, http, mo
         "2024-07-03",
         "2024-07-05",
         adjust="split_adjusted",
+        on_unresolved="flag",  # OLDCO's actions are skipped, so its halving is unexplained
         on_unverified_coverage="flag",
         cache="offline",
         on_error="skip",
