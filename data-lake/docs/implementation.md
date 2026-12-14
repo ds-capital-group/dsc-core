@@ -45,12 +45,14 @@ flowchart TD
 | `cache.py` | `Cache`: everything about deciding what to fetch, fetching it, checking it and saving it. The heart of the library. |
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
 | `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate, separate from runtime cache coverage; `unresolved_governance` feeds the `governance_unverified` warning. |
-| `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
+| `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and kept history; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
+| `point_in_time.py` | `DataLake.at(moment)`: the read-only view of the lake at a past moment, and which reads it allows. |
+| `validation.py` | Checks of stored sessions against each other; `scripts/validate_lake.py` runs them over the lake. |
 | `daily_refresh.py` | The production refresh: fills missing sessions, checks them, keeps a ready run's inputs, records runs, and gates forecasts. Schedules nothing. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
-| `storage/` | The `Storage` interface, `LocalStorage`, `AzureBlobStorage` (`azure_blob_storage.py`, optional extra), `copy_storage` (`copy.py`) and key-to-folder-name escaping. |
+| `storage/` | The `Storage` interface, `LocalStorage`, `AzureBlobStorage` (`azure_blob_storage.py`, optional extra), `copy_storage` (`copy.py`), `mirror_storage` and `verify_lake` (`mirror.py`) and key-to-folder-name escaping. |
 | `settings.py` | `Settings`, `AzureSettings`, `StorageConfigError` and reading `.env` plus the environment. |
 | `sources/` | The `Source` interface, the error types, retries, and `YahooFinanceSource`. |
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
@@ -102,7 +104,7 @@ For each key, in a thread pool of `max_parallel_fetches` workers (`Cache._for_ea
    fetch and replace everything for that key (see [Rewritten history](#rewritten-history)).
 7. **Save.** Merge kept rows with new rows. Date-range datasets with `append_observations`
    keep earlier rows in the fetched range. Stage changed monthly files, publish one group
-   manifest through the atomic head pointer, then prune to current plus previous.
+   manifest through the atomic head pointer. Nothing older is deleted.
 8. **Read** what's stored and return the rows for `wanted`. Then `DataLake` runs `after_read`.
 
 Only `SourceError`, `DataCheckError` and `CacheMissError` are treated as "this key failed" and
@@ -115,14 +117,14 @@ catching broadly would turn bugs into silently skipped keys.
 the source/key/fetched-together group. One JSON document lists every member's files, coverage,
 dataset version, source settings, partition periods and SHA-256 file hashes. It also references
 the ingestion receipt. A new manifest is written before replacing a single `_head.json` with
-the current and previous revision IDs. Only that pointer publishes the group. An orphan manifest
+the current, previous and oldest kept revision IDs. Only that pointer publishes the group. An orphan manifest
 from interrupted staging is not part of history and cannot be selected by `as_of`.
 
 Current readers resolve one manifest for the whole group. No data files are overwritten. A
-reader racing two commits can lose a version to retention; unlocked live reads retry when the
+reader racing `prune` can lose a version; unlocked live reads retry when the
 head changes. Historical/related reads take no lock either, so they work with a read-only
 credential. `RevisionStore.read_retained` resolves the revision again if one of its files
-disappears: an expired revision then raises `HistoryUnavailableError`, while a file missing from
+disappears: a pruned revision then raises `HistoryUnavailableError`, while a file missing from
 a revision that is still retained raises `DataIntegrityError`. They never silently substitute the latest revision.
 Hash mismatches raise `DataIntegrityError`. Snapshot capture locks all keys in sorted folder-name
 order, then writes one immutable pin referencing their group revisions. It does not copy data.
@@ -143,20 +145,22 @@ writers do not understand the manifest layout and can delete files the new versi
 
 ## Retention and partitioning
 
-Retention is fixed at **current plus exactly one previous group revision per source/key**.
-Every successful fill, refresh and tombstone is a commit. A previous pin has no exemption;
-when its revision falls outside the two-version window, reads raise `HistoryUnavailableError`.
-Snapshot/manifest/receipt metadata is kept for audit, but older data files and raw response
-payloads are pruned after the new head commits. A file referenced by either retained version
-stays; unchanged monthly partitions are shared. Rejected-row diagnostics are separate from
-accepted data versions and follow the existing diagnostic policy.
+**Every group revision is kept.** Every successful fill, refresh and tombstone is a commit, and
+`lake.at()` needs all of them to show what was known at an earlier moment. `_head.json` names the
+`oldest` revision whose data is kept; `RevisionStore.retained` walks the parents from `current` to
+it. Unchanged monthly partitions are shared, so a commit costs only the months it changed.
+Rejected-row diagnostics are separate and follow the existing diagnostic policy.
 
-Pruning runs while the writer holds the source/key lock. It also removes abandoned staging
-files it can discover in known item folders. Metadata from orphan manifests is used only for
-cleanup discovery, never for historical selection. OS cleanup failures after publication log a
-warning without reversing a committed update; the next write or explicit `DataLake.prune`
-retries. Crashes may leave extra physical files temporarily, while the API's readable history
-remains capped at two. There is no background refresh or cleanup scheduler.
+Only an explicit `DataLake.prune` gives versions up. It moves `oldest` to the previous revision
+first and deletes after, so an interruption leaves unreferenced files and never a version that is
+listed but incomplete. Manifests and receipts stay for audit. `RevisionStore.sweep` deletes files
+that no kept revision names; it runs under the key's lock after a failed download and in `prune`.
+Metadata from orphan manifests is used only for that, never for historical selection.
+
+**Heads from before 0.5.0** have no `oldest`. Those lakes deleted everything but current and
+previous, so the chain is read only that far. The first commit by 0.5.0 writes `oldest` and stops
+the loss. An older library writing to the same lake would delete the history again, so upgrade
+every writer before the first 0.5.0 write.
 
 Stage only the months intersecting the changed range. Reuse references and hashes for other
 months; remove affected partition references when a refresh returns no rows for that month.
@@ -169,16 +173,39 @@ the same retention rule. It is a cache removal, not an immediate physical privac
 
 ### The exception: inputs of production runs
 
-A daily refresh makes a new action list every day, so a two-version pin expires within days.
+A production run must stay reproducible even if someone prunes the lake.
 `daily_refresh.py` therefore calls `RevisionStore.archive` for every revision a ready run's pin
 names. It copies the data files, then the manifest, to `_run_inputs/` under their usual paths.
-A read by `revision_id` looks there only after normal retention says the revision has expired;
+A read by `revision_id` looks there only when the revision has been pruned;
 `as_of`, pruning and all other pins are unchanged. Files are immutable and named by a random ID,
 so runs share copies, and the usual SHA-256 check applies. The archive is never pruned.
 
 Runs take one storage lock (`_daily_refresh`) from the first fetch to the record, so numbers
 can't clash. A record is written before alerts are sent: if alerting fails, forecasts still
 block. `require_ready` blocks on anything it can't establish.
+
+## Reads as of a past moment (`point_in_time.py`)
+
+`DataLake.at(moment)` is a small allow-list of reads on a second `DataLake` whose storage is
+`PointInTimeStorage`. Every version is reached through `_head.json`, so that is the one place where
+time is applied: the view answers each head with the newest revision committed by the moment. No
+caller, present or future, can reach a later version by forgetting a parameter. Its clock is the
+moment too, so `known_at`, staleness and "today" follow.
+
+When nothing had been stored by the moment, the oldest kept revision is used and labelled
+`first_download`. If that revision has a parent, the original was deleted (by `prune`, or by a
+library before 0.5.0) and the read raises: showing the later correction would be lookahead. The
+calendar folder is exempt because each of its rows carries its publication time and
+`as_known_at` hides later evidence.
+
+Version selection hides what the lake learned later; it doesn't prove that a row was public. So
+each method also applies a publication rule: sessions from the next India day unless already
+stored, actions from the start of the ex-date or earlier proof, calendar rows by `known_at`.
+**A read without such a rule isn't offered** and raises `NotPointInTimeError`; a test compares the
+allow-list with `DataLake`'s public methods, so a new one is refused until someone decides.
+
+Adjusted prices need no extra rule: the anchor is each stock's last bar in the answer, and only
+events with an ex-date up to the anchor enter a factor.
 
 ## Receipts and knowledge time
 
@@ -1359,7 +1386,7 @@ you make a choice a future reader might otherwise undo.
     again. `PARSER_VERSION` and `FACTOR_VERSION` version the interpretation instead.
 27. **Event revisions are facts; dataset revisions are retention.** Corrections and
     withdrawals are derived from every stored observation day in the current revision, so they
-    survive the two-version window. Pins still expire normally.
+    survive even `prune`, which ends pins.
 28. **Observe again only when the window reaches the latest observation.** A full-history
     response makes an older window complete enough for the lake's knowledge; refetching on
     every read would be a hidden daily refresh. Corrections need a later window or

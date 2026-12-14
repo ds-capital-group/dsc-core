@@ -5,9 +5,19 @@ AzureBlobStorage is imported only when used, so the Azure SDK stays an optional 
 
 from dsc_datalake.storage.copy import copy_storage
 from dsc_datalake.storage.local_storage import LocalStorage
+from dsc_datalake.storage.mirror import LakeVerification, MirrorResult, mirror_storage, verify_lake
 from dsc_datalake.storage.storage import Storage
 
-__all__ = ["AzureBlobStorage", "LocalStorage", "Storage", "copy_storage"]
+__all__ = [
+    "AzureBlobStorage",
+    "LakeVerification",
+    "LocalStorage",
+    "MirrorResult",
+    "Storage",
+    "copy_storage",
+    "mirror_storage",
+    "verify_lake",
+]
 
 
 def __getattr__(name: str):

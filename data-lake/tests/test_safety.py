@@ -151,7 +151,9 @@ def test_a_crash_while_saving_keeps_the_old_data(make_lake, source, lake_folder,
     folder = lake_folder / "daily_values" / "fake" / to_folder_name("apple")
     assert len(list(folder.glob("data-*.parquet"))) == 2  # the old file, and the unused new one
     get_apples(after_restart, end="2025-01-10")
-    assert len(list(folder.glob("data-*.parquet"))) == 2  # current + one previous; orphan removed
+    assert len(list(folder.glob("data-*.parquet"))) == 3  # both versions, and the orphan
+    after_restart.prune("daily_values", keys="apple")
+    assert len(list(folder.glob("data-*.parquet"))) == 2  # the orphan is gone
 
 
 def test_two_lakes_asking_at_once_cause_one_fetch(make_lake, source):
@@ -245,6 +247,7 @@ def test_pinned_read_expires_instead_of_returning_a_new_version(lake, source, cl
         clock.advance(hours=1)
         source.multiplier = multiplier
         get_apples(lake, cache="refresh")
+    lake.prune("daily_values", keys="apple")
     with pytest.raises(HistoryUnavailableError):
         get_apples(lake, snapshot_id=pin)
 

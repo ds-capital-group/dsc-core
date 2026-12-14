@@ -1259,7 +1259,7 @@ def correct(http, close):
     serve_sessions(http, OCT_WEEK[:1], [NIFTY_OCT.but(close=close), NIFTY_CALL])
 
 
-def test_contract_pin_reproduces_prices_until_two_corrections_expire_it(fo_lake, http):
+def test_contract_pin_reproduces_prices_until_they_are_pruned(fo_lake, http):
     serve_sessions(http, OCT_WEEK[:1])
     first = fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0])
     pin = fo_lake.snapshot_fo_contracts(OCT_WEEK[0], OCT_WEEK[0])
@@ -1270,6 +1270,7 @@ def test_contract_pin_reproduces_prices_until_two_corrections_expire_it(fo_lake,
     pd.testing.assert_frame_equal(pinned, first)
     correct(http, "10.75")
     fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], cache="refresh")
+    fo_lake.prune("nse_fo_session_contracts", OCT_WEEK[0])
     with pytest.raises(HistoryUnavailableError):
         fo_lake.get_fo_prices("NIFTY", OCT_WEEK[0], OCT_WEEK[0], snapshot_id=pin)
 

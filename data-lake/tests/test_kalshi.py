@@ -232,7 +232,6 @@ def test_very_recent_window_fails_closed(build):
 def test_real_factory_uses_explicit_generic_storage_without_api_call(monkeypatch, tmp_path):
     from dsc_datalake import LocalStorage, Settings, kalshi_lake
     from dsc_datalake.sources import kalshi
-    from dsc_datalake.storage.copy import walk_files
 
     def no_network(*args, **kwargs):
         pytest.fail("Registration and offline miss must not contact Kalshi")
@@ -245,7 +244,7 @@ def test_real_factory_uses_explicit_generic_storage_without_api_call(monkeypatch
     assert set(lake.list_datasets()["source"]) == {"kalshi"}
     with pytest.raises(CacheMissError):
         lake.get_kalshi_candles(MKT, DAY, DAY, cache="offline")
-    assert not list(walk_files(storage))
+    assert not list(storage.walk_files())
     with pytest.raises(ValueError, match="namespace"):
         lake.storage.write_bytes("../escape", b"no")
 
@@ -382,7 +381,6 @@ def test_ambiguous_or_nonstandard_json_cannot_establish_coverage(payload):
 def test_portable_storage_reopens_and_resumes_without_retrieval(monkeypatch, tmp_path):
     from dsc_datalake import LocalStorage, kalshi_lake
     from dsc_datalake.sources import kalshi
-    from dsc_datalake.storage.copy import walk_files
 
     storage = LocalStorage(tmp_path)
     replies = {path: fixture(item) for path, item in routes([bar(live=True)]).items()}
@@ -396,7 +394,7 @@ def test_portable_storage_reopens_and_resumes_without_retrieval(monkeypatch, tmp
     first = kalshi_lake(storage=storage)
     assert len(first.get_kalshi_candles(MKT, DAY, DAY)) == 1
     assert len(calls) == 4
-    data_paths = [p for p in walk_files(storage) if not p.startswith("_locks/")]
+    data_paths = [p for p in storage.walk_files() if not p.startswith("_locks/")]
     assert data_paths
     assert all(p.startswith("_restricted_kalshi/") for p in data_paths)
     assert any(p.endswith("/original.bin") for p in data_paths)
@@ -404,7 +402,7 @@ def test_portable_storage_reopens_and_resumes_without_retrieval(monkeypatch, tmp
     assert len(second.get_kalshi_candles(MKT, DAY, DAY)) == 1
     assert len(second.get_kalshi_market_observations(MKT, DAY, DAY, cache="offline")) == 1
     assert len(calls) == 4
-    assert [p for p in walk_files(storage) if not p.startswith("_locks/")] == data_paths
+    assert [p for p in storage.walk_files() if not p.startswith("_locks/")] == data_paths
 
 
 def test_window_companion_keeps_candle_revision_across_concurrent_refresh(build, monkeypatch):

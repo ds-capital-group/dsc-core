@@ -880,7 +880,7 @@ def test_today_uses_the_previous_master_before_its_own_file_is_final(fo_lake, ht
 # ----- Pins, as_of and two-version retention -----
 
 
-def test_pins_reproduce_specs_until_two_corrections_expire_them(fo_lake, http, monkeypatch):
+def test_pins_reproduce_specs_until_they_are_pruned(fo_lake, http, monkeypatch):
     oct_25(http)
     key = "NSE:FO:IDX:NIFTY:FUT:2024-10-31"
     original = fo_lake.get_fo_contract_specs(key, "2024-10-25")
@@ -906,6 +906,7 @@ def test_pins_reproduce_specs_until_two_corrections_expire_them(fo_lake, http, m
         fo_lake.get_fo_contract_specs(key, "2024-10-28", snapshot_id=pin)
     serve_master(http, "2024-10-24", [NIFTY_OCT.but(tick=15)])
     fo_lake.find_fo_contracts("NIFTY", "2024-10-25", cache="refresh")
+    fo_lake.prune("nse_fo_contract_master", "2024-10-24")
     with pytest.raises(HistoryUnavailableError):
         fo_lake.get_fo_contract_specs(key, "2024-10-25", snapshot_id=pin)
     with pytest.raises(HistoryUnavailableError):
@@ -1050,8 +1051,9 @@ def test_expired_pinned_or_as_of_underlying_file_fails_instead_of_dropping_ident
     pin = fo_lake.snapshot_fo_contracts("2024-10-25", "2024-10-25")
     known = pd.Timestamp(clock()).isoformat()
     clock.advance(minutes=1)
-    for _ in range(2):  # two corrections expire the pinned CM revision
+    for _ in range(2):
         fo_lake.get_bhavcopy("2024-10-25", cache="refresh")
+    fo_lake.prune("nse_cm_bhavcopy", "2024-10-25")
     with pytest.raises(HistoryUnavailableError):
         fo_lake.get_fo_contract_specs(key, "2024-10-25", snapshot_id=pin)
     with pytest.raises(HistoryUnavailableError):
@@ -1068,6 +1070,7 @@ def test_expired_pinned_calendar_fails_instead_of_leaving_expiry_unverified(fo_l
     clock.advance(minutes=1)
     for _ in range(2):
         fo_lake.get_exchange_calendar("2024-01-01", "2024-12-31", cache="refresh")
+    fo_lake.prune("exchange_calendar")
     with pytest.raises(HistoryUnavailableError):
         fo_lake.get_fo_contract_specs(key, "2024-10-25", snapshot_id=pin)
 

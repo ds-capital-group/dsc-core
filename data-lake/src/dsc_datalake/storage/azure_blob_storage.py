@@ -143,8 +143,11 @@ class AzureBlobStorage(Storage):
                 "(and that the SAS hasn't expired)"
             ) from error
         except HttpResponseError as error:
+            if error.status_code is None:  # the connection broke before Azure answered
+                raise AzureStorageError(f"Couldn't reach Azure for {self!r}: {error}") from error
+            code = getattr(error, "error_code", None)
             raise StorageConfigError(
-                f"Azure refused to list {self!r} ({error.status_code} {error.error_code}); "
+                f"Azure refused to list {self!r} ({error.status_code} {code}); "
                 "the credentials need at least read and list permissions (plus add, create, "
                 "write and delete to fill the lake)"
             ) from error
@@ -187,6 +190,14 @@ class AzureBlobStorage(Storage):
 
     def list_folders(self, folder: str) -> list[str]:
         return sorted(name for name, is_folder in self._children(folder) if is_folder)
+
+    def walk_files(self, folder: str = "") -> Iterator[str]:
+        start = self._folder(folder)
+        skip = len(f"{self.prefix}/") if self.prefix else 0
+        with _azure_errors(folder):
+            for blob in self.container.list_blobs(name_starts_with=start, include=["metadata"]):
+                if not _marks_folder(blob.metadata):
+                    yield blob.name[skip:]
 
     def delete_file(self, path: str) -> None:
         try:

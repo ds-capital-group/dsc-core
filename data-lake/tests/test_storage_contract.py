@@ -155,3 +155,12 @@ def test_waiting_for_a_lock_gives_up_after_the_timeout(backend):
         with make(lock_timeout_seconds=0.5).lock("source/KEY"):
             pass
     child.wait(timeout=30)
+
+
+def test_walking_lists_every_file_at_any_depth(storage):
+    paths = ["top.json", "a/one.json", "a/b/two.json", "ab/three.json"]
+    for path in paths:
+        storage.write_json(path, {})
+    assert sorted(storage.walk_files()) == sorted(paths)
+    assert sorted(storage.walk_files("a")) == ["a/b/two.json", "a/one.json"]
+    assert list(storage.walk_files("nothing/here")) == []

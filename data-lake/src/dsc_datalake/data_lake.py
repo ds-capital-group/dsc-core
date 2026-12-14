@@ -235,6 +235,7 @@ from dsc_datalake.datasets.symbol_lineage import (
 from dsc_datalake.datasets.symbol_lineage import NOT_STORED as HOP_NOT_STORED
 from dsc_datalake.date_ranges import to_date
 from dsc_datalake.evidence.manifest import EquityEvidence, EvidenceError, load_equity_evidence
+from dsc_datalake.point_in_time import PointInTimeLake
 from dsc_datalake.registry import load_registry, unresolved_governance
 from dsc_datalake.revisions import HistoryUnavailableError, IncompatibleVersionError
 from dsc_datalake.settings import Settings, StorageConfigError
@@ -332,6 +333,26 @@ class DataLake:
 
     def __repr__(self) -> str:
         return f"DataLake({self.storage!r})"
+
+    def at(self, moment: str | datetime) -> PointInTimeLake:
+        """The lake as it stood at a timezone-aware `moment`, for backtests without lookahead.
+
+        `lake.at("2024-11-10T09:00+05:30").get_equity_prices("TCS", "2024-01-01")` returns only
+        what was public then, before any later correction. See point_in_time.py.
+        """
+        return PointInTimeLake(self, moment)
+
+    def _with_storage(self, storage: Storage, clock: Callable[[], datetime]) -> DataLake:
+        """This lake's datasets and evidence, read through another storage and clock."""
+        other = DataLake(
+            settings=self.settings,
+            storage=storage,
+            clock=clock,
+            add_built_in_datasets=False,
+            equity_evidence=self._equity_evidence,
+        )
+        other._datasets = dict(self._datasets)
+        return other
 
     @property
     def equity_evidence(self) -> EquityEvidence:
@@ -3698,7 +3719,8 @@ class DataLake:
         return self._cache.receipts(found, source, self._make_keys(found, keys))
 
     def prune(self, dataset: str, keys: Keys = None) -> None:
-        """Retry cleanup: keep only current and previous data/payloads. Pins do not extend retention."""
+        """Delete every version but the current and previous one, for good. Reads of earlier moments
+        (`at`, `as_of`, pins) then fail for these keys, so this is only for reclaiming space."""
         found, source = self._find(dataset)
         self._cache.prune(found, source, self._make_keys(found, keys))
 

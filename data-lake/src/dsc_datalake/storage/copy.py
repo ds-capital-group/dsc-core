@@ -65,16 +65,8 @@ def copy_storage(
     return len(files)
 
 
-def walk_files(storage: Storage, folder: str = "") -> Iterator[str]:
-    """Every file path under `folder`, depth first, in sorted order."""
-    for name in storage.list_files(folder):
-        yield f"{folder}/{name}" if folder else name
-    for name in storage.list_folders(folder):
-        yield from walk_files(storage, f"{folder}/{name}" if folder else name)
-
-
 def _lake_files(storage: Storage) -> Iterator[str]:
-    return (path for path in walk_files(storage) if not _skipped(path))
+    return (path for path in storage.walk_files() if not _skipped(path))
 
 
 def _skipped(path: str) -> bool:

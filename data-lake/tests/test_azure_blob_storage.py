@@ -342,3 +342,18 @@ def test_nse_fo_prices_on_blob_match_the_local_lake(make_lake, clock, storage):
     again = restarted.get_fo_prices("NIFTY", week[0], week[-1], cache="offline")
     pd.testing.assert_frame_equal(again, bars)
     assert silent.calls == []
+
+
+def test_a_connection_that_breaks_while_opening_says_so(monkeypatch):
+    """The SDK reports a reset connection as an HttpResponseError without a status or code."""
+    from azure.core.exceptions import HttpResponseError
+
+    def reset(*args, **options):
+        raise HttpResponseError("Connection broken: reset by peer")
+
+    monkeypatch.setattr(azure_blob_storage.ContainerClient, "list_blobs", reset)
+    settings = AzureSettings(
+        container="lake", account_url="http://127.0.0.1:9/acct", account_key=AZURITE_KEY
+    )
+    with pytest.raises(azure_blob_storage.AzureStorageError, match="Couldn't reach Azure"):
+        AzureBlobStorage.from_settings(settings)

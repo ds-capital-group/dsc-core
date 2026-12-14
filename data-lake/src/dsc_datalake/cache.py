@@ -63,6 +63,7 @@ ERROR_POLICIES = ("raise", "skip")
 """raise: if any key fails, raise an error listing them. skip: return the keys that worked."""
 
 REJECTED_FOLDER = "_rejected"
+SUMMARY_WORKERS = 16
 SUMMARY_COLUMNS = ["key", "stored_from", "stored_to", "rows", "last_fetched_at", "is_current"]
 
 Clock = Callable[[], datetime]
@@ -192,27 +193,34 @@ class Cache:
     def summary(self, dataset: Dataset, source: Source) -> pd.DataFrame:
         """A table with one row per stored key: which days are stored, how many rows, and when."""
         folder = f"{dataset.name}/{source.name}"
-        rows = []
-        for name in self.storage.list_folders(folder):
-            legacy = self.storage.read_json(f"{folder}/{name}/{ENTRY_FILE_NAME}")
-            # New items have no mutable per-dataset entry. Find their key in a retained manifest.
-            manifest_root = revision_folder(dataset, source)
+        manifest_root = revision_folder(dataset, source)
+
+        def read(name: str) -> dict | None:
+            # New items have no mutable per-dataset entry. Find their key in a kept manifest.
             document = self.revisions.resolve(f"{manifest_root}/{name}")
-            data = document["entries"].get(dataset.name) if document else legacy
+            data = (
+                document["entries"].get(dataset.name)
+                if document
+                else self.storage.read_json(f"{folder}/{name}/{ENTRY_FILE_NAME}")
+            )
             if data is None:
-                continue
+                return None
             entry = CacheEntry.from_json(data)
             stored = entry.span()
-            rows.append(
-                {
-                    "key": key_label(entry.key),
-                    "stored_from": stored.start if stored else None,
-                    "stored_to": stored.end if stored else None,
-                    "rows": entry.row_count,
-                    "last_fetched_at": entry.last_fetched_at(),
-                    "is_current": _is_current(entry, dataset, source),
-                }
-            )
+            return {
+                "key": key_label(entry.key),
+                "stored_from": stored.start if stored else None,
+                "stored_to": stored.end if stored else None,
+                "rows": entry.row_count,
+                "last_fetched_at": entry.last_fetched_at(),
+                "is_current": _is_current(entry, dataset, source),
+            }
+
+        # A dataset can have thousands of keys, each a round trip or two to remote storage.
+        with ThreadPoolExecutor(max_workers=SUMMARY_WORKERS) as pool:
+            rows = [
+                row for row in pool.map(read, self.storage.list_folders(folder)) if row is not None
+            ]
         return pd.DataFrame(rows, columns=SUMMARY_COLUMNS)
 
     def snapshot(self, group, source, keys) -> str:
@@ -244,7 +252,7 @@ class Cache:
                     "datasets": sorted(d.name for d in group),
                     "created_at": self._now().isoformat(),
                     "selection": selection,
-                    "retention": "current_plus_one_previous",
+                    "retention": "all_versions",
                 },
             )
         return snapshot_id
@@ -267,7 +275,7 @@ class Cache:
                 "selection": [],
                 "components": components,
                 "created_at": self._now().isoformat(),
-                "retention": "current_plus_one_previous",
+                "retention": "all_versions",
                 **details,
             },
         )
@@ -617,7 +625,7 @@ class Cache:
                     raise
                 now = self._now()
                 rows = batch.tables[dataset.name].assign(**{FETCHED_AT: pd.Timestamp(now)})
-                self._adopt_legacy([dataset], source, key, {dataset.name: item}, cleanup=False)
+                self._adopt_legacy([dataset], source, key, {dataset.name: item})
                 entry = self.revisions.stage(dataset, source, key, rows, snapshot_fetched_at=now)
                 self.revisions.publish(
                     revision_folder(dataset, source, key),
@@ -898,7 +906,7 @@ class Cache:
         replace_all=False,
     ) -> None:
         """Stage affected period partitions, then publish every group member in one commit."""
-        self._adopt_legacy(group, source, key, items, cleanup=False)
+        self._adopt_legacy(group, source, key, items)
         now = timestamp(batch.receipt["received_at"])
         entries = {}
         for dataset in group:
@@ -931,11 +939,11 @@ class Cache:
 
     def _cleanup_failed(self, dataset, source, key):
         try:
-            self.revisions.prune(revision_folder(dataset, source, key))
+            self.revisions.sweep(revision_folder(dataset, source, key))
         except OSError:
             logger.warning("Failed-response payload cleanup deferred; retry lake.prune")
 
-    def _adopt_legacy(self, group, source, key, items, *, cleanup=True) -> None:
+    def _adopt_legacy(self, group, source, key, items) -> None:
         folder = revision_folder(group[0], source, key)
         if self.revisions.head(folder) is not None:
             return
@@ -953,7 +961,7 @@ class Cache:
                 # Legacy files have no partition metadata. The next stage rewrites them once.
                 entries[dataset.name] = entry
         if entries:
-            self.revisions.publish(folder, entries, reason="legacy_adoption", cleanup=cleanup)
+            self.revisions.publish(folder, entries, reason="legacy_adoption")
 
     def _load_group(self, group, source, key) -> dict[str, StoredItem]:
         folder = revision_folder(group[0], source, key)
@@ -1000,11 +1008,9 @@ class Cache:
                     return {d.name: StoredItem(None, d.empty_frame()) for d in group}
                 return items
             except FileNotFoundError:
-                # Two newer commits may have expired the manifest while an unlocked reader loaded it.
-                if document is None or self.revisions.head(folder) == {
-                    "current": document["revision_id"],
-                    "previous": document["parent"],
-                }:
+                # A prune after a newer commit may have removed what an unlocked reader was loading.
+                head = self.revisions.head(folder)
+                if document is None or head["current"] == document["revision_id"]:
                     raise
         raise RuntimeError("Cache changed repeatedly while reading; retry the request")
 

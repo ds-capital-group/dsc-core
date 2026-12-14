@@ -250,16 +250,15 @@ Provider reconciliation and verified rights/coverage are still required before a
 # After fetching the desired keys/range, pin what is stored and read the pin for research.
 pin = lake.snapshot("stock_daily_prices", keys="TCS")
 prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
-lake.history("stock_daily_prices", keys="TCS")  # current and previous revisions
+lake.history("stock_daily_prices", keys="TCS")  # every version, newest first
 lake.receipts("stock_daily_prices", keys="TCS")  # provenance and payload availability
 ```
 
 `as_of="2026-10-19T00:00:00+05:30"` selects the retained revision recorded by that time.
 It cannot reconstruct historical provider knowledge from a download obtained later. Yahoo has
 no verified publication timestamps here, so the lake uses its own receipt/commit time.
-Monthly files avoid rewriting unaffected months; only current plus one previous group version
-is kept. Older data and raw payloads are pruned after publication, even when a pin refers to them.
-Receipt/manifest/pin metadata remains for audit. If cleanup is interrupted, retry `lake.prune`.
+For backtests, `lake.at("2025-11-10T20:00:00+05:30")` shows only what was known at that moment.
+Every version is kept until someone calls `lake.prune`; monthly files are shared between versions.
 
 ## Main ideas
 
@@ -340,8 +339,8 @@ flowchart TD
    40%) are logged as warnings and the data is kept.
 
 8. **Historical reads never substitute new data.** Pins and `as_of` reads use retained versions
-   without downloading. Only current and one previous version per source/key/group are retained;
-   older pins fail with `HistoryUnavailableError`. Pins do not extend retention.
+   without downloading. Every version is kept; pins to versions removed with `lake.prune` fail
+   with `HistoryUnavailableError`.
 
 9. **Current security lists never establish missing historical identity coverage.** Only the
    requested observation date is covered. Missing older dates fail; issuer/delisting relationships
@@ -451,7 +450,7 @@ Everything is logged with Python's `logging`, under the logger name `dsc_datalak
     data-2024-01-<id>.parquet           immutable monthly partitions
   stock_corporate_actions/yahoo_finance/NSE%3ARELIANCE/...
   _revisions/<group>/yahoo_finance/NSE%3ARELIANCE/
-    _head.json                        current and previous group commit IDs
+    _head.json                        current, previous and oldest group commit IDs
     <id>.json                         immutable version metadata
     receipts/<id>/receipt.json         provenance, hashes, completeness claim
     receipts/<id>/original.bin         optional original adapter payload

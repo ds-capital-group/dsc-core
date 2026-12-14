@@ -385,8 +385,8 @@ def test_runs_at_the_same_time_are_all_recorded(job):
     assert api().refresh_history(job.lake())["ready"].tolist() == [True] * 3
 
 
-def test_other_pins_still_expire_after_two_versions(job):
-    """Keeping a run's inputs must not lengthen retention for anything else."""
+def test_pruning_expires_other_pins_but_not_a_runs_inputs(job):
+    """A run's inputs are kept even when someone reclaims space."""
     job.run(FRI)
     lake = job.lake()
     job.at(MON)
@@ -396,6 +396,7 @@ def test_other_pins_still_expire_after_two_versions(job):
     for day in (TUE, THU):
         job.at(day)
         lake.get_corporate_action_ledger("ACME", cache="refresh")
+    lake.prune("corporate_action_observations", "ACME")
     with pytest.raises(HistoryUnavailableError, match="expired"):
         lake.get_corporate_action_ledger("ACME", snapshot_id=pin)
 
@@ -430,6 +431,8 @@ def test_a_damaged_archive_fails_instead_of_hanging(job, make_lake):
     first = job.run(FRI)
     for day in (MON, TUE, THU):
         job.run(day)
+    for symbol in SYMBOLS:
+        job.lake().prune("corporate_action_observations", symbol)
     storage = job.lake()._cache.storage
 
     def delete_data(folder):
@@ -467,6 +470,65 @@ def test_a_later_failed_run_for_one_stock_blocks_the_group(job):
 def test_a_later_good_run_for_one_stock_does_not_block_the_group(job):
     job.run(TUE)
     assert refresh(job, ["ACME"]).ready and not job.blocked()
+
+
+ONE_STOCK = [unresolved_action, isin_changed, symbol_renamed]
+WHOLE_MARKET = [fail_download, file_is_late, short_file]
+
+
+@pytest.mark.parametrize("failure", [*ONE_STOCK, action_list_is_stale], ids=lambda f: f.__name__)
+def test_one_bad_stock_is_left_out_by_name_when_allowed(job, failure):
+    name = FAILURES[failure]
+    (good,) = set(SYMBOLS) - {name}
+    failure(job)
+    job.at(TUE)
+    status = refresh(job, SYMBOLS, max_excluded=1)
+    assert status.ready and list(status.excluded) == [name] and status.usable_symbols == [good]
+    assert any(name in a and "left out" in a for a in job.alerts)
+    contract = api()
+    with pytest.raises(contract.NotReadyError, match=f"left out {name}"):
+        contract.require_ready(job.lake(), SYMBOLS)
+    run = contract.require_ready(job.lake(), SYMBOLS, allow_excluded=True)
+    bars = job.lake().get_equity_prices(
+        run.usable_symbols,
+        run.start,
+        run.session,
+        adjust=run.convention,
+        snapshot_id=run.snapshot_id,
+        on_unverified_coverage="flag",
+    )
+    assert set(bars["query"]) == {good}
+    contract.require_ready(job.lake(), [good])
+    with pytest.raises(contract.NotReadyError):
+        contract.require_ready(job.lake(), [name], allow_excluded=True)
+
+
+@pytest.mark.parametrize("failure", WHOLE_MARKET, ids=lambda f: f.__name__)
+def test_a_market_wide_problem_blocks_whatever_is_allowed(job, failure):
+    failure(job)
+    job.at(TUE)
+    status = refresh(job, SYMBOLS, max_excluded=1)
+    assert not status.ready and status.excluded == {} and job.blocked()
+
+
+def test_too_many_bad_stocks_block_the_run(job):
+    demerger = {
+        s: record("Demerger", "25-Feb-2025", isin=i) for s, i in [("ACME", ACME), ("BETA", BETA)]
+    }
+    for symbol, action in demerger.items():
+        serve_actions(job.http, symbol, {**action, "symbol": symbol})
+    job.at(TUE)
+    status = refresh(job, SYMBOLS, max_excluded=5)  # nothing would remain
+    assert not status.ready and len(status.problems) == 2
+
+
+def test_a_run_recorded_before_stocks_could_be_left_out_still_reads(job):
+    job.run(TUE)
+    storage = job.lake().storage
+    document = storage.read_json("_daily_refresh/00000001.json")
+    del document["excluded"]
+    storage.write_json("_daily_refresh/00000001.json", document)
+    assert not job.blocked() and len(api().refresh_history(job.lake())) == 1
 
 
 def test_an_action_list_read_before_the_session_ended_is_read_again(job):

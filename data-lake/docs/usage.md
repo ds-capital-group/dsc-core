@@ -176,7 +176,7 @@ prices = lake.get(
     calling again only fetches the ones that failed.
   - `"skip"` returns the keys that worked and logs a `skipped` warning for each one that didn't.
 - `snapshot_id`: read an explicit snapshot pin, without fetching. It may include this dataset's
-  fetched-together partners. An expired pin raises `HistoryUnavailableError`.
+  fetched-together partners. A pin whose data was pruned raises `HistoryUnavailableError`.
 - `as_of`: a timezone-aware datetime or ISO timestamp. Select the latest retained group commit
   published no later than that moment. Use either `as_of` or `snapshot_id`. `cache="refresh"`
   is rejected for historical reads. Historical reads require requested range coverage and do
@@ -272,7 +272,7 @@ lake.list_datasets()  # every dataset, its source and cache mode
 
 - `refresh` always raises if a key fails. Keys with nothing stored are logged and left alone.
 - `delete` publishes a tombstone for the dataset and its partners. Current reads miss; the
-  immediately previous version remains readable until the next committed change expires it.
+  earlier versions remain readable by pin or `as_of` until `prune`.
   This is not a permanent privacy erasure operation.
 - `summary` has the columns `key, stored_from, stored_to, rows, last_fetched_at, is_current`.
   `is_current` is False when the data was stored by an older dataset version or with different
@@ -293,7 +293,7 @@ versions = lake.history("stock_daily_prices", keys="TCS")
 recorded_at = versions.iloc[0]["published_at"]
 same_prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", as_of=recorded_at)
 receipts = lake.receipts("stock_daily_prices", keys="TCS")
-lake.prune("stock_daily_prices", keys="TCS")  # retry interrupted retention cleanup
+lake.prune("stock_daily_prices", keys="TCS")  # give up old versions to free space
 ```
 
 - `snapshot(dataset, keys)` returns a 32-character snapshot ID. All requested keys are locked
@@ -301,7 +301,7 @@ lake.prune("stock_daily_prices", keys="TCS")  # retry interrupted retention clea
   cache, then run the research query against the pin; a separate earlier live query may have
   observed another version if someone refreshed concurrently.
 - `snapshot_info(id)` returns pin metadata, including source, datasets, creation time and
-  per-key group revision references. Metadata can remain after its data expires.
+  per-key group revision references. Metadata can remain after its data is pruned.
 - `history(dataset, keys)` returns a DataFrame with `key, revision_id, published_at, reason,
   rows, receipts`, current first for each key. These are **group revisions**, not snapshot pin IDs.
 - `receipts(dataset, keys)` returns a list of dictionaries containing source URI (without URL
@@ -310,17 +310,18 @@ lake.prune("stock_daily_prices", keys="TCS")  # retry interrupted retention clea
   content hashes. `payload_folder` is relative to the storage root; `payload_retained` says
   whether the archived payload files are still present. A receipt is not proof of acceptance:
   responses failing validation can have receipts but never enter a published data version.
-- `prune(dataset, keys)` retries cleanup under the key lock. Successful writes already prune
-  automatically. Cleanup failure after commit is logged and does not roll back published data.
+- `prune(dataset, keys)` deletes every version except the current and the previous one. It is the
+  only call that does, and it can't be undone: `lake.at()` and `as_of` can no longer show what
+  was known before. Nothing in the library calls it.
 
-**Retention is fixed: current plus one previous revision per source/key/fetched-together group.**
+**Every version is kept**, per source/key/fetched-together group, so what was known at any earlier
+moment stays readable. (Up to 0.4.0 only the current and the previous version were.)
 Each successful range fill, refresh or deletion is a commit; multiple gap fills can create
 multiple revisions during one request. Unchanged monthly partitions are shared, not copied.
-Older data files and original response payloads are removed after a successful publication;
-pinning never extends retention. Metadata and rejected-row diagnostics remain for auditing.
-Expired pins/as-of requests raise `HistoryUnavailableError` rather than downloading a substitute.
-A process crash, file lock or disk error can defer physical cleanup until a subsequent successful
-write or `prune`; expired versions are still inaccessible through the query API.
+After `prune`, pins and `as_of` requests for the deleted versions raise `HistoryUnavailableError`
+rather than downloading a substitute; pinning doesn't protect a version from it. Metadata and
+rejected-row diagnostics remain for auditing. Files left by an interrupted write are removed by
+the next failed download or `prune`; they are never readable.
 
 **Upgrading:** restart notebook kernels and other clients together before writing to an upgraded
 cache. Old library processes do not understand group manifests and must not share the data root
@@ -330,9 +331,14 @@ with the new writer. Legacy caches are adopted automatically; do not hand-edit t
 
 | Version | Exchange calendar it stores | Reads a calendar stored by |
 | --- | --- | --- |
+| 0.5.0 | parser version 2 | Every row of this table |
 | 0.4.0 | parser version 2 | Every row of this table |
 | 0.3.0 from before 30-Nov-2026 | no parser version | Only itself |
-| 0.3.0 from 30-Nov-2026 on | parser version 2 | Itself and 0.4.0 |
+| 0.3.0 from 30-Nov-2026 on | parser version 2 | Itself, 0.4.0 and 0.5.0 |
+
+**0.5.0 keeps every version; earlier versions delete all but two on each write.** One write by
+0.4.0 therefore deletes history that 0.5.0 kept. Upgrade every program that writes before the
+first 0.5.0 write. Readers can be upgraded later.
 
 Both 0.3.0 builds carry the same number, so upgrade everyone to 0.4.0. Upgrade the readers before
 the program that fills the lake: once 0.4.0 (or the later 0.3.0) writes the calendar, the earlier
@@ -351,8 +357,8 @@ Historical reads reject incompatible `Dataset.version` values. An unchanged vers
 the same schema, keys and transformation semantics; bump it when those change.
 
 Related datasets publish through one atomic manifest. Dividend adjustment reads actions from
-the exact revisions that produced the prices, including for live reads. If heavy concurrent
-updates expire a revision before a related read, the operation fails instead of mixing versions.
+the exact revisions that produced the prices, including for live reads. If a
+revision is pruned before a related read, the operation fails instead of mixing versions.
 Atomicity is per source/key/group, not a transaction across the whole lake or several providers.
 
 The archive always includes the adapter's tables before normalization/checks. Adapters may
@@ -362,6 +368,44 @@ claim to retain Yahoo's original HTTP response bytes. `complete=False` rejects a
 without publishing coverage. The default True preserves the successful-response source contract;
 it does not certify a complete exchange session. An empty successful answer can establish
 no-data coverage, with missing completeness evidence still visible in its receipt.
+
+## Backtests without lookahead (`lake.at`)
+
+```python
+past = lake.at("2025-11-10T20:00:00+05:30")
+prices = past.get_equity_prices(["TCS", "INFY"], "2024-01-01", adjust="split_adjusted")
+futures = past.get_fo_prices("NIFTY", "2025-11-01", instrument="FUTIDX")
+actions = past.get_corporate_actions("TCS")
+calendar = past.get_exchange_calendar("2025-01-01", "2025-12-31")
+```
+
+`lake.at(moment)` is the lake as it stood then. Something published on 10 November and corrected
+on 20 November shows its first value at every moment before the correction was stored, and the
+corrected value after. Use it for every backtest: make one per decision time and read from it.
+Plain reads (`lake.get_equity_prices(...)`) always show today's corrected data.
+
+- It never downloads or writes, and refuses a moment in the future or without a timezone.
+- A session counts from the moment its file was stored or, for history downloaded later, from the
+  start of the next India day. `end` is cut to the latest session that was public.
+- Adjusted prices are anchored at each stock's last bar in the answer and use only events that had
+  taken effect, so a later split changes neither the returns nor the price level.
+- `get_corporate_actions` shows an event from its ex-date, or earlier when the lake or a reviewed
+  document shows its terms earlier. An announcement time alone proves no terms.
+- The calendar marks a day `unknown` when nothing published by then settled it.
+- `with_specs`, contract specifications, rolls, the security master, rename lists, Yahoo and
+  crypto have no rule for what was public when. They raise `NotPointInTimeError`.
+
+**What can't be known.** The lake sees corrections from its first download on. Most history was
+downloaded in October 2026, so a correction NSE made before that is already inside the first
+download. Price and action rows say which case they are in the column `point_in_time_basis`:
+
+| `point_in_time_basis` | Meaning |
+| --- | --- |
+| `observed` | The lake had stored exactly this by that moment. |
+| `first_download` | Stored later; assumed to equal what was first published. |
+
+If the lake knows that an older version existed and it was deleted, the read raises
+`HistoryUnavailableError` instead of showing the correction.
 
 ## The Indian stock datasets
 
@@ -744,8 +788,8 @@ a later calendar or file correction doesn't change it. A day the pin doesn't hol
 (unknown weekends); nothing is
 downloaded. `as_of=` instead resolves each session file and the calendar at that moment.
 
-Retention is the usual current plus one previous revision **per session file**. After a pinned
-session is refreshed twice, reading the pin (or an `as_of` before it) raises
+Corrections add versions **per session file** and the pin keeps reading the old ones. After
+`prune` of a pinned session, reading the pin (or an `as_of` before it) raises
 `HistoryUnavailableError` instead of returning newer data. `snapshot_info(pin)["components"]`
 shows the session-file pin and the calendar pin it refers to. `lake.get(...)` refuses this kind
 of pin.
@@ -872,10 +916,8 @@ helper neither ingests an archive nor claims that arbitrary caller-supplied rows
 `listing_date` is inclusive and `delisting_date` is treated as the exclusive first invalid date;
 source adapters must normalize contrary provider conventions before using that field.
 
-Snapshot/as_of selection uses the existing no-fetch historical API and current-plus-previous
-retention. Local knowledge starts at commit/receipt time. Earlier data revisions/pins expire,
-while distinct dated observations in the current state remain ordinary dataset facts.
-Raw payloads outside the two-version window are pruned even when their hashes remain on rows.
+Snapshot/as_of selection uses the existing no-fetch historical API, and every version is kept.
+Local knowledge starts at commit/receipt time.
 Historical backfill, delisting/issuer evidence and acceptance reconciliation remain pending.
 
 ### Guidelines for using identities
@@ -1250,9 +1292,9 @@ follow_renames=False)`
 - Only NSE symbols are accepted; `BSE:` raises `ValueError` before any download.
 
 **Two kinds of history.** An action's revisions and withdrawal are *event facts*: every stored
-observation stays in the current dataset revision. The lake's own *dataset revisions* are
-still only current plus one previous; a pin taken before two later observations expires with
-`HistoryUnavailableError`, while the facts it saw remain in today's ledger (`include_history=True`).
+observation stays in the current dataset revision. The lake's own *dataset revisions*
+are kept too, until `prune`. After that a pin raises `HistoryUnavailableError`, while the facts it
+saw remain in today's ledger (`include_history=True`).
 
 ### Action columns (`ledger.actions`)
 
@@ -1796,8 +1838,8 @@ and records the reviewed-evidence version. Read it back with `snapshot_id=pin` i
 four calls for dates in the range. A day without retained files raises
 `HistoryUnavailableError`, and so does an expired pinned CM bhavcopy or FO calendar (also under
 `as_of`): a reproduced spec never quietly loses its underlying ID or expiry checks; a pin made under another evidence version raises `ValueError`
-rather than re-interpreting old files. Retention is the usual current plus one previous
-revision per file: after two refreshes of a pinned file the pin raises. `cache="offline"`
+rather than re-interpreting old files. Every version of a file is
+kept, so a pin works until someone prunes the file. `cache="offline"`
 never fetches and raises `CacheMissError` for a missing file. `cache="refresh"` downloads the
 dates' files again, the deliberate way to pick up an NSE correction.
 
@@ -2029,8 +2071,8 @@ observed lake knowledge; an old session downloaded today was not in this lake ye
 Prices reuse `snapshot_fo_contracts(start, end)` pins. A price-only read of a pin doesn't depend
 on the reviewed-evidence version (raw prices don't use it); with `with_specs=True` a pin from
 another version raises `ValueError`, as for specs. `as_of`, `cache="offline"` and
-`cache="refresh"` behave as for the contract calls, and retention is the usual current plus one
-previous revision per file. A pin or `as_of` revision stored under an older dataset version
+`cache="refresh"` behave as for the contract calls, and every version of a file is kept until
+`prune`. A pin or `as_of` revision stored under an older dataset version
 (session files before DSC-33 had no prices) raises `HistoryUnavailableError` naming both
 versions; the coverage call reports it as `history_unavailable`. Stored session files from
 before DSC-33 are downloaded again once on the next normal read. Until then `cache="offline"`
@@ -2296,7 +2338,7 @@ check_refresh_ran(lake, ["TCS", "INFY"], alert=send_message)  # a separate check
 
 run = require_ready(lake, ["TCS", "INFY"])  # first line of a forecast; raises NotReadyError
 prices = lake.get_equity_prices(
-    run.symbols,
+    run.usable_symbols,
     run.start,
     run.session,
     adjust=run.convention,
@@ -2316,6 +2358,13 @@ session), the calendar and each stock's action list. It isn't ready, and alerts,
   without an approved link, or has an unresolved corporate action;
 - part of a stock's history since `start` is under an earlier symbol, or that can't be checked.
 
+**One bad stock among many.** With `max_excluded=5`, up to five stocks with a problem of their own
+are left out instead of blocking the rest. Each is alerted and listed with its reason in
+`run.excluded`. The first two kinds of problem above concern the whole market and always block (an
+action list that can't be read concerns only its stock). `require_ready` refuses a run that left
+out a stock you ask for, unless you pass `allow_excluded=True`; then forecast only
+`run.usable_symbols`, which is what the snapshot holds.
+
 `run.warnings` lists what doesn't block: overnight moves of 25% or more with no listed corporate
 action (see "Possible missed splits and bonuses" above), first sessions after days without a
 trade, and stocks whose rows begin after the first session (a new listing, or history that NSE's
@@ -2333,7 +2382,7 @@ A stock whose actions nobody has reviewed doesn't block the run. It is listed in
 `run.unreviewed_symbols`, so a forecast can refuse it. `refresh_history(lake)` lists every run.
 
 The inputs of each ready run are copied to `_run_inputs/`, so its `snapshot_id` keeps working
-after normal pins expire. Runs share copies of unchanged files: the first run roughly doubles the
+even if someone prunes the lake. Runs share copies of unchanged files: the first run roughly doubles the
 space of the session files it uses, and each later run adds one session file, one calendar and one
 action list per stock. Nothing removes old copies. A library with different parser, factor or
 coverage versions refuses the pin, so keep the version that made it.
@@ -2347,7 +2396,7 @@ coverage versions refuses the pin, so keep the version that made it.
 | A run was missed | The next run fills the gap. If `check_refresh_ran` alerted, find out why the job didn't start. |
 | A file looks wrong (row count) | Compare it with NSE's site. If NSE has corrected it, call `lake.refresh("nse_cm_bhavcopy", "<date>")` and rerun. If it is right, rerun with a wider `row_count_range`. |
 | Renamed stock or changed ISIN | Use the new symbol with a `start` on or after the rename. `start` applies to every stock in a run, so refresh renamed stocks in a run of their own to keep the others' history. For a changed ISIN, get the ISIN link reviewed and approved. |
-| Unresolved corporate action | It needs reviewed terms. Until then run and forecast without that stock. |
+| Unresolved corporate action | It needs reviewed terms. Until then `max_excluded` leaves the stock out, or run without it. |
 | "calendar review covers ... only through" | The calendar owner must review newer NSE circulars. This alerts but doesn't block. |
 
 ## Onboarding registry
@@ -2377,7 +2426,7 @@ also fill continuity gaps and compare overlap on a miss, and prices/actions shar
 Cache version/source-setting changes invalidate coverage. Empty successful answers follow the
 source's no-data contract; errors do not establish coverage. Neither proves onboarding completeness.
 Offline reads use current cache contents. Use `snapshot_id` or `as_of` for retained historical
-versions; only the current and previous versions can be read.
+versions.
 
 ## Historical universes and the accepted sample
 
@@ -2513,7 +2562,7 @@ lake's calendar doesn't have yet; they can change once those days are stored.
     _key.json                       key discovery metadata
     data-<YYYY-MM>-<id>.parquet       monthly immutable partitions
   _revisions/<group>/<source>/<key>/
-    _head.json                      current and previous commit pointers
+    _head.json                      pointers to the current, previous and oldest version
     <id>.json                       immutable group version metadata
     receipts/<id>/receipt.json       source provenance and payload hashes
     receipts/<id>/*.parquet          original adapter tables, while retained
@@ -2613,7 +2662,7 @@ plus window status. Its date is the date queried, not when a result became known
 window is distinguishable from an unverified or failed window. Neither prices nor missing minutes
 are filled; a quote-only candle may have null trade OHLC even when quotes are populated.
 Offline, snapshot and `as_of` reads use local revision history, not a point-in-time claim about
-provider availability. Only the existing current and previous revisions are retained.
+provider availability. Every version this lake stored is kept.
 
 ### Plan or resume an explicitly approved capture
 

@@ -241,7 +241,7 @@ def test_operations_keep_write_access(lakes):
 # ----- Historical reads without a lock, and errors that aren't about permissions -----
 
 
-def test_a_version_that_expires_during_a_historical_read_is_unavailable(lakes, monkeypatch):
+def test_a_version_pruned_during_a_historical_read_is_unavailable(lakes, monkeypatch):
     writer, reader = lakes
     pin = writer.snapshot("nse_cm_bhavcopy", WEEK[0])
     read = reader._cache.revisions.read
@@ -250,6 +250,7 @@ def test_a_version_that_expires_during_a_historical_read_is_unavailable(lakes, m
         monkeypatch.setattr(reader._cache.revisions, "read", read)
         for _ in range(2):
             writer.refresh("nse_cm_bhavcopy", WEEK[0])
+        writer.prune("nse_cm_bhavcopy", WEEK[0])
         return read(dataset, entry)
 
     monkeypatch.setattr(reader._cache.revisions, "read", expire_first)

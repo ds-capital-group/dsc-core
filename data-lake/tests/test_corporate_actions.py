@@ -536,7 +536,7 @@ def test_snapshots_and_as_of_read_the_ledger_that_was_stored(ca_lake, http, cloc
     assert len(http.calls) == calls
 
 
-def test_retention_keeps_two_revisions_while_event_facts_stay(ca_lake, http, clock):
+def test_pruning_leaves_two_revisions_while_event_facts_stay(ca_lake, http, clock):
     serve(http, [record(DIV, "08-Jan-2025")])
     ca_lake.get_corporate_action_ledger("ACME")
     pin = ca_lake.snapshot(corporate_action_observations.name, keys="ACME")
@@ -544,6 +544,8 @@ def test_retention_keeps_two_revisions_while_event_facts_stay(ca_lake, http, clo
         clock.advance(days=1)
         serve(http, [record(f"Dividend - Rs {amount} Per Share Purpose Revised", "08-Jan-2025")])
         ca_lake.get_corporate_action_ledger("ACME")
+    assert len(ca_lake.history(corporate_action_observations.name, keys="ACME")) == 3
+    ca_lake.prune(corporate_action_observations.name, keys="ACME")
     assert len(ca_lake.history(corporate_action_observations.name, keys="ACME")) == 2
     with pytest.raises(HistoryUnavailableError):
         ca_lake.get_corporate_action_ledger("ACME", snapshot_id=pin)
@@ -849,6 +851,9 @@ def test_same_day_refresh_preserves_corrections_and_withdrawals(ca_lake, http, c
     gap = ca_lake.get_corporate_action_ledger("ACME", known_at=withdrawn, cache="offline")
     assert gap.actions["record_status"].item() == "withdrawn"
     assert gap.actions["withdrawn_at"].item() == pd.Timestamp(withdrawn)
+    original = ca_lake.get_corporate_action_ledger("ACME", as_of=first)
+    assert original.entitlements["cash_amount"].item() == 2.0
+    ca_lake.prune(corporate_action_observations.name, keys="ACME")
     with pytest.raises(HistoryUnavailableError):
         ca_lake.get_corporate_action_ledger("ACME", as_of=first)
 

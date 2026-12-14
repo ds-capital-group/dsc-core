@@ -282,6 +282,8 @@ def test_stock_spec_replay_joins_the_old_cm_identity(audit_make_lake, clock, htt
     assert replayed.iloc[0].underlying_isin == original.iloc[0].underlying_isin == ACME
     clock.advance(seconds=1)
     lake.get_bhavcopy(day, cache="refresh")
+    assert lake.get_fo_contract_specs(key, day, known_at=cutoff).iloc[0].underlying_isin == ACME
+    lake.prune("nse_cm_bhavcopy", day)
     with pytest.raises(HistoryUnavailableError):
         lake.get_fo_contract_specs(key, day, known_at=cutoff)
 
@@ -319,9 +321,7 @@ def test_current_gap_review_cannot_hide_missing_observed_vintage(audit_make_lake
 
 
 @pytest.mark.parametrize("product", ["equity", "future", "option"])
-def test_raw_replay_uses_old_bytes_then_expires_after_two_corrections(
-    audit_make_lake, clock, http, product
-):
+def test_raw_replay_uses_old_bytes_until_they_are_pruned(audit_make_lake, clock, http, product):
     day = "2024-10-25"
     if product == "equity":
         lake = equity_lake(audit_make_lake, clock, http, CalendarFiles())
@@ -357,6 +357,8 @@ def test_raw_replay_uses_old_bytes_then_expires_after_two_corrections(
     clock.advance(seconds=1)
     publish(10.75)
     assert read(cache="refresh").close.iloc[0] == 10.75
+    assert read(known_at=cutoff).close.iloc[0] == 10
+    lake.prune("nse_cm_bhavcopy" if product == "equity" else "nse_fo_session_contracts", day)
     with pytest.raises(HistoryUnavailableError):
         read(known_at=cutoff)
 
