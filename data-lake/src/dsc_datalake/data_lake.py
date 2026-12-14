@@ -1391,15 +1391,15 @@ class DataLake:
         if not short:
             return []
         by_symbol = run["by"] == "symbol"
-        changes = (
+        changes, current = (
             self._rename_list(cache=cache, as_of=as_of, context=context)
             if by_symbol
-            else pd.DataFrame()
+            else (pd.DataFrame(), True)
         )
         messages = []
         for query, span in short.items():
-            renames, checked = [], changes is not None
-            if checked and not changes.empty:
+            renames, checked = [], current
+            if not changes.empty:
                 try:
                     renames = other_symbols(
                         changes,
@@ -1416,23 +1416,27 @@ class DataLake:
             )
         return [m for m in messages if m]
 
-    def _rename_list(self, *, cache: str, as_of, context: dict) -> pd.DataFrame | None:
-        """NSE's rename list for a warning: the newest readable one, None when there is none.
+    def _rename_list(self, *, cache: str, as_of, context: dict) -> tuple[pd.DataFrame, bool]:
+        """(NSE's rename list for a warning, whether it is the one this read should use).
+
+        The second is False for an older list used because today's couldn't be fetched, and
+        when none could be read: a rename it doesn't have can't be ruled out.
 
         The list the call itself would read is left in `context`, so `_lineage` doesn't read it
         again. An older fallback isn't: it may name a rename here, but not choose factors.
         """
         if NSE_SYMBOL_CHANGES not in self._datasets:
-            return pd.DataFrame()
+            return pd.DataFrame(), True
         for policy in ("offline",) if cache == "offline" or as_of else ("normal", "offline"):
             try:
                 changes = self._latest_observation(NSE_SYMBOL_CHANGES, cache=policy, as_of=as_of)
-                if policy == ("offline" if cache == "offline" else "normal"):
+                wanted = policy == ("normal" if cache != "offline" and not as_of else "offline")
+                if wanted:
                     context["changes"] = changes
-                return changes
+                return changes, wanted
             except Exception as error:  # NSE down, read-only storage, a damaged file
                 _log_warning_check(NSE_SYMBOL_CHANGES, error)
-        return None
+        return pd.DataFrame(), False
 
     def _stale_actions(self, bars: pd.DataFrame, ledger_symbols: dict) -> list[str]:
         """A message per query whose rows or anchor are later than its last action observation."""

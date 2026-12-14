@@ -182,3 +182,18 @@ def test_known_at_uses_publication_not_announcement():
     frame = events(late)
     assert "F" not in names("2024-08-02", frame=frame, known_at="2024-08-03T00:00Z")
     assert "F" in names("2024-08-02", frame=frame, known_at="2024-08-06T00:00Z")
+
+
+def test_a_withdrawn_baseline_verifies_nothing():
+    early, right = "2024-01-01", "2024-06-03"
+    frame = pd.DataFrame(
+        [
+            event("A", early, public="2023-12-29", reason="baseline"),
+            event("A", early, early, public="2024-06-01", reason="corrected"),
+            event("A", right, public="2024-06-01", reason="baseline"),
+        ]
+    )
+    with pytest.raises(LookupError, match=right):
+        names("2024-03-01", frame=frame)
+    assert names(right, frame=frame) == ["A"]
+    assert names("2024-03-01", frame=frame, known_at="2024-04-01T00:00Z") == ["A"]

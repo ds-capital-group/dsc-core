@@ -553,6 +553,93 @@ def test_known_coverage_problems_block(job, monkeypatch):
 # ----- A forecast that can only read the lake -----
 
 
+def make_read_only(job):
+    plain = job.lake
+
+    def read_only():
+        lake = plain()
+        lake._cache.storage = ReadOnlyStorage(lake._cache.storage)
+        lake._cache.revisions.storage = lake._cache.storage
+        return lake
+
+    job.lake = read_only
+
+
+@pytest.mark.parametrize(
+    ("day", "hour", "blocked"),
+    [
+        ("2025-02-01", 12, False),  # the session is still on
+        ("2025-02-01", 20, True),
+        ("2025-02-03", 8, True),  # Monday morning: Saturday's Budget session is missing
+    ],
+)
+def test_a_read_only_forecast_expects_an_announced_weekend_session(job, day, hour, blocked):
+    friday = "2025-01-31"
+    serve(job.http, friday)
+    job.at(friday)
+    assert (
+        api()
+        .refresh_daily(
+            job.lake(), SYMBOLS, start=friday, alert=job.alerts.append, retry_wait_seconds=0
+        )
+        .ready
+    )
+    job.at(day, hour)
+    make_read_only(job)
+    assert job.blocked() is blocked
+    job.check()
+    assert bool(job.alerts) is blocked
+
+
+def test_an_ordinary_weekend_does_not_block_a_read_only_forecast(job):
+    job.run(FRI)
+    job.at(MON, 8)
+    make_read_only(job)
+    assert not job.blocked()
+
+
+# ----- What a run must not hide -----
+
+
+def test_a_failed_partial_run_does_not_count_as_the_daily_run(job):
+    serve_actions(job.http, "ACME", record("Demerger", "25-Feb-2025", isin=ACME))
+    job.at(TUE)
+    refresh(job, ["ACME"])
+    job.alerts.clear()
+    job.check()
+    assert any("BETA" in a for a in job.alerts)
+
+
+def test_an_action_list_that_cannot_be_read_again_blocks(job):
+    job.at(TUE, 9)
+    job.lake().get_corporate_action_ledger(SYMBOLS)
+    action_list_is_stale(job)
+    status = job.run(TUE)
+    assert not status.ready and any("can't be read again" in p for p in status.problems)
+
+
+def test_a_late_session_makes_an_evening_action_list_too_early(job):
+    """Muhurat trading on 1-Nov-2024 closed at 19:00, so its file was final at 22:00."""
+    from datetime import date
+
+    from dsc_datalake.daily_refresh import _lists_read_too_early
+
+    muhurat = date(2024, 11, 1)
+    for hour, early in ((20, ["ACME"]), (22, [])):
+        job.at(str(muhurat), hour, 30)
+        lake = job.lake()
+        lake.get_exchange_calendar(muhurat, muhurat)
+        lake.get_corporate_action_ledger("ACME", cache="refresh")
+        assert _lists_read_too_early(lake, ["ACME"], muhurat) == early
+
+
+def test_rows_that_begin_late_are_recorded(job):
+    """A rename NSE's list doesn't have looks like a new listing, so a person has to look."""
+    without_acme(job, FRI)
+    status = job.run(TUE)
+    assert status.ready and any("ACME" in w and MON in w for w in status.warnings)
+
+
 @pytest.mark.parametrize(
     ("day", "hour", "blocked"),
     [
@@ -567,15 +654,7 @@ def test_a_read_only_forecast_is_ready_until_a_new_session_could_have_ended(
 ):
     job.run(TUE)
     job.at(day, hour)
-    plain = job.lake
-
-    def read_only():
-        lake = plain()
-        lake._cache.storage = ReadOnlyStorage(lake._cache.storage)
-        lake._cache.revisions.storage = lake._cache.storage
-        return lake
-
-    job.lake = read_only
+    make_read_only(job)
     assert job.blocked() is blocked
 
 

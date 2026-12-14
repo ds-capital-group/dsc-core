@@ -85,8 +85,8 @@ class RefreshStatus:
     ready: bool
     problems: list[str]
     warnings: list[str]
-    """Things to look at that don't block: large moves with no listed corporate action, and days
-    a stock didn't trade. Those on the latest session are alerted too."""
+    """Things to look at that don't block: large moves with no listed corporate action, days a
+    stock didn't trade, and stocks whose rows begin after the first session. Those on the latest session are alerted too."""
     snapshot_id: str | None
     """Pin of the inputs of a ready run, for `get_equity_prices(..., snapshot_id=...)` with
     `adjust=convention`. Unlike other pins, its data is kept after newer versions arrive."""
@@ -134,9 +134,7 @@ def refresh_daily(
                 problems += _fill_sessions(lake, sessions, retry_wait_seconds)
                 problems += _unusual_row_counts(lake, sessions, row_count_range)
                 if not problems:
-                    found, notes, unreviewed = _check_prices(
-                        lake, tickers, first, session, convention
-                    )
+                    found, notes, unreviewed = _check_prices(lake, tickers, sessions, convention)
                     problems += found
                 if not problems:
                     try:
@@ -196,7 +194,7 @@ def check_refresh_ran(
     except Exception as error:
         alert(f"Daily refresh check: the latest session can't be established: {_line(error)}")
         return
-    if _newest_run(lake, session, tickers) is None:
+    if _newest_run(lake, session, tickers, partial_failures=False) is None:
         alert(f"Daily refresh: no run of {', '.join(tickers)} is recorded for {session}")
 
 
@@ -239,7 +237,8 @@ def _stored_sessions(lake: DataLake, first: date) -> list[date]:
     """`_finished_sessions` for a lake that can't be written, whose calendar ends at the last run.
 
     A weekday after that end can't be shown closed, so it counts as a session once its file would
-    be final, and then no run matches it. Weekends count only when the calendar says so.
+    be final, and then no run matches it. A weekend counts when a reviewed circular announced a
+    session on it; one announced after the review isn't known here, nor to the calendar.
     """
     dataset, _ = lake._find(NSE_CM_BHAVCOPY)
     now = lake._clock().astimezone(dataset.timezone)
@@ -247,10 +246,18 @@ def _stored_sessions(lake: DataLake, first: date) -> list[date]:
     end = to_date(stored["stored_to"].iloc[0])
     last = min(end, now.date())
     found = _finished_sessions(lake, first, cache="offline", last=last)
-    for day in pd.date_range(last + timedelta(days=1), now.date()):
-        final = day.date() < now.date() or now.time() >= PUBLISHED_AFTER
-        if day.dayofweek < 5 and final:
-            found.append(day.date())
+    special = {s.day: s for s in nse_calendar_evidence.SPECIAL_SESSIONS if s.segment == "CM"}
+    for moment in pd.date_range(last + timedelta(days=1), now.date()):
+        day = moment.date()
+        if day.weekday() < 5:
+            final = day < now.date() or now.time() >= PUBLISHED_AFTER
+        elif day in special:
+            close = pd.Timestamp(datetime.combine(day, special[day].close, dataset.timezone))
+            final = day < now.date() or _session_final(now, "open", close)
+        else:
+            continue
+        if final:
+            found.append(day)
     return found
 
 
@@ -318,9 +325,10 @@ def _unusual_row_counts(
 
 
 def _check_prices(
-    lake: DataLake, tickers: list[str], first: date, session: date, convention: str
+    lake: DataLake, tickers: list[str], sessions: list[date], convention: str
 ) -> tuple[list[str], list[str], list[str]]:
     """(problems, warnings, stocks with unreviewed coverage), observing each action list."""
+    first, session = sessions[0], sessions[-1]
 
     def read(names):
         return lake.get_equity_prices(
@@ -362,6 +370,9 @@ def _check_prices(
         if mine.empty or mine["date"].max().date() != session:
             problems.append(f"{ticker}: no row on {session} (renamed, suspended or untraded)")
             continue
+        began = mine["date"].min().date()
+        if began > first:
+            notes.append(f"{ticker} on {began}: first row; nothing earlier since {first}")
         flags = mine["quality_flags"].fillna("").str.split(";")
         for flag, text in NOTED_FLAGS.items():
             days = mine.loc[[flag in f for f in flags], "date"]
@@ -428,8 +439,10 @@ def _run_path(number: int) -> str:
     return f"{RUNS_FOLDER}/{number:08d}.json"
 
 
-def _newest_run(lake: DataLake, session: date, tickers: list[str]) -> RefreshStatus | None:
-    """The run that decides for `tickers`: the newest for `session` that had all of them, or a
+def _newest_run(
+    lake: DataLake, session: date, tickers: list[str], *, partial_failures: bool = True
+) -> RefreshStatus | None:
+    """The newest run for `session` that had all of `tickers`, or, with `partial_failures`, a
     later one for some of them that wasn't ready."""
     storage = lake._cache.storage
     for number in reversed(_run_numbers(storage)):
@@ -441,7 +454,7 @@ def _newest_run(lake: DataLake, session: date, tickers: list[str]) -> RefreshSta
         if run.session != str(session):
             continue
         shared = set(tickers) & set(run.symbols)
-        if shared == set(tickers) or (shared and not run.ready):
+        if shared == set(tickers) or (partial_failures and shared and not run.ready):
             return run
     return None
 

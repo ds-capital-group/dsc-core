@@ -26,7 +26,7 @@ from dsc_datalake.datasets.equity_coverage import NEEDED_FAMILIES
 not_accepted = blocked_by("DSC-55", "no accepted sample is packaged", raises=NoAcceptedSampleError)
 
 
-def good_evidence():
+def good_evidence(through="2024-12-31"):
     families = sorted(NEEDED_FAMILIES["total_return"])
     facts = [publication_rule()]
     for name, isin in (("acme", ACME), ("beta", BETA)):
@@ -53,7 +53,7 @@ def good_evidence():
                 {
                     "isin": isin,
                     "verified_from": "2024-01-01",
-                    "verified_through": "2024-12-31",
+                    "verified_through": through,
                     "families": families,
                     "census": f"{name}_census",
                 },
@@ -197,3 +197,11 @@ def test_loading_returns_a_fresh_copy():
     first = load_accepted_sample()
     first["stocks"].clear()
     assert load_accepted_sample()["stocks"]
+
+
+def test_coverage_must_reach_the_last_label_date():
+    """The sample's own dates are covered; only the date its last label needs isn't."""
+    short = good_evidence(through="2024-07-08")
+    sample = good_sample() | {"evidence_digest": short.digest}
+    assert sample_problems(sample | {"label_end": "2024-07-08"}, short) == []
+    assert any("ACME has no approved" in p for p in sample_problems(sample, short))

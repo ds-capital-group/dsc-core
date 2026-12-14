@@ -18,7 +18,7 @@ from quant_readiness_fixtures import signals_of
 from dsc_datalake import ActionCoverageWarning, UnresolvedAdjustmentError
 from dsc_datalake.datasets.adjustment_factors import FACTOR_COLUMNS
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
-from dsc_datalake.datasets.price_jumps import unexplained_jumps
+from dsc_datalake.datasets.price_jumps import unexplained_jumps, unlisted_gaps
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
 from dsc_datalake.sources.nse_exchange_calendar import master_url
 
@@ -360,3 +360,21 @@ def test_the_limit_for_an_unlisted_move(unreviewed, close, warns):
 
 def test_reviewed_stocks_are_not_warned_about_real_falls(lake_of):
     assert missed(adjusted(lake_of(BONUS_FALL), BONUS_FALL)) == []
+
+
+def test_an_event_outside_the_convention_still_explains_a_gap():
+    """Split-adjusted prices leave rights alone on purpose, so the fall isn't a surprise."""
+    bars = pd.DataFrame(BONUS_FALL, columns=["date", "close", "prev_close", "isin"])
+    bars = bars.assign(date=pd.to_datetime(bars["date"]), open=bars["close"], quality_flags="")
+    rights = pd.DataFrame(
+        [
+            {
+                "ex_date": pd.Timestamp(WEEK[1]),
+                "entitlement_type": "rights",
+                "status": "not_in_convention",
+                "in_convention": False,
+            }
+        ]
+    ).reindex(columns=FACTOR_COLUMNS)
+    assert unlisted_gaps(bars, rights) == []
+    assert unlisted_gaps(bars, rights.iloc[:0]) == [pd.Timestamp(WEEK[1])]

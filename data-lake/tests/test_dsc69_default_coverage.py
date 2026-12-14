@@ -19,10 +19,15 @@ from quant_readiness_fixtures import signals_of
 from dsc_datalake import (
     ActionCoverageError,
     ActionCoverageWarning,
+    SourceError,
     UnresolvedAdjustmentError,
     load_equity_evidence,
 )
-from dsc_datalake.datasets.equity_coverage import NEEDED_FAMILIES, coverage_windows
+from dsc_datalake.datasets.equity_coverage import (
+    NEEDED_FAMILIES,
+    coverage_windows,
+    weekends_closed_by_price,
+)
 from dsc_datalake.datasets.equity_identity import lineage_table, security_lineages
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
 from dsc_datalake.sources.nse_exchange_calendar import master_url
@@ -246,3 +251,35 @@ def test_an_unreviewed_weekend_is_never_verified(unreviewed_weekend):
     assert frame["coverage_reason"].iloc[0] == "unreviewed_weekend:2026-12-12"
     with pytest.raises(ActionCoverageError):
         read_weekend(unreviewed_weekend(census, window), on_unverified_coverage="raise")
+
+
+def test_a_failed_action_list_download_is_not_called_adjusted(make):
+    lake = make(BONUS)
+    source = lake._find("corporate_action_observations")[1]
+    source.fetch = lambda request: (_ for _ in ()).throw(SourceError("NSE HTTP 403"))
+    with pytest.raises(ActionCoverageError, match="action_list_unavailable"):
+        lake.get_equity_prices(
+            "ACME",
+            WEEK[0],
+            WEEK[-1],
+            adjust="split_adjusted",
+            on_error="skip",
+            on_unresolved="flag",
+        )
+
+
+def test_only_unproven_weekends_are_settled_by_prices():
+    """A weekday without a file and a file NSE lost are missing sessions, whatever prices say."""
+    bars = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2024-07-04", "2024-07-09"]),
+            "close": [100.0, 101.0],
+            "prev_close": [99.0, 100.0],
+        }
+    )
+    days = ["2024-07-05", "2024-07-06", "2024-07-07"]  # Friday to Sunday
+    status = ["archive_missing_calendar_unknown", "calendar_unknown_not_stored"]
+    sessions = pd.DataFrame(
+        {"date": pd.to_datetime(days), "file_status": [*status, "provider_gap_reviewed"]}
+    )
+    assert weekends_closed_by_price(bars, sessions) == {pd.Timestamp("2024-07-06")}

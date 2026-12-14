@@ -23,7 +23,7 @@ from nse_equity_fixtures import (
 )
 from quant_readiness_fixtures import signals_of
 
-from dsc_datalake import CacheMissError
+from dsc_datalake import CacheMissError, TemporarySourceError
 from dsc_datalake.datasets import nse_symbol_changes, security_master
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
 from dsc_datalake.sources.nse_security_master import (
@@ -251,7 +251,7 @@ def test_a_short_range_says_renames_could_not_be_checked(open_lake):
     lake.get_equity_prices("STEADY", START, END)
     found = signals_of(lambda: lake.get_equity_prices("NEWCO", START, END, cache="offline"))
     assert found.error is None and len(found.result) > 0
-    assert found.mentioning("NEWCO", "rename list couldn't be read")
+    assert found.mentioning("NEWCO", "current rename list couldn't be read")
     complete = signals_of(lambda: lake.get_equity_prices("STEADY", START, END, cache="offline"))
     assert complete.messages == []
 
@@ -266,3 +266,24 @@ def test_a_damaged_rename_list_does_not_fail_a_raw_read(lake, open_lake):
     )
     assert damaged and found.error is None and set(found.result["query"]) == {"STEADY", "FRESH"}
     assert found.mentioning("warning_check_failed") and found.mentioning("FRESH", "rename list")
+
+
+def test_an_older_rename_list_is_not_taken_as_current(lake, clock):
+    """Today's list can't be fetched, so a rename since the stored one can't be ruled out."""
+    clock.advance(days=1)
+    lake._find("nse_symbol_changes")[1]._download = lambda url: (_ for _ in ()).throw(
+        TemporarySourceError("NSE HTTP 503")
+    )
+    found = signals_of(lambda: lake.get_equity_prices(["STEADY", "FRESH"], START, END))
+    assert found.error is None and found.mentioning("FRESH", "couldn't be read")
+    renamed = signals_of(lambda: lake.get_equity_prices("NEWCO", START, END))
+    assert renamed.mentioning("NEWCO", "OLDCO")  # what the older list has is still said
+
+
+def test_a_rename_check_that_fails_is_said(lake, monkeypatch):
+    def broken(*args, **options):
+        raise RuntimeError("damaged file")
+
+    monkeypatch.setattr(lake, "_check_rename", broken)
+    found = signals_of(lambda: lake.get_equity_prices("NEWCO", START, END))
+    assert found.error is None and found.mentioning("NEWCO", "couldn't be read")

@@ -2317,14 +2317,17 @@ session), the calendar and each stock's action list. It isn't ready, and alerts,
 - part of a stock's history since `start` is under an earlier symbol, or that can't be checked.
 
 `run.warnings` lists what doesn't block: overnight moves of 25% or more with no listed corporate
-action (see "Possible missed splits and bonuses" above), and first sessions after days without a
-trade. Those on the latest session are alerted too. An action list read before the session's file
+action (see "Possible missed splits and bonuses" above), first sessions after days without a
+trade, and stocks whose rows begin after the first session (a new listing, or history that NSE's
+rename list doesn't connect). Those on the latest session are alerted too. An action list read before the session's file
 was final is read again.
 
 `require_ready` uses the newest run that had all the stocks asked for. A later run for any of
 them that wasn't ready blocks until they are refreshed together again. It works with read-only
 access: after the last run, any weekday counts as a session once its file would be final, so run
-the refresh on holidays too, or forecasts stay blocked after one.
+the refresh on holidays too, or forecasts stay blocked after one. A weekend counts only when a
+reviewed circular announced a session, so a special weekend session announced after the calendar
+review ends is not expected, with or without write access.
 
 A stock whose actions nobody has reviewed doesn't block the run. It is listed in
 `run.unreviewed_symbols`, so a forecast can refuse it. `refresh_history(lake)` lists every run.
@@ -2343,7 +2346,7 @@ coverage versions refuses the pin, so keep the version that made it.
 | NSE is down or the file is late | Forecasts stay blocked. Rerun once the file is out; missed sessions are filled in the same run. Don't bypass `require_ready`. |
 | A run was missed | The next run fills the gap. If `check_refresh_ran` alerted, find out why the job didn't start. |
 | A file looks wrong (row count) | Compare it with NSE's site. If NSE has corrected it, call `lake.refresh("nse_cm_bhavcopy", "<date>")` and rerun. If it is right, rerun with a wider `row_count_range`. |
-| Renamed stock or changed ISIN | Use the new symbol with a `start` on or after the rename, or get the ISIN link reviewed and approved. |
+| Renamed stock or changed ISIN | Use the new symbol with a `start` on or after the rename. `start` applies to every stock in a run, so refresh renamed stocks in a run of their own to keep the others' history. For a changed ISIN, get the ISIN link reviewed and approved. |
 | Unresolved corporate action | It needs reviewed terms. Until then run and forecast without that stock. |
 | "calendar review covers ... only through" | The calendar owner must review newer NSE circulars. This alerts but doesn't block. |
 

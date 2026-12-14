@@ -98,9 +98,7 @@ def missing_rows_message(
 
     `checked=False` says renames couldn't be looked up, so a short range may be one.
     """
-    unchecked = (
-        "; NSE's rename list couldn't be read, so rows under another symbol can't be ruled out"
-    )
+    unchecked = "; NSE's current rename list couldn't be read, so rows under another symbol can't be ruled out"
     asked = f"{days[0].date()} to {days[-1].date()}"
     if span[0] is None:
         text = f"{query} has no rows in the sessions read from {asked} (by={by!r})"

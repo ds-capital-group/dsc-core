@@ -100,7 +100,12 @@ def members(
                 "can't place them"
             )
         rows = rows[rows["available_at"] <= to_utc(known_at)]
-    baseline = rows[rows["reason"] == BASELINE]
+    current = _latest(rows)
+    withdrawn = current.loc[current["effective_to"] == current["effective_from"], INTERVAL]
+    baseline = rows[rows["reason"] == BASELINE].merge(
+        withdrawn.drop_duplicates(), on=INTERVAL, how="left", indicator=True
+    )
+    baseline = baseline[baseline["_merge"] == "left_only"]
     seen = f" known at {known_at}" if known_at is not None else ""
     if baseline.empty:
         raise LookupError(f"No verified membership baseline for {index_id}{seen}")
@@ -115,7 +120,6 @@ def members(
         problems.append(Problem("two versions published at once", True, rows))
     if problems:
         raise ValueError(f"{index_id}: " + "; ".join(p.message for p in problems))
-    current = _latest(rows)
     start, end = pd.to_datetime(current["effective_from"]), pd.to_datetime(current["effective_to"])
     found = current[(start <= day) & (end.isna() | (end > day))]
     return found.sort_values("instrument_id", ignore_index=True)
