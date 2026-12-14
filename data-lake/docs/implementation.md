@@ -389,7 +389,8 @@ Renames also chain (LTI -> LTIM -> LTM). What goes wrong without each guard:
   and a pinned read uses it without looking anything up, because re-verifying would read CM
   files outside the pin. `_equity_versions()` includes `LINEAGE_VERSION`.
 - **Ordinary reads cost nothing.** A ticker in today's security master skips the rename list
-  entirely; only unlisted tickers read it.
+  entirely; only unlisted tickers read it. The exception is a `get_equity_prices` symbol that
+  doesn't reach both ends of its range: a warning then needs the list.
 - **`follow_renames` keeps the requested symbol.** Factor rows join the caller's prices by
   `symbol`, so relabelling them to the current symbol would make the join guard in
   `get_adjusted_prices` raise, or rows silently get no factor. The ledger has the same shape
@@ -994,6 +995,12 @@ with exact excerpts), approvals (bound to a fact's digest) and revocations.
   `lineage_id`, and the price call marks a factor of another lineage `identity_mismatch`.
 - **One row per (query, date).** Series priority picks the row; two candidates of the same
   priority raise rather than pick one silently.
+- **Incomplete results warn, they don't raise** (`datasets/equity_warnings.py`, DSC-67 and
+  DSC-72). One mistyped or renamed symbol must not break a 500-stock call. Renames are checked
+  with `_check_rename(cache="offline")`, so a warning never downloads session files; a changed
+  ISIN drops the rename (a ticker can be reused), and an uncheckable one is labelled. An
+  unreadable rename list only loses the hint. The old-action-list check compares the last day
+  in the observation log with the last bar or anchor, and skips pins, whose list is fixed.
 - **Request-horizon coverage.** A row dated `d` adjusted to anchor `A` depends on every event
   in `(d, A]`, so coverage is judged per row, not per series (`equity_coverage.row_coverage`).
   `verified` needs an approved `action_coverage` window over `[d, A]` for the row's lineage,

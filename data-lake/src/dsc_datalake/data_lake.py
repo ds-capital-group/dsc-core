@@ -85,6 +85,14 @@ from dsc_datalake.datasets.equity_prices import (
     select_series,
     terms_digest,
 )
+from dsc_datalake.datasets.equity_warnings import (
+    missing_rows_message,
+    other_symbols,
+    read_days,
+    short_queries,
+    stale_actions_message,
+    warn_incomplete,
+)
 from dsc_datalake.datasets.exchange_calendar import (
     DEFAULT_PUBLICATION_LAG,
     EXCHANGE_CALENDAR,
@@ -1275,6 +1283,13 @@ class DataLake:
         bars = run["bars"]
         if on_unresolved == "raise":
             check_identity(bars, run["by"], table, unresolved_option="on_unresolved='flag'")
+        rename_context: dict = {}
+        self._warn_missing_rows(
+            run,
+            cache="offline" if snapshot_id else cache,
+            as_of=moment if observed else None,
+            context=rename_context,
+        )
         bars = select_series(bars, priority)
         bars = bridge_lineages(add_identity_columns(bars, table), table)
         used = set(run["used_facts"])
@@ -1295,7 +1310,6 @@ class DataLake:
         bars = flag_after_skipped(bars, failed["date"])
         ledger_symbols: list[str] = []
         lineage_rows: dict[str, tuple[str, list]] = {}
-        rename_context: dict = {}
         if adjust != "none":
             parts = []
             windows = coverage_windows(evidence, table)
@@ -1329,6 +1343,8 @@ class DataLake:
                 if parts
                 else bars.reindex(columns=[*bars.columns, *ADJUSTED_COLUMNS])
             )
+            if cache == "offline" and snapshot_id is None:
+                self._warn_stale_actions(bars, lineage_rows)
             for ids in bars["coverage_fact_ids"].dropna():
                 used.update(i for i in ids.split(";") if i)
             uncovered = bars[bars["action_coverage"] != "verified"]
@@ -1348,6 +1364,67 @@ class DataLake:
             symbol_lineage={k: [v[0], v[1]] for k, v in sorted(lineage_rows.items())},
         )
         return _nse_price_quality(bars, sessions, price_quality)
+
+    def _warn_missing_rows(self, run: dict, *, cache: str, as_of, context: dict) -> None:
+        """Warn for each query with no rows, or whose other rows are under another symbol.
+
+        The rename list is read only when a query falls short, and a rename is checked against
+        stored session files only, so this adds at most that one list to what is fetched.
+        """
+        days = read_days(run["sessions"])
+        changes = None
+        for query, span in short_queries(run["queries"], run["bars"], days).items():
+            renames = []
+            if run["by"] == "symbol":
+                if changes is None:
+                    changes = self._rename_list(cache=cache, as_of=as_of, context=context)
+                if not changes.empty:
+                    renames = other_symbols(
+                        changes,
+                        query,
+                        span,
+                        days,
+                        lambda hop: self._check_rename(hop, cache="offline", as_of=as_of)[0],
+                    )
+            message = missing_rows_message(query, span, days, run["by"], renames)
+            if message:
+                warn_incomplete(message)
+
+    def _rename_list(self, *, cache: str, as_of, context: dict) -> pd.DataFrame:
+        """NSE's rename list for a warning: the newest readable one, empty when there is none.
+
+        The list the call itself would read is left in `context`, so `_lineage` doesn't read it
+        again. An older fallback isn't: it may name a rename here, but not choose factors.
+        """
+        if NSE_SYMBOL_CHANGES not in self._datasets:
+            return pd.DataFrame()
+        for policy in ("offline",) if cache == "offline" or as_of else ("normal", "offline"):
+            try:
+                changes = self._latest_observation(NSE_SYMBOL_CHANGES, cache=policy, as_of=as_of)
+                if policy == ("offline" if cache == "offline" else "normal"):
+                    context["changes"] = changes
+                return changes
+            except (CacheMissError, FetchFailedError, HistoryUnavailableError, OSError):
+                continue  # e.g. NSE is down, or this storage can't be written
+        return pd.DataFrame()
+
+    def _warn_stale_actions(self, bars: pd.DataFrame, ledger_symbols: dict) -> None:
+        """Warn for each query whose rows or anchor are later than its last action observation."""
+        dataset, source = self._find(CORPORATE_ACTION_OBSERVATIONS)
+        group = self._group(dataset, source)
+        for query, rows in bars.groupby("query", sort=False):
+            published = [s for s in rows.sort_values("date")["symbol"] if s in ledger_symbols]
+            if not published:
+                continue
+            symbol = ledger_symbols[published[-1]][0]
+            key = self._make_keys(dataset, f"NSE:{symbol}")[0]
+            log = self._cache.read_stored(group, source, key)[CORPORATE_ACTION_OBSERVATION_LOG]
+            if log.empty:
+                continue
+            observed = log["observation_date"].max().date()
+            through = max(rows["date"].max(), rows["anchor_date"].max()).date()
+            if through > observed:
+                warn_incomplete(stale_actions_message(query, symbol, observed, through))
 
     def _adjust_equity_query(
         self,

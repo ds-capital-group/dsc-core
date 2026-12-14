@@ -444,6 +444,16 @@ files described in the next section, and adds:
   `unverified_session:<date>`)
   and `coverage_fact_ids`. Rows that aren't verified raise `ActionCoverageError` unless
   `on_unverified_coverage="flag"`.
+- **Warnings.** The call warns with `IncompletePricesWarning` (a `UserWarning`) when:
+  - an identifier has no rows in the whole range, e.g. a mistyped symbol;
+  - part of the range is under another symbol because NSE renamed the stock. The warning names
+    the symbols; `by="isin"` returns every symbol's rows. It needs the rename list, which a
+    normal read fetches only when a symbol falls short. "ISIN not checked" means the files
+    around the rename aren't stored. A rename that also changed the ISIN isn't reported;
+  - with `cache="offline"` and `adjust`, the prices or the anchor run past the day the stock's
+    corporate-action list was last fetched, so later events are missing.
+
+  To make these fatal: `warnings.simplefilter("error", IncompletePricesWarning)`.
 - **attrs.** `dsc_frame="equity_prices"`, `evidence_digest`, `evidence_facts` (each fact used,
   with its digest), `versions` (parser, factors, coverage, identity), `skipped_sessions`
   (with `on_error="skip"`; each query's next bar gets `after_unverified_session` in

@@ -21,7 +21,7 @@ from nse_equity_fixtures import (
     make_isin,
     serve_session,
 )
-from quant_readiness_fixtures import blocked_by, signals_of
+from quant_readiness_fixtures import signals_of
 
 from dsc_datalake import CacheMissError
 from dsc_datalake.datasets import nse_symbol_changes, security_master
@@ -114,7 +114,6 @@ READS = [pytest.param({}, id="raw"), pytest.param(ADJUSTED, id="adjusted")]
 # ----- Unknown symbols -----
 
 
-@blocked_by("DSC-67", "a symbol with no rows is dropped silently")
 @pytest.mark.parametrize("options", READS)
 @pytest.mark.parametrize(
     "symbols",
@@ -126,14 +125,12 @@ def test_a_mistyped_symbol_is_named(lake, symbols, options):
     assert found.mentioning("STEADYY")
 
 
-@blocked_by("DSC-67", "a symbol with no rows is dropped silently")
 def test_every_mistyped_symbol_is_named(lake):
     asked = ["STEADY", "TYPOONE", "TYPOTWO"]
     found = signals_of(lambda: lake.get_equity_prices(asked, START, "2024-06-28"))
     assert found.mentioning("TYPOONE") and found.mentioning("TYPOTWO")
 
 
-@blocked_by("DSC-67", "a symbol with no rows is dropped silently")
 def test_a_mistyped_symbol_is_named_offline(lake):
     lake.get_equity_prices("STEADY", START, "2024-06-28")
     asked = ["STEADY", "STEADYY"]
@@ -141,7 +138,6 @@ def test_a_mistyped_symbol_is_named_offline(lake):
     assert found.mentioning("STEADYY")
 
 
-@blocked_by("DSC-67", "an ISIN with no rows is dropped silently")
 def test_an_unknown_isin_is_named(lake):
     unknown = make_isin("INE888U0101")
     found = signals_of(
@@ -150,7 +146,6 @@ def test_an_unknown_isin_is_named(lake):
     assert found.mentioning(unknown)
 
 
-@blocked_by("DSC-67", "a symbol with no rows is dropped silently")
 def test_a_real_symbol_asked_for_before_it_traded_is_named(lake):
     found = signals_of(lambda: lake.get_equity_prices(["STEADY", "FRESH"], START, "2024-06-28"))
     assert found.mentioning("FRESH")
@@ -159,7 +154,6 @@ def test_a_real_symbol_asked_for_before_it_traded_is_named(lake):
 # ----- Renamed stocks -----
 
 
-@blocked_by("DSC-67", "history under the earlier symbol is dropped silently")
 @pytest.mark.parametrize("options", READS)
 def test_history_under_an_earlier_symbol_is_named(lake, options):
     """UNITDSPR for 2024: the bars before 7-Jun are stored under MCDOWELL-N."""
@@ -167,34 +161,29 @@ def test_history_under_an_earlier_symbol_is_named(lake, options):
     assert found.mentioning("NEWCO", "MIDCO")
 
 
-@blocked_by("DSC-67", "history under the earlier symbol is dropped silently")
 def test_every_earlier_symbol_in_the_range_is_named(lake):
     found = signals_of(lambda: lake.get_equity_prices("NEWCO", START, END))
     text = " ".join(found.mentioning("NEWCO"))
     assert "MIDCO" in text and "OLDCO" in text
 
 
-@blocked_by("DSC-67", "history under the earlier symbol is dropped silently")
 def test_a_range_entirely_before_the_rename_names_the_earlier_symbol(lake):
     found = signals_of(lambda: lake.get_equity_prices("NEWCO", START, "2024-06-28"))
     assert found.mentioning("NEWCO", "OLDCO")
 
 
-@blocked_by("DSC-67", "bars after the rename are dropped silently")
 def test_an_old_symbol_that_stops_at_its_rename_names_the_new_one(lake):
     """The same loss from the other side: MCDOWELL-N for 2024 stops in June."""
     found = signals_of(lambda: lake.get_equity_prices("OLDCO", START, "2024-07-19"))
     assert found.mentioning("OLDCO", "MIDCO")
 
 
-@blocked_by("DSC-67", "history under the earlier symbol is dropped silently")
 def test_only_the_shortened_symbol_is_named(lake):
     found = signals_of(lambda: lake.get_equity_prices(["STEADY", "NEWCO"], "2024-07-15", END))
     assert found.mentioning("NEWCO", "MIDCO")
     assert not found.mentioning("STEADY")
 
 
-@blocked_by("DSC-67", "history under the earlier symbol is dropped silently")
 def test_the_rename_is_named_offline(lake):
     lake.get_equity_prices("STEADY", "2024-07-15", END)
     found = signals_of(lambda: lake.get_equity_prices("NEWCO", "2024-07-15", END, cache="offline"))

@@ -30,6 +30,7 @@ from dsc_datalake.datasets.corporate_actions import (
 from dsc_datalake.datasets.equity_coverage import COVERAGE_VERSION, ActionCoverageError
 from dsc_datalake.datasets.equity_identity import IDENTITY_VERSION
 from dsc_datalake.datasets.equity_prices import MigrationError
+from dsc_datalake.datasets.equity_warnings import IncompletePricesWarning
 from dsc_datalake.datasets.exchange_calendar import (
     ExpiryAdjustment,
     NextSession,
@@ -106,6 +107,7 @@ __all__ = [
     "COVERAGE_VERSION",
     "IDENTITY_VERSION",
     "ActionCoverageError",
+    "IncompletePricesWarning",
     "MigrationError",
     "IncompatibleAdjustmentError",
     "UnresolvedAdjustmentError",
