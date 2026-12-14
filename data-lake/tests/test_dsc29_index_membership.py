@@ -1,40 +1,23 @@
 """DSC-29: who was in an index on a given day, without today's members leaking into the past.
 
-**Proposed, provisional contract** (nothing below exists yet). The smallest API the ticket needs,
-shaped like `resolve_security(frame, identifier, on=...)`:
-
-`dsc_datalake.datasets.index_membership`
-- `historical_universe`: the Dataset, under the name the catalogue already reserves for DSC-29.
-- `members(events, index_id, on, *, known_at=None) -> DataFrame`: one row per member on `on`.
+`dsc_datalake.datasets.index_membership` has `historical_universe`, the Dataset, and
+`members(events, index_id, on, *, known_at=None)`, one row per member on `on`.
 
 `events` has the ticket's columns: one row per membership interval `[effective_from,
 effective_to)`, append-only. Ending a membership appends the same interval again with
 `effective_to` set and its own `announced_at`/`available_at`, so the older row still says what
 was known before. The first verified list of an index has `reason="baseline"`.
-
-If the final API differs, change `api()` and `events()`; the cases should stay.
 """
-
-from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 from quant_readiness_fixtures import blocked_by
 
 from dsc_datalake import DataLake, load_registry
-
-not_built = blocked_by(
-    "DSC-29", "there is no historical index membership", raises=(ImportError, AttributeError)
-)
+from dsc_datalake.datasets.index_membership import historical_universe, members
 
 N50, NEXT50 = "NIFTY50", "NIFTYNEXT50"
 BASELINE, REBALANCE, MERGER = "2024-01-01", "2024-03-28", "2024-07-11"
-
-
-def api() -> SimpleNamespace:
-    from dsc_datalake.datasets.index_membership import historical_universe, members
-
-    return SimpleNamespace(dataset=historical_universe, members=members)
 
 
 def event(instrument, start, end=None, *, public, index=N50, reason="scheduled_rebalance"):
@@ -70,12 +53,11 @@ def events(*extra) -> pd.DataFrame:
 
 
 def names(on, *, index=N50, known_at=None, frame=None) -> list[str]:
-    found = api().members(events() if frame is None else frame, index, on, known_at=known_at)
+    found = members(events() if frame is None else frame, index, on, known_at=known_at)
     assert found["instrument_id"].is_unique
     return sorted(found["instrument_id"])
 
 
-@not_built
 @pytest.mark.parametrize(
     ("on", "expected"),
     [
@@ -91,18 +73,15 @@ def test_membership_changes_on_the_effective_date(on, expected):
     assert names(on) == expected
 
 
-@not_built
 def test_a_delisted_member_stays_in_the_past():
     """The survivorship test: B no longer exists, and must still be in the 2024 universe."""
     assert "B" in names("2024-06-03") and "B" not in names("2024-08-01")
 
 
-@not_built
 def test_the_answer_does_not_depend_on_row_order():
     assert names("2024-06-03", frame=events().iloc[::-1]) == ["A", "B", "D"]
 
 
-@not_built
 def test_a_member_can_leave_and_come_back():
     back = event("C", "2024-09-30", public="2024-08-30")
     frame = events(back)
@@ -111,27 +90,23 @@ def test_a_member_can_leave_and_come_back():
     assert "C" in names("2024-09-30", frame=frame)
 
 
-@not_built
 def test_a_later_notice_never_leaks_into_an_earlier_view():
     # On 5 July the merger wasn't public: that day's best view of 11 July still has B.
     assert names(MERGER, known_at="2024-07-05T12:00:00Z") == ["A", "B", "D"]
     assert names(MERGER, known_at="2024-07-09T00:00:00Z") == ["A", "D", "E"]
 
 
-@not_built
 def test_an_announced_change_waits_for_its_effective_date():
     assert names("2024-03-01", known_at="2024-03-01T00:00:00Z") == ["A", "B", "C"]
     assert names(REBALANCE, known_at="2024-03-01T00:00:00Z") == ["A", "B", "D"]
 
 
-@not_built
 def test_a_notice_counts_from_its_publication_time_not_its_date():
     before, after = "2024-07-08T17:59:00+05:30", "2024-07-08T18:00:00+05:30"
     assert "B" in names(MERGER, known_at=before)
     assert "B" not in names(MERGER, known_at=after)
 
 
-@not_built
 @pytest.mark.parametrize(
     ("index", "on", "known_at"),
     [
@@ -142,12 +117,11 @@ def test_a_notice_counts_from_its_publication_time_not_its_date():
     ids=["before_the_baseline", "baseline_not_public_yet", "unknown_index"],
 )
 def test_an_unverified_universe_raises_instead_of_using_current_members(index, on, known_at):
-    function, frame = api().members, events()
+    frame = events()
     with pytest.raises(LookupError, match=index):
-        function(frame, index, on, known_at=known_at)
+        members(frame, index, on, known_at=known_at)
 
 
-@not_built
 def test_indices_never_mix():
     assert names("2024-06-03", index=NEXT50) == ["X"]
     # One stock may be in two indices at once.
@@ -157,18 +131,16 @@ def test_indices_never_mix():
 
 
 def _errors(frame) -> list[str]:
-    checks = api().dataset.checks
+    checks = historical_universe.checks
     return [p.message for check in checks for p in check(frame) if p.is_error]
 
 
-@not_built
 def test_valid_history_passes_the_datasets_checks():
     # Closing an interval, or leaving and coming back the same day, isn't an overlap.
     assert _errors(events()) == []
     assert _errors(events(event("C", REBALANCE, public="2024-03-20"))) == []
 
 
-@not_built
 @pytest.mark.parametrize(
     "bad",
     [
@@ -182,12 +154,11 @@ def test_contradictory_memberships_are_refused(bad):
     assert _errors(events(bad))
 
 
-@not_built
 def test_the_dataset_keeps_every_field_the_ticket_asks_for():
-    assert set(events().columns) <= set(api().dataset.columns.names)
+    assert set(events().columns) <= set(historical_universe.columns.names)
 
 
-@blocked_by("DSC-29", "no membership dataset is built in")
+@blocked_by("DSC-29", "no verified source of historical members to build in")
 def test_index_membership_is_a_built_in_dataset(tmp_path):
     ticket = {e.dataset_id for e in load_registry().values() if e.issue == "DSC-29"}
     assert ticket <= set(DataLake(root=tmp_path).list_datasets()["dataset"])

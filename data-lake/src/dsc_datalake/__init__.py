@@ -4,6 +4,11 @@ from dsc_datalake.cache import CacheMissError, FetchFailedError
 from dsc_datalake.checks import DataCheckError, Problem
 from dsc_datalake.data_lake import DataLake, to_wide
 from dsc_datalake.dataset import CacheMode, Dataset, ReadRequest
+from dsc_datalake.datasets.accepted_sample import (
+    InvalidSampleError,
+    NoAcceptedSampleError,
+    load_accepted_sample,
+)
 from dsc_datalake.datasets.adjustment_factors import (
     CONVENTIONS,
     FACTOR_VERSION,
@@ -111,6 +116,9 @@ __all__ = [
     "UnresolvedAdjustmentError",
     "adjust_prices",
     "build_ledger",
+    "InvalidSampleError",
+    "NoAcceptedSampleError",
+    "load_accepted_sample",
     "EquityEvidence",
     "EvidenceError",
     "load_equity_evidence",

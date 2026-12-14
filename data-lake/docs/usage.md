@@ -2245,6 +2245,32 @@ source's no-data contract; errors do not establish coverage. Neither proves onbo
 Offline reads use current cache contents. Use `snapshot_id` or `as_of` for retained historical
 versions; only the current and previous versions can be read.
 
+## Historical universes and the accepted sample
+
+```python
+from dsc_datalake import load_accepted_sample
+from dsc_datalake.datasets.index_membership import members
+
+members(events, "NIFTY50", "2024-06-03", known_at="2024-06-03T00:00:00Z")
+sample = load_accepted_sample()  # raises NoAcceptedSampleError: none is accepted yet
+```
+
+`members` answers who was in an index on a day from membership events **you supply**; the library
+ships none, because there is no verified source yet (DSC-29). `events` has one row per interval
+`[effective_from, effective_to)` with `index_id`, `instrument_id`, `announced_at`, `available_at`
+and `reason`. It is append-only: to end a membership, append the interval again with its
+`effective_to` and the later publication time. Each index starts with rows of reason `baseline`.
+A missing index, or a date before its baseline, raises `LookupError` instead of returning today's
+members. With `known_at`, later notices are ignored. The call can't tell how far you reviewed:
+dates after your last notice return the last known members.
+
+`load_accepted_sample` returns the stocks and dates approved for forecast research, as a fresh
+dict. It re-runs the acceptance gate (`sample_problems`) on each load and raises
+`InvalidSampleError` when the file doesn't pass. The gate needs a named person's acceptance,
+approved action coverage for every stock up to `label_end`, a reason for every exclusion, counts
+that add up, and the `survivor_selected` label where there is no dated membership. Pass a path to
+check a draft. No sample has been accepted yet (DSC-55).
+
 ## Errors
 
 All of these can be imported from `dsc_datalake`.
@@ -2261,6 +2287,7 @@ All of these can be imported from `dsc_datalake`.
 | `UnresolvedAdjustmentError` | An event the convention needs has no proven factor; `error.events` lists them. Use `on_unresolved="flag"` to get the series with `continuity_break` marks. |
 | `ActionCoverageError` | `get_equity_prices` adjusted rows lack verified action coverage over their date-to-anchor window; `error.rows` lists them. Use `on_unverified_coverage="flag"` to label them. |
 | `SourceAvailabilityUnknownError` | Under equity `known_at`, a row or factor depends on something whose public time isn't proven; `on_unresolved="flag"` labels it. Under F&O price `known_at`, retained calendar hours cannot prove session completion; the call raises with dates, never silently drops those bars. |
+| `NoAcceptedSampleError` / `InvalidSampleError` | `load_accepted_sample` found no packaged sample (a `LookupError`), or one that fails the acceptance gate (a `ValueError`). |
 | `EvidenceError` | A reviewed-evidence manifest is malformed, or a pinned manifest digest isn't packaged with this library. A `ValueError`. |
 | `MigrationError` | A request the canonical NSE call doesn't serve (BSE symbols, mixed exchanges, a Yahoo pin), with what to use instead. A `ValueError`. |
 | `UnresolvedContractTermsError` | `fo_notional`, `fo_tick_value`, `fo_premium_value` or `requires_delivery` needs a contract term the dated evidence doesn't prove. A `ValueError`. |
@@ -2402,7 +2429,7 @@ lake won't ask for those days again.
   source here (calendar, security master, corporate actions, bhavcopy).
 - Yahoo has little data for delisted Indian stocks, so backtests over it look better than reality.
 - Official NSE equity bars include delisted securities for the sessions they traded, but only
-  for identifiers you ask for: there is no historical universe yet (DSC-29). Equity
+  for identifiers you ask for: the library has no historical universe data yet (DSC-29). Equity
   classification reads ISIN digits, not a verified instrument master; bars before 22-Jun-2011
   have no ISIN; NSE's publication time is not recorded. Only a small sample is reconciled (see
   [What was checked](#what-was-checked)).
