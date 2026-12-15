@@ -20,7 +20,7 @@ the tooling is `python -m dsc_datalake.evidence.repo` (run from `data-lake/`).
 | --- | --- | --- |
 | Owner | Devesh Shah (@devesh2003) | Accountable for the archive; approves licence basis and redistribution. |
 | Approvers | Devesh Shah (@devesh2003) | Append approval and revocation records. Listed in `.github/CODEOWNERS`. |
-| Delegated approver | Claude, the data-lake owner (delegated by Devesh Shah on 2026-12-14) | Append an approval only when two independent official documents agree (for a missing file: the provider's own 404s plus a second NSE report). Recorded as `approved_by: "Claude (...)"`, never in the owner's name; `owner` stays Devesh Shah. Anything weaker stays unapproved. |
+| Delegated approver | Claude, the data-lake owner (delegated by Devesh Shah on 2026-12-14) | Append an approval only when two independent official documents agree (for a missing file: the provider's own 404s plus a second NSE report), or, from 2026-12-15, when two independent NSE datasets already stored in the lake agree (e.g. the corporate-action list and the daily price files). In that case the fact cites an in-house review note that states each check and names every stored NSE file by the SHA-256 of the bytes NSE served. Recorded as `approved_by: "Claude (...)"`, never in the owner's name; `owner` stays Devesh Shah. Anything weaker stays unapproved. |
 | Reviewers | Anyone with write access | Ingest documents and append facts as `lead`, `known_gap` or `fact`. |
 
 A fact without an approval record is inert: the library ignores it apart from reporting it.
@@ -37,7 +37,10 @@ A fact without an approval record is inert: the library ignores it apart from re
   its window. An approved `fact` may resolve identity, an action, terms or a session.
 - **Times.** A fact's public availability comes from its documents (`published_at`, or
   `published_on` counted from 00:00 India time on the next day), never from `reviewed_at` or
-  `approved_at`, which are governance only.
+  `approved_at`, which are governance only. A fact whose in-house note was written later than
+  the NSE files it checks states `source_available_at` in its payload instead: the moment the
+  last of those files was public (for a session file, 00:00 India time on the next day), with
+  `source_availability_basis` naming the rule.
 - **Redistribution.** `public` excerpts ship in the library. For `internal_only` and
   `not_assessed` facts the packaged copy keeps only the excerpt's hash and the archive
   reference; the bytes and text stay here.
@@ -77,6 +80,14 @@ normal day. It is wrong on any day NSE posted after midnight, and nothing here d
 If an NSE document or archived posting times turn up, append an evidence-backed rule and
 revoke this one.
 
+## ISIN links (DSC-68)
+
+50 `security_lineage` facts link a stock's old and new ISIN across a face-value split or an ISIN
+change, so prices join across it. Each was checked mechanically against NSE's action list and every
+whole-market CM bhavcopy 20 sessions either side, and cites its row in the review note
+`dsc_isin_change_review_20261215`. CCAVENUE's 2026 consolidation is not linked: NSE's action list
+misses it, so it waits for the company's filing.
+
 ## Current records (RELIANCE, DSC-44)
 
 Nine documents from the 2026-10-26 RELIANCE QA review are recorded in the manifest. Their bytes
@@ -84,7 +95,7 @@ are **not committed yet**, because Git LFS isn't installed where they were inges
 lists them as `pending` and still passes, because only inert records cite them. A missing
 document fails `verify` as soon as an approved fact or known gap cites it, so none of these
 records can be approved until the bytes are committed through LFS. None of them is approved,
-so none takes effect. The only approved record is the bhavcopy publication rule above.
+so none takes effect. The approved records are the bhavcopy publication rule above, the 2021-03-30 F&O file gap, and the ISIN links below.
 
 | Records | State | What would make it a fact |
 | --- | --- | --- |
