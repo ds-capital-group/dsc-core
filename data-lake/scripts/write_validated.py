@@ -32,6 +32,12 @@ def main() -> None:
     parser.add_argument("--adjusted", type=Path)
     parser.add_argument("--backup", type=Path)
     parser.add_argument("--today", default=str(date.today()))
+    parser.add_argument("--measured-on", help="when validate_lake.py read the lake")
+    parser.add_argument(
+        "--signed-by",
+        default="Claude, data-lake owner (delegated by Devesh Shah on 2026-12-14)",
+    )
+    parser.add_argument("--review", help="the independent review of the checking code")
     options = parser.parse_args()
     logging.disable(logging.WARNING)
     warnings.simplefilter("ignore")
@@ -40,13 +46,65 @@ def main() -> None:
 
     lake = DataLake(root=options.root)
     measured = [json.loads(line) for line in options.measurements.open()]
+    signoff = {
+        "by": options.signed_by,
+        "measured_on": options.measured_on or options.today,
+        "review": options.review,
+        "code": _commit(),
+        "sessions": len(measured),
+    }
     text = render(
-        lake, measured, today=options.today, adjusted=options.adjusted, backup=options.backup
+        lake,
+        measured,
+        today=options.today,
+        adjusted=options.adjusted,
+        backup=options.backup,
+        signoff=signoff,
     )
     options.output.write_text(text)
 
 
-def render(lake, measured, *, today, adjusted=None, backup=None) -> str:
+def _commit() -> str:
+    import subprocess
+
+    try:
+        found = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+        )
+        return found.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def signoff_section(signoff: dict | None) -> list[str]:
+    head = ["## Who signed it off and how", ""]
+    if signoff is None:
+        return [*head, "Not recorded in this run.", ""]
+    review = signoff.get("review") or "none recorded"
+    return [
+        *head,
+        "| | |",
+        "| --- | --- |",
+        f"| Signed off by | {signoff['by']} |",
+        f"| Lake read on | {signoff['measured_on']}: {signoff['sessions']} stored sessions, "
+        "every one read in full, read-only |",
+        f"| Checking code | `dsc_datalake/validation.py`, `scripts/validate_lake.py` and this "
+        f"script at commit `{signoff['code']}` |",
+        f"| Independent review | {review} |",
+        "",
+        "How: every stored daily file was read and checked on its own and against the session "
+        "before it (below). The calendar decides which days must have a file; a day NSE never "
+        "published counts only through an approved evidence record (two official sources "
+        "agreeing). Adjusted prices were read for every stock with an action list, through the "
+        "same `get_equity_prices` call production uses. Each sign-off is a pull request, so "
+        "`git log -p validated.md` is the history of what was signed off when.",
+        "",
+    ]
+
+
+def render(
+    lake, measured, *, today, adjusted=None, backup=None, signoff: dict | None = None
+) -> str:
     """validated.md for these measurements; reads only the calendar and the evidence."""
     from dsc_datalake import __version__
     from dsc_datalake.sources.nse_calendar_evidence import (
@@ -253,6 +311,7 @@ def render(lake, measured, *, today, adjusted=None, backup=None) -> str:
         "",
     ]
     lines += backup_section(backup)
+    lines += signoff_section(signoff)
     lines += [
         "## How this is made",
         "",

@@ -152,6 +152,17 @@ Use `lake.at(moment)` for backtests (see `docs/usage.md`). Every stored price fi
 
 A full copy outside Azure was made on 2026-12-14 and verified with `verify_lake`: 6063 versions, 6888 data files, 10.5 GB, every hash matching. The restricted Kalshi files (2520) are not copied. The copy was then used as a lake (`DataLake(root=...)`) for the adjusted-price and no-lookahead checks above, so a move to any disk works.
 
+## Who signed it off and how
+
+| | |
+| --- | --- |
+| Signed off by | Claude, data-lake owner (delegated by Devesh Shah on 2026-12-14) |
+| Lake read on | 2026-12-14: 5710 stored sessions, every one read in full, read-only |
+| Checking code | `dsc_datalake/validation.py`, `scripts/validate_lake.py` and this script at commit `ae3af67` |
+| Independent review | A separate Claude agent reviewed the checking and no-lookahead code on 2026-12-15 (ds-capital-group/dsc-core#23); every finding it raised about correctness was fixed and tested before merge |
+
+How: every stored daily file was read and checked on its own and against the session before it (below). The calendar decides which days must have a file; a day NSE never published counts only through an approved evidence record (two official sources agreeing). Adjusted prices were read for every stock with an action list, through the same `get_equity_prices` call production uses. Each sign-off is a pull request, so `git log -p validated.md` is the history of what was signed off when.
+
 ## How this is made
 
 ```bash

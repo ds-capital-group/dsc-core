@@ -219,3 +219,8 @@ def test_validated_md_signs_off_the_unbroken_run_and_lists_the_rest(make_lake, c
     assert "Open interest only" not in text and "NaT" not in text
     assert "| BETA | 1 continuity breaks |" in text
     assert "## Backup" in text and "Not measured in this run." in text
+    signed = _render()(
+        lake, measured, today="2025-02-25", signoff={"by": "Claude", "measured_on": "2025-02-25",
+        "review": "separate agent", "code": "abc1234", "sessions": len(measured)},
+    )  # fmt: skip
+    assert "| Signed off by | Claude |" in signed and "commit `abc1234`" in signed
