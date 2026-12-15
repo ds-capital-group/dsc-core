@@ -10,10 +10,14 @@ from nse_equity_fixtures import ACME, BETA, GAMMA, CalendarFiles, bar, equity_la
 from dsc_datalake.validation import (
     EQUITY,
     FO,
+    as_ranges,
     check_contract_master,
     check_equity_session,
     check_fo_session,
     failures,
+    open_interest_breaks,
+    session_states,
+    signed_off_range,
     unusual_row_counts,
     validate_sessions,
 )
@@ -99,9 +103,10 @@ def test_a_missing_session_or_a_stale_file_is_caught():
 
 
 def test_derivative_faults_are_caught():
-    assert any(
-        "open_interest_differs" in p for p in fo_problems(contracts(interest=700), contracts())
-    )
+    measured = check_fo_session(DAY, contracts(interest=700), contracts(), None)
+    broken = {"dataset": FO, "day": DAY, **measured}
+    assert open_interest_breaks([broken]) == [str(DAY)]
+    assert failures(broken) == []  # prices are judged on their own
     expired = contracts().assign(expiry_date=pd.Timestamp("2025-02-13"))
     assert any("after_expiry" in p for p in fo_problems(expired))
     # A price file scaled by 100, or joined to the wrong stock.
@@ -116,6 +121,14 @@ def test_contract_master_faults_are_caught():
     assert failures(check_contract_master(good)) == []
     assert failures(check_contract_master(good.assign(lot_size=0))) == ["bad_terms: 2 rows"]
     assert failures(check_contract_master(good.assign(token=1))) == ["duplicates: 1 rows"]
+
+
+def test_an_empty_file_is_right_only_on_a_closed_day():
+    empty = {"dataset": EQUITY, **check_equity_session(DAY, shares().iloc[:0], None)}
+    assert failures(empty) == ["the file has no rows"]
+    assert failures(empty, closed=True) == []
+    full = {"dataset": EQUITY, **check_equity_session(DAY, shares(), None)}
+    assert failures(full, closed=True) == ["rows on a day the calendar says was closed"]
 
 
 def test_large_moves_are_listed_for_comparison_with_corporate_actions():
@@ -138,3 +151,37 @@ def test_stored_sessions_are_measured_and_an_unreadable_one_doesnt_stop_the_rest
     good, missing = validate_sessions(lake, EQUITY, [NEXT, date(2025, 2, 24)], before=DAY)
     assert good["prev_close_differs"] == 0 and failures(good) == []
     assert "isn't stored" in failures(missing)[0]
+
+
+def test_missing_days_are_shown_as_runs():
+    sessions = ["2025-02-17", "2025-02-18", "2025-02-20", "2025-02-21", "2025-02-24"]
+    missing = ["2025-02-17", "2025-02-18", "2025-02-20", "2025-02-24"]
+    assert as_ranges(missing, sessions) == ["2025-02-17 to 2025-02-20 (3)", "2025-02-24"]
+
+
+def test_session_states_and_the_signed_off_range():
+    calendar = pd.DataFrame(
+        {
+            "session_date": pd.to_datetime(
+                ["2025-02-17", "2025-02-18", "2025-02-19", "2025-02-20", "2025-02-21", "2025-02-22"]
+            ),
+            "trading_status": ["open", "open", "closed", "open", "open", "unknown"],
+        }
+    )
+    good = {"dataset": EQUITY, **check_equity_session(DAY, shares(), None)}
+    empty = {**good, "rows": 0}
+    measured = [
+        {**good, "day": "2025-02-17"},
+        {**empty, "day": "2025-02-19"},
+        {**good, "day": "2025-02-21"},
+    ]
+    states = session_states(measured, calendar, known_gaps=["2025-02-20"])
+    assert states.to_dict() == {
+        "2025-02-17": "passed",
+        "2025-02-18": "missing",
+        "2025-02-20": "known_gap",
+        "2025-02-21": "passed",
+    }
+    assert signed_off_range(states) == ("2025-02-20", "2025-02-21")
+    assert signed_off_range(states.replace({"missing": "passed"})) == ("2025-02-17", "2025-02-21")
+    assert signed_off_range(states.mask(states.index == "2025-02-21", "failed")) is None

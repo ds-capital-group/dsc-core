@@ -39,12 +39,16 @@ LIMITS = {
     "bad_isin": 0.0,
     "prev_close_differs": 0.03,
     "same_as_previous_session": 0.05,
-    "open_interest_differs": 0.03,
     "after_expiry": 0.0,
-    "far_from_share_price": 0.01,
+    "far_from_share_price": 0.025,
 }
 """The largest share of a session's rows that may fail each check. Prices of single stocks do
-legitimately restate (splits, dividends), so the cross-session checks allow a few."""
+legitimately restate (splits, dividends), so the cross-session checks allow a few. Futures of a
+distressed stock can trade far below its shares (Jet Airways, DHFL and Reliance Capital in June
+2019, 1.5% of stocks), so that check allows a few too."""
+OPEN_INTEREST_LIMIT = 0.03
+"""Open interest is judged on its own (`open_interest_breaks`): NSE's figures sometimes don't
+carry over across the whole market while the prices are fine, so it doesn't fail a session."""
 FO_LIMITS = {**LIMITS, "bad_prices": 0.005, "outside_high_low": 0.005}
 """NSE's own derivative files hold a few traded contracts without usable prices. Reads label them
 (`backtest_eligible`), so they don't fail the session unless there are many."""
@@ -159,11 +163,14 @@ def check_fo_session(
     return found
 
 
-def failures(checks: dict) -> list[str]:
-    """What is wrong with one session's measurements, in words."""
+def failures(checks: dict, *, closed: bool = False) -> list[str]:
+    """What is wrong with one session's measurements, in words. On a `closed` day the lake
+    stores an empty file as proof that nothing traded, so that is the only right answer."""
     problems = []
     if checks.get("error"):
         return [checks["error"]]
+    if closed:
+        return [] if checks["rows"] == 0 else ["rows on a day the calendar says was closed"]
     if checks["rows"] == 0:
         return ["the file has no rows"]
     for name in ("wrong_day", "duplicates", "negative_open_interest", "bad_terms"):
@@ -174,6 +181,27 @@ def failures(checks: dict) -> list[str]:
         if value is not None and value > limit:
             problems.append(f"{name}: {value:.2%} of rows (limit {limit:.1%})")
     return problems
+
+
+def open_interest_breaks(measured: list[dict]) -> list[str]:
+    """F&O sessions whose open interest doesn't follow from the session before."""
+    return sorted(
+        str(m["day"])
+        for m in measured
+        if m.get("dataset") == FO and (m.get("open_interest_differs") or 0) > OPEN_INTEREST_LIMIT
+    )
+
+
+def as_ranges(days: Iterable[str], sessions: Iterable[str]) -> list[str]:
+    """`days` as runs of consecutive `sessions`, e.g. "2016-01-19 to 2016-10-25 (190)"."""
+    order = {day: i for i, day in enumerate(sorted(sessions))}
+    runs: list[list[str]] = []
+    for day in sorted(days, key=order.__getitem__):
+        if runs and order[day] == order[runs[-1][-1]] + 1:
+            runs[-1].append(day)
+        else:
+            runs.append([day])
+    return [run[0] if len(run) == 1 else f"{run[0]} to {run[-1]} ({len(run)})" for run in runs]
 
 
 def unusual_row_counts(counts: pd.Series) -> pd.Series:
@@ -218,3 +246,43 @@ def _valid_isin(value: str) -> bool:
         return clean_isin(value) == value
     except ValueError:
         return False
+
+
+PASSED, FAILED, MISSING, KNOWN_GAP = "passed", "failed", "missing", "known_gap"
+
+
+def session_states(
+    measured: list[dict], calendar: pd.DataFrame, known_gaps: Iterable[str] = ()
+) -> pd.Series:
+    """Each session's state for one dataset: passed, failed, missing, or a known (approved)
+    provider gap. Open days come from `calendar` (`session_date`, `trading_status`); a day the
+    calendar doesn't settle counts only when its file was stored with rows."""
+    by_day = {str(m["day"]): m for m in measured}
+    status = dict(
+        zip(calendar["session_date"].dt.date.astype(str), calendar["trading_status"], strict=True)
+    )
+    states = {}
+    for day in sorted(set(by_day) | {d for d, s in status.items() if s == "open"}):
+        found, state = by_day.get(day), status.get(day, "unknown")
+        if state == "closed" or (state == "unknown" and (found is None or not found.get("rows"))):
+            if found is not None and failures(found, closed=True):
+                states[day] = FAILED
+            continue
+        if found is None:
+            states[day] = KNOWN_GAP if day in set(known_gaps) else MISSING
+        else:
+            states[day] = FAILED if failures(found) else PASSED
+    return pd.Series(states, dtype="str")
+
+
+def signed_off_range(states: pd.Series) -> tuple[str, str] | None:
+    """The longest unbroken run of sessions, ending at the newest, that passed or are known gaps.
+
+    Only the run reaching the newest session counts: a hole before it is an exception to fix, and
+    a hole after it means the newest data isn't signed off."""
+    ok = states.isin([PASSED, KNOWN_GAP])
+    if states.empty or not ok.iloc[-1]:
+        return None
+    breaks = list(states.index[~ok])
+    first = states.index[states.index > breaks[-1]][0] if breaks else states.index[0]
+    return first, states.index[-1]

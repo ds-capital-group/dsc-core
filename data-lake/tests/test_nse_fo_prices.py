@@ -1059,7 +1059,9 @@ def test_a_reviewed_gap_relabels_a_missing_file_on_every_read_path(make_lake, cl
         )
 
 
-def test_march_30_2021_is_a_missing_fo_bhavcopy_on_an_open_session(make_lake, clock, http):
+def test_march_30_2021_is_an_approved_missing_fo_bhavcopy_on_an_open_session(
+    make_lake, clock, http
+):
     lake = build_fo_lake(make_lake, clock, http, calendar_with(2021))
     first, missing, last = "2021-03-26", "2021-03-30", "2021-03-31"
     future = NIFTY_OCT.but(expiry="2021-04-29")
@@ -1084,22 +1086,22 @@ def test_march_30_2021_is_a_missing_fo_bhavcopy_on_an_open_session(make_lake, cl
     ]
     assert sessions.loc[missing, ["calendar_status", "file_status"]].tolist() == [
         "open",
-        "archive_missing_open",
+        "provider_gap_reviewed",
     ]
     assert sessions.loc[[first, last], "file_status"].tolist() == ["valid", "valid"]
-    assert coverage.gaps["reason"].tolist() == ["archive_missing_open"]
+    assert coverage.gaps["reason"].tolist() == ["provider_gap_reviewed"]
     assert coverage.summary["closed_days"] == 3
-    assert coverage.summary["failed_days"] == 1 and coverage.summary["reviewed_gap_days"] == 0
+    assert coverage.summary["failed_days"] == 0 and coverage.summary["reviewed_gap_days"] == 1
     assert not coverage.summary["market_files_complete"]
-    assert not coverage.summary["market_files_complete_except_reviewed_gaps"]
-    for mode in ("raw", "strict"):
-        with pytest.raises(FetchFailedError, match=missing):
-            lake.get_fo_prices("NIFTY", first, last, price_quality=mode)
+    assert coverage.summary["market_files_complete_except_reviewed_gaps"]
+    bars = lake.get_fo_prices("NIFTY", first, last)
+    assert bars["session_date"].dt.date.astype(str).tolist() == [first, last]
+    with pytest.raises(PriceQualityError, match=missing):
+        lake.get_fo_prices("NIFTY", first, last, price_quality="strict")
     assert archive in http.calls
     assert alternate_oi not in http.calls and market_activity not in http.calls
-    assert _status(lake.fo_price_coverage("NIFTY", missing, missing, cache="offline"), missing) == (
-        "not_stored"
-    )
+    offline = lake.fo_price_coverage("NIFTY", missing, missing, cache="offline")
+    assert _status(offline, missing) == "provider_gap_reviewed"
 
 
 def test_an_unapproved_gap_or_a_bad_file_is_still_a_failure(make_lake, clock, http):
