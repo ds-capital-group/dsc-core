@@ -420,3 +420,16 @@ def test_an_effective_fact_must_cite_a_repo_document_and_public_facts_only_publi
     leaky = fact("f2", "action", ACTION, documents=("p",), redistribution="public")
     with pytest.raises(EvidenceError, match="public fact cites non-public documents"):
         parse_manifest(manifest(leaky, documents=[private]))
+
+    note = dict(private, document_id="n", redistribution="public", storage="repo")
+    via_method = fact("f3", "action", ACTION, documents=("n",), redistribution="public")
+    via_method["payload"]["methodology_citations"] = [
+        dict(via_method["citations"][0], document_id="p")
+    ]
+    with pytest.raises(EvidenceError, match=r"non-public documents \['p'\]"):
+        parse_manifest(manifest(via_method, documents=[private, note]))
+    via_method["payload"]["methodology_citations"] = [
+        dict(via_method["citations"][0], document_id="nowhere")
+    ]
+    with pytest.raises(EvidenceError):
+        parse_manifest(manifest(via_method, documents=[private, note]))

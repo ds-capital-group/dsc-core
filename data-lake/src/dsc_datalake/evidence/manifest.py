@@ -682,17 +682,19 @@ def parse_manifest(manifest: Mapping, *, digest: str | None = None) -> EquityEvi
     for fact_id, record in raw_facts.items():
         where = f"fact {fact_id!r}"
         citations = _parse_citations(record, documents, where)
+        payload = record["payload"]
+        method = []
+        if payload.get("methodology_citations"):
+            method = _parse_citations(
+                {"citations": payload["methodology_citations"]},
+                documents,
+                f"{where} methodology_citations",
+            )
         if record.get("redistribution") == "public":
-            cited = [c.document_id for c in citations] + [
-                c["document_id"] for c in record["payload"].get("methodology_citations", [])
-            ]
-            hidden = sorted({d for d in cited if documents[d].redistribution != "public"})
+            cited = {c.document_id for c in (*citations, *method)}
+            hidden = sorted(d for d in cited if documents[d].redistribution != "public")
             if hidden:
                 raise EvidenceError(f"{where}: a public fact cites non-public documents {hidden}")
-        payload = record["payload"]
-        for name in ("methodology_citations",):
-            if payload.get(name):
-                _parse_citations({"citations": payload[name]}, documents, f"{where} {name}")
         reviewed_at = _timestamp(record.get("reviewed_at"), where, "reviewed_at")
         approval = approvals.get(fact_id)
         if approval is not None and approval.approved_at < reviewed_at:
