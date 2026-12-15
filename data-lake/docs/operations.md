@@ -13,7 +13,7 @@ What is signed off for production is in [`validated.md`](../validated.md).
 | Command | Where | When (India time) | Credential |
 | --- | --- | --- | --- |
 | `refresh` | the job machine | every 30 minutes, 18:30 to 07:30, every day | the only write credential |
-| `watch` | a different machine | 07:45 every day | read-only (DSC-71) |
+| `watch` | a different machine | 08:30 every day | read-only (DSC-71) |
 
 Both read one settings file, for example `job.json`:
 
@@ -30,10 +30,14 @@ Example crontab on a machine set to India time (any scheduler works):
 
 ```text
 */30 18-23,0-7 * * *  cd /srv/dsc && uv run python -m dsc_datalake.daily_job refresh --config job.json --state state
-45 7 * * *            cd /srv/dsc && uv run python -m dsc_datalake.daily_job watch --config job.json --state state
+30 8 * * *            cd /srv/dsc && uv run python -m dsc_datalake.daily_job watch --config job.json --state watch-state
 ```
 
 In the crontab, the refresh line also starts at 18:00 and runs until 07:59. That is harmless: before the session's file is final the job holds quietly, and once a session is ready each rerun returns at once.
+
+- **Overlapping runs:** if one run is still going when the next starts, the new run exits at once.
+- **Why the watch runs at 08:30:** it leaves the 07:30 attempt time to finish.
+- **Separate state folders:** the watch keeps its own `--state` folder, normally on its own machine.
 
 ### When it alerts
 
@@ -44,11 +48,13 @@ In the crontab, the refresh line also starts at 18:00 and runs until 07:59. That
 | Still not ready at the deadline | `NOT READY for <date>: forecasts are blocked. <why>` |
 | A data problem (bad file, unresolved action, ISIN change) | At once: waiting won't fix it. |
 | A stock left out | At once, with the reason. Forecasts get it only through `allow_excluded=True`. |
-| The job or its machine died | The watch, at 07:45: `Watch: NOT READY for <date> ...` |
+| The job or its machine died | The watch, at 08:30: `Watch: NOT READY for <date> ...` |
 | The job itself crashed | `Daily job refresh failed: ...`, exit status 2 |
 
-- **Each line is sent once.** `--state` remembers what was sent for 30 days, so reruns don't repeat it.
-- **Exit status:** 0 when ready, 1 when not, 2 when the command failed. A scheduler that alerts on a nonzero exit is a third line of defence.
+- **Repeats:** a line already sent is sent again only after 12 hours, so a lasting problem reminds twice a day without flooding. Request IDs and timestamps inside error text don't make a line count as new.
+- **Delivery failures:** a line that a sink failed to take is tried again on the next run.
+- **Broken state file:** if the state file is unreadable, it is set aside and alerts still go out.
+- **Exit status:** 0 when ready, 1 when not ready yet (normal every evening while NSE is late), 2 when the command failed. If the scheduler alerts on exit status, alert on 2 only.
 
 ### Where alerts go
 
@@ -58,7 +64,7 @@ Alerts go to every sink configured:
 - `<state>/alerts.log`;
 - a Slack incoming webhook, when `DSC_ALERT_WEBHOOK` is set.
 
-The webhook URL is a secret, so it lives only in the environment, never in a file in this repository. If one sink fails, the others still get the line.
+The webhook URL is a secret. It lives only in the environment, never in a file in this repository, and it is blanked out of any error text before that text is logged. If one sink fails, the others still get the line.
 
 ## Backups
 
@@ -66,8 +72,9 @@ On a different provider or disk from the lake:
 
 ```python
 from dsc_datalake.storage.mirror import mirror_storage, verify_lake
-mirror_storage(lake.storage, backup)                     # copies what's new; deletes nothing
-assert verify_lake(backup, against=lake.storage).ok      # every file of every version, by hash
+
+mirror_storage(lake.storage, backup)  # copies what's new; deletes nothing
+assert verify_lake(backup, against=lake.storage).ok  # every file of every version, by hash
 ```
 
 - **History is never lost.** A backup keeps old versions even after the lake has pruned them.
@@ -76,18 +83,20 @@ assert verify_lake(backup, against=lake.storage).ok      # every file of every v
 
 ## Moving the lake
 
-Use this when the cloud account goes away or a provider changes. Nothing but the storage settings depends on where the lake is.
+Use this when the cloud account goes away or a provider changes. The data depends on nothing but the storage settings. One exception: the restricted Kalshi files are never copied by these tools. Their licence decides where they may go, so move them by hand or leave them.
 
 1. **Stop writes.** Stop the `refresh` schedule. Forecasts can keep reading.
-2. **Copy.** Run `mirror_storage(old, new)` from the live lake. If the lake is gone, copy from the latest backup instead.
-3. **Prove the copy.** Run `verify_lake(new, against=old)`. It must be `ok`, with the same version count as the old lake.
+2. **Copy.** Run `mirror_storage(old, new)` from the live lake. If the lake is gone, copy from the latest backup instead (`mirror_storage(backup, new)`).
+3. **Prove the copy:**
+   - `verify_lake(new, against=<what you copied from>)` must be `ok`;
+   - `verify_lake(new).versions` must equal `verify_lake(<what you copied from>).versions`.
 4. **Point everything at the new place:**
    - for a folder on a disk: `DSC_DATALAKE_ROOT`;
-   - for Azure: `DSC_DATALAKE_AZURE_*`;
-   - for another cloud: a `Storage` class for it (one file, like `storage/azure_blob_storage.py`).
+   - for Azure: `DSC_DATALAKE_AZURE_*`.
+   - Another cloud needs a `Storage` class for it (one file, like `storage/azure_blob_storage.py`) and a setting in `settings.py` that selects it. That is a code change made by pull request, because `DataLake()` and the daily job build their storage from settings.
    - Then issue a new read-only credential for readers.
 5. **Check reads.** Run a test read:
-   - `lake.at(<a past moment>).get_equity_prices(...)` must equal the same read from the old place;
+   - `lake.at(<a past moment>).get_equity_prices(...)` must equal the same read from the old place or the backup;
    - `require_ready` must pass for the latest session.
 6. **Restart** the `refresh` schedule, and the `watch` with the new read-only credential.
 7. **Record the move** in `validated.md`'s backup section by regenerating it.

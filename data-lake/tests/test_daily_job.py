@@ -11,6 +11,7 @@ from test_dsc76_daily_refresh import (
     Job,
     file_is_late,
     unresolved_action,
+    url_of,
 )
 
 from dsc_datalake import daily_job
@@ -126,3 +127,61 @@ def test_unknown_settings_are_refused(tmp_path):
     path.write_text(json.dumps({"symbols": ["ACME"], "start": FRI, "symbol": "x"}))
     with pytest.raises(ValueError, match="unknown settings"):
         daily_job.JobConfig.load(path)
+
+
+def test_the_same_error_with_new_request_ids_is_one_alert_until_twelve_hours_pass(tmp_path, clock):
+    got = []
+    alerts = daily_job.Alerts([got.append], tmp_path, clock=clock)
+    line = "Daily job refresh failed: AzureStorageError: RequestId:{} Time:2025-02-25T{}Z"
+    alerts.send([line.format("1a2b3c4d-1111-2222-3333-444455556666", "13:00:01.1")])
+    alerts.send([line.format("9f8e7d6c-1111-2222-3333-444455556666", "13:30:02.7")])
+    assert len(got) == 1
+    clock.advance(hours=12)
+    alerts.send([line.format("0000aaaa-1111-2222-3333-444455556666", "01:30:00.0")])
+    assert len(got) == 2  # a lasting or recurring problem is not silenced for long
+
+
+def test_a_line_a_sink_missed_is_sent_again(tmp_path, clock):
+    got, down = [], [True]
+
+    def flaky(line):
+        if down[0]:
+            raise OSError("webhook 503")
+        got.append(line)
+
+    alerts = daily_job.Alerts([flaky], tmp_path, clock=clock)
+    with pytest.raises(OSError):
+        alerts.send(["NOT READY"])
+    down[0] = False
+    alerts.send(["NOT READY"])
+    assert got == ["NOT READY"]
+
+
+def test_a_damaged_state_file_never_stops_alerts(tmp_path, clock):
+    (tmp_path / "sent.json").write_text('{"half a fi')
+    got = []
+    daily_job.Alerts([got.append], tmp_path, clock=clock).send(["still delivered"])
+    assert got == ["still delivered"] and list(tmp_path.glob("sent.bad-*"))
+
+
+def test_a_changed_file_format_alerts_at_once(job, setup):
+    run, sent = setup
+    job.http.payloads[url_of(TUE)] = b"not a zip"
+    job.at(TUE, 20)
+    assert run("refresh") == 1
+    assert any("session file unavailable" in line for line in sent)
+
+
+def test_an_overlapping_run_leaves_it_to_the_first(job, setup, tmp_path):
+    run, sent = setup
+    state = tmp_path / "state"
+    state.mkdir()
+    with daily_job._locked(state / "refresh.lock"):
+        job.at(TUE, 20)
+        assert run("refresh") == 0 and sent == []
+
+
+def test_the_webhook_url_never_reaches_a_log(monkeypatch):
+    monkeypatch.setenv("DSC_ALERT_WEBHOOK", "hooks.example.invalid/services/T0/B0/abc123")
+    error = ValueError("unknown url type: 'hooks.example.invalid/services/T0/B0/abc123'")
+    assert "abc123" not in daily_job._line(error)
