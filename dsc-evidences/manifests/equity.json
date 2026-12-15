@@ -467,6 +467,159 @@
       "fact_id": "isin_change_yesbank_2020_03_16",
       "license_basis": "In-house review note by DS Capital Group; facts derived from NSE files, no NSE content redistributed",
       "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_bhartiartl_2021_09_27",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "a5b2f166fd2fbf7410dc728aac74ae9e7a80e362bb6a8a08feafb2a264a57b39",
+      "fact_id": "rights_terms_bhartiartl_2021_09_27",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_grasim_2024_01_10",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "909ff6e4ad1ccabb8a2d359b061525a6455a6a7968f2a9837e966c482c8f6fff",
+      "fact_id": "rights_terms_grasim_2024_01_10",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_hcc_2024_03_15",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "0fae48a1a209813ea41e9c7e1c3f1b3a760a34618c60732a909306e6a3d852e3",
+      "fact_id": "rights_terms_hcc_2024_03_15",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_idea_2019_03_29",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "5521abcba98c3d3b05a89ebe451b1ef3c12fc08a908692863728c3da546f7e19",
+      "fact_id": "rights_terms_idea_2019_03_29",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_iifl_2024_04_23",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "67b0c8966eaf8d82c23ba695398b77875ec369e96d6519894f91dcde5d74b9a0",
+      "fact_id": "rights_terms_iifl_2024_04_23",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_indhotel_2017_10_04",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "f4482c39071069fbfa1912339677a592c31975971785b30f4ef9da65d3b7d32b",
+      "fact_id": "rights_terms_indhotel_2017_10_04",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_indhotel_2021_11_11",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "77f8f2c4859f5f36888973f87c8576bea271f56ec4d8dfa9600d2a2dcaae1fd4",
+      "fact_id": "rights_terms_indhotel_2021_11_11",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_intellect_2017_07_17",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "9c61b62441bc352e63ad06bd47d19c75d0491f78afbf806f7927d40c267fc530",
+      "fact_id": "rights_terms_intellect_2017_07_17",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_karurvysya_2017_10_12",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "e265236d5c6ab3ed182939f9a68946b6961a6ca1ef8c1f7079aadca6f20b4797",
+      "fact_id": "rights_terms_karurvysya_2017_10_12",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_mandmfin_2020_07_22",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "e5e247f5a49abe5629635dc267370b72979f6644a5d2ed56336e51ca36582747",
+      "fact_id": "rights_terms_mandmfin_2020_07_22",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_pel_2018_01_31",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "98446051cd8e0303f02643d2794e53595044c6d995c905177466a2ee7c636f55",
+      "fact_id": "rights_terms_pel_2018_01_31",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_pplpharma_2023_08_02",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "9158286af1a6124ab6ce0052c39e3264be6b80099cb605d6348fa330ac44140e",
+      "fact_id": "rights_terms_pplpharma_2023_08_02",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_reliance_2020_05_13",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "7955dfa29161ec04b7699102a62aacfec745fa561dcdbd51f1074fc1cca0cb01",
+      "fact_id": "rights_terms_reliance_2020_05_13",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_southbank_2024_02_27",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "0640cdf77e4cbc2657a6cf1b0ff6524a8cd0c871ce15005e6795fad3592702f0",
+      "fact_id": "rights_terms_southbank_2024_02_27",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_tataconsum_2024_07_26",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "c49b22a1694ebf2f7449f171a33c1353f7376d35bba95373c932ef3b03ba7d70",
+      "fact_id": "rights_terms_tataconsum_2024_07_26",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_upl_2024_11_26",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "329cb72ec5bc4a2882ebe7618c5685e6f512d224db2217b61c02b404e0566098",
+      "fact_id": "rights_terms_upl_2024_11_26",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_wockpharma_2022_03_08",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "20aee96d13429bdc490af840397ba1f1206347599b91197f7dbedd26dca7ee1a",
+      "fact_id": "rights_terms_wockpharma_2022_03_08",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
     }
   ],
   "documents": [
@@ -664,6 +817,309 @@
       "sha256": "bc6dde2834befccc96e53f22330a476067401f55925755c8a837f5588f0b30d5",
       "title": "ISIN changes on NSE: review by the data-lake owner",
       "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/bc6dde2834befccc96e53f22330a476067401f55925755c8a837f5588f0b30d5"
+    },
+    {
+      "archive_path": "documents/16d95e81f774a96093243ba7fc6f78e4c1aca4c8dd2432c9358436994ae30a4c",
+      "byte_size": 6484288,
+      "content_type": "application/pdf",
+      "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+      "http_status": 200,
+      "published_basis": "month_in_url",
+      "published_on": "2026-05-01",
+      "publisher": "Securities and Exchange Board of India",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "16d95e81f774a96093243ba7fc6f78e4c1aca4c8dd2432c9358436994ae30a4c",
+      "storage": "private",
+      "title": "SEBI master circular, Annexure B (equity derivatives): adjustment for corporate actions",
+      "url": "https://www.sebi.gov.in/sebi_data/commondocs/may-2026/Annexure-%20B_p.pdf"
+    },
+    {
+      "archive_path": "documents/3cf319badf5cb6d763b8a154fed794a52ff50dd082452009af1a117efbc5b22d",
+      "byte_size": 9827134,
+      "content_type": "application/pdf",
+      "document_id": "lof_bhartiartl_2021_09_27",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2021-09-22",
+      "publisher": "BHARTIARTL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "3cf319badf5cb6d763b8a154fed794a52ff50dd082452009af1a117efbc5b22d",
+      "storage": "private",
+      "title": "BHARTIARTL rights issue: letter of offer dated 2021-09-22",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/sep-2021/1632914938607.pdf"
+    },
+    {
+      "archive_path": "documents/9125540306ddeb9cf40af03c4e048e0ea27b992b440f942c9e85b1b8edacac18",
+      "byte_size": 11267607,
+      "content_type": "application/pdf",
+      "document_id": "lof_grasim_2024_01_10",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2024-01-04",
+      "publisher": "GRASIM (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "9125540306ddeb9cf40af03c4e048e0ea27b992b440f942c9e85b1b8edacac18",
+      "storage": "private",
+      "title": "GRASIM rights issue: letter of offer dated 2024-01-04",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2024/1704694410170.pdf"
+    },
+    {
+      "archive_path": "documents/6149cf2a0977d2ab8413eaefee3dffde7c64c4e1fd0e2ae4a5fc41aa8d3388d0",
+      "byte_size": 12631846,
+      "content_type": "application/pdf",
+      "document_id": "lof_hcc_2024_03_15",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2024-03-12",
+      "publisher": "HCC (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "6149cf2a0977d2ab8413eaefee3dffde7c64c4e1fd0e2ae4a5fc41aa8d3388d0",
+      "storage": "private",
+      "title": "HCC rights issue: letter of offer dated 2024-03-12",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2024/1710757202720.pdf"
+    },
+    {
+      "archive_path": "documents/5157dd14ec207c3db7f7ae1652854e479f9804fd38ab3b1a726dbce777f887bf",
+      "byte_size": 12512317,
+      "content_type": "application/pdf",
+      "document_id": "lof_idea_2019_03_29",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2019-03-22",
+      "publisher": "IDEA (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "5157dd14ec207c3db7f7ae1652854e479f9804fd38ab3b1a726dbce777f887bf",
+      "storage": "private",
+      "title": "IDEA rights issue: letter of offer dated 2019-03-22",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2019/1553592246412.pdf"
+    },
+    {
+      "archive_path": "documents/ffcaed33b417aefa1132607808693661bbbba69503006e7080e3fc779dd22e85",
+      "byte_size": 15090232,
+      "content_type": "application/pdf",
+      "document_id": "lof_iifl_2024_04_23",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2024-04-17",
+      "publisher": "IIFL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "ffcaed33b417aefa1132607808693661bbbba69503006e7080e3fc779dd22e85",
+      "storage": "private",
+      "title": "IIFL rights issue: letter of offer dated 2024-04-17",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/apr-2024/1714045225581.pdf"
+    },
+    {
+      "archive_path": "documents/0b922d01986831e78f6b7d1f2589e521718df3004f333c8d2c7ad2cafc6c2a7b",
+      "byte_size": 4893530,
+      "content_type": "application/pdf",
+      "document_id": "lof_indhotel_2017_10_04",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2017-09-25",
+      "publisher": "INDHOTEL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "0b922d01986831e78f6b7d1f2589e521718df3004f333c8d2c7ad2cafc6c2a7b",
+      "storage": "private",
+      "title": "INDHOTEL rights issue: letter of offer dated 2017-09-25",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2017/1511344551487.pdf"
+    },
+    {
+      "archive_path": "documents/f35e5d095b559d3bf4919da77893b69e2727abda11a14a12b73ea62246a35403",
+      "byte_size": 5076468,
+      "content_type": "application/pdf",
+      "document_id": "lof_indhotel_2021_11_11",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2021-11-09",
+      "publisher": "INDHOTEL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "f35e5d095b559d3bf4919da77893b69e2727abda11a14a12b73ea62246a35403",
+      "storage": "private",
+      "title": "INDHOTEL rights issue: letter of offer dated 2021-11-09",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2021/1637557043074.pdf"
+    },
+    {
+      "archive_path": "documents/cbdf5ae9e0b9f58675f108a95f1d6104813e8b4978fe46826999a6c1cccbbf34",
+      "byte_size": 8902249,
+      "content_type": "application/pdf",
+      "document_id": "lof_intellect_2017_07_17",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2017-07-06",
+      "publisher": "INTELLECT (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "cbdf5ae9e0b9f58675f108a95f1d6104813e8b4978fe46826999a6c1cccbbf34",
+      "storage": "private",
+      "title": "INTELLECT rights issue: letter of offer dated 2017-07-06",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2017/1509173777024.pdf"
+    },
+    {
+      "archive_path": "documents/41bb8d0aaf5d5ab489805bd3f4ed9437b1e9c3227d58f5b1c5c96566f7d0af8a",
+      "byte_size": 3166667,
+      "content_type": "application/pdf",
+      "document_id": "lof_karurvysya_2017",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2017-10-11",
+      "publisher": "KARURVYSYA (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "41bb8d0aaf5d5ab489805bd3f4ed9437b1e9c3227d58f5b1c5c96566f7d0af8a",
+      "storage": "private",
+      "title": "KARURVYSYA rights issue: letter of offer dated 2017-10-11",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2017/1510050330405.pdf"
+    },
+    {
+      "archive_path": "documents/f7eb30342f5f5f91f3e80624b104e13101cff05ad42c75f4aba176c3055d0c14",
+      "byte_size": 6550623,
+      "content_type": "application/pdf",
+      "document_id": "lof_mmfin_2020_07_22",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2020-07-21",
+      "publisher": "M&MFIN (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "f7eb30342f5f5f91f3e80624b104e13101cff05ad42c75f4aba176c3055d0c14",
+      "storage": "private",
+      "title": "M&MFIN rights issue: letter of offer dated 2020-07-21",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2020/1595410856317.pdf"
+    },
+    {
+      "archive_path": "documents/f549b6719007aef142186585d04734cc9c2d6861e88429ab857be5253eaa6aac",
+      "byte_size": 17480939,
+      "content_type": "application/pdf",
+      "document_id": "lof_pel_2018_01_31",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2018-02-01",
+      "publisher": "PEL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "f549b6719007aef142186585d04734cc9c2d6861e88429ab857be5253eaa6aac",
+      "storage": "private",
+      "title": "PEL rights issue: letter of offer dated 2018-02-01",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/feb-2018/1517999527066.pdf"
+    },
+    {
+      "archive_path": "documents/45a32053664410734e9199cda6c0995bb196af930d08ba4a6af2bf11831cf396",
+      "byte_size": 4873650,
+      "content_type": "application/pdf",
+      "document_id": "lof_pplpharma_2023_08_02",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2023-07-27",
+      "publisher": "PPLPHARMA (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "45a32053664410734e9199cda6c0995bb196af930d08ba4a6af2bf11831cf396",
+      "storage": "private",
+      "title": "PPLPHARMA rights issue: letter of offer dated 2023-07-27",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2023/1690543582782.pdf"
+    },
+    {
+      "archive_path": "documents/28f2020c48f4dc1ea66b2e0811d49b8382a5b90e6ed20a105b75571fdaae41e6",
+      "byte_size": 9210659,
+      "content_type": "application/pdf",
+      "document_id": "lof_reliance_2020_05_13",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2020-05-15",
+      "publisher": "RELIANCE (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "28f2020c48f4dc1ea66b2e0811d49b8382a5b90e6ed20a105b75571fdaae41e6",
+      "storage": "private",
+      "title": "RELIANCE rights issue: letter of offer dated 2020-05-15",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/may-2020/1589793193201.pdf"
+    },
+    {
+      "archive_path": "documents/b074ea57295ac641273b13cfe74a1b3660883ccc9f16a19e7dff0beb1ae72659",
+      "byte_size": 8767657,
+      "content_type": "application/pdf",
+      "document_id": "lof_southbank_2024_02_27",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2024-02-21",
+      "publisher": "SOUTHBANK (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "b074ea57295ac641273b13cfe74a1b3660883ccc9f16a19e7dff0beb1ae72659",
+      "storage": "private",
+      "title": "SOUTHBANK rights issue: letter of offer dated 2024-02-21",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2024/1710396199266.pdf"
+    },
+    {
+      "archive_path": "documents/0bfd2baeadc39162246fa4944a197bf124ee64b17010d35ff9bcf876e0f458da",
+      "byte_size": 10336126,
+      "content_type": "application/pdf",
+      "document_id": "lof_tataconsum_2024_07_26",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2024-07-23",
+      "publisher": "TATACONSUM (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "0bfd2baeadc39162246fa4944a197bf124ee64b17010d35ff9bcf876e0f458da",
+      "storage": "private",
+      "title": "TATACONSUM rights issue: letter of offer dated 2024-07-23",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/aug-2024/1723179905994.pdf"
+    },
+    {
+      "archive_path": "documents/4fd1257149b5ed6748fbbbca53af72c0224de480b489c5ec9e3449accbbc6b9f",
+      "byte_size": 7313738,
+      "content_type": "application/pdf",
+      "document_id": "lof_upl_2024_11_26",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2024-11-20",
+      "publisher": "UPL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "4fd1257149b5ed6748fbbbca53af72c0224de480b489c5ec9e3449accbbc6b9f",
+      "storage": "private",
+      "title": "UPL rights issue: letter of offer dated 2024-11-20",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/apr-2025/1744872355715.pdf"
+    },
+    {
+      "archive_path": "documents/dc3c011ba25cfb7be8aed92a2eb98856745ab60427db846afb84c1e75309f87c",
+      "byte_size": 14014434,
+      "content_type": "application/pdf",
+      "document_id": "lof_wockpharma_2022_03_08",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2022-03-04",
+      "publisher": "WOCKPHARMA (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "dc3c011ba25cfb7be8aed92a2eb98856745ab60427db846afb84c1e75309f87c",
+      "storage": "private",
+      "title": "WOCKPHARMA rights issue: letter of offer dated 2022-03-04",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2022/1646888923209.pdf"
+    },
+    {
+      "archive_path": "documents/1d89befdf5182d7341b6e3a48300944fdc71f7b26da053214116f3dcb85bb09a",
+      "byte_size": 5219,
+      "content_type": "text/markdown",
+      "document_id": "dsc_rights_terms_review_20261215",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2026-12-15",
+      "publisher": "DS Capital Group",
+      "redistribution": "public",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "1d89befdf5182d7341b6e3a48300944fdc71f7b26da053214116f3dcb85bb09a",
+      "title": "Rights issues: terms review by the data-lake owner",
+      "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/1d89befdf5182d7341b6e3a48300944fdc71f7b26da053214116f3dcb85bb09a"
     }
   ],
   "facts": [
@@ -1145,1304 +1601,2018 @@
       "state": "known_gap"
     },
     {
+      "citations": [
+        {
+          "document_id": "dsc_isin_change_review_20261215",
+          "excerpt": "| 1 | 360ONE | INE466L01020 | INE466L01038 | face_value_split | 2023-03-02 | 2023-03-01 | 2023-03-02 | split face value Rs 2 to Rs 1; bonus 1 new share(s) for every 1 held | 4 | 3.619 | 252ad07aab3f24995a9776e9d73cab9d225f6db2c627319fae16613851bebbea | 252ad07aab3f24995a9776e9d73cab9d225f6db2c627319fae16613851bebbea |",
+          "excerpt_sha256": "79bbfd71f7a7c169b5a2399a5a8e633dbc6537997bbade09db27dce1e13dba12",
+          "locator": "row 1"
+        }
+      ],
       "fact_id": "isin_change_360one_2023_03_02",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE466L01020",
-        "post_isin": "INE466L01038",
         "effective_at": "2023-03-02",
+        "post_isin": "INE466L01038",
+        "pre_isin": "INE466L01020",
         "relationship": "face_value_split",
-        "symbol": "360ONE",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2023-03-02T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "360ONE"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 1",
-          "excerpt": "| 1 | 360ONE | INE466L01020 | INE466L01038 | face_value_split | 2023-03-02 | 2023-03-01 | 2023-03-02 | split face value Rs 2 to Rs 1; bonus 1 new share(s) for every 1 held | 4 | 3.619 | 252ad07aab3f24995a9776e9d73cab9d225f6db2c627319fae16613851bebbea | 252ad07aab3f24995a9776e9d73cab9d225f6db2c627319fae16613851bebbea |",
-          "excerpt_sha256": "79bbfd71f7a7c169b5a2399a5a8e633dbc6537997bbade09db27dce1e13dba12"
+          "excerpt": "| 2 | ADANIPOWER | INE814H01011 | INE814H01029 | face_value_split | 2025-09-22 | 2025-09-19 | 2025-09-22 | split face value Rs 10 to Rs 2 | 5 | 4.787 | 317ca34ae71af34a77848368be9b6c54a3e54c8e52763f63c3fa43cd17f3f2f6 | 317ca34ae71af34a77848368be9b6c54a3e54c8e52763f63c3fa43cd17f3f2f6 |",
+          "excerpt_sha256": "c6b6e90ee4a27f39f07530a75d361236f84daa6493e75dd7ab4dc86d35fb05b1",
+          "locator": "row 2"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_adanipower_2025_09_22",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE814H01011",
-        "post_isin": "INE814H01029",
         "effective_at": "2025-09-22",
+        "post_isin": "INE814H01029",
+        "pre_isin": "INE814H01011",
         "relationship": "face_value_split",
-        "symbol": "ADANIPOWER",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-09-22T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "ADANIPOWER"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 2",
-          "excerpt": "| 2 | ADANIPOWER | INE814H01011 | INE814H01029 | face_value_split | 2025-09-22 | 2025-09-19 | 2025-09-22 | split face value Rs 10 to Rs 2 | 5 | 4.787 | 317ca34ae71af34a77848368be9b6c54a3e54c8e52763f63c3fa43cd17f3f2f6 | 317ca34ae71af34a77848368be9b6c54a3e54c8e52763f63c3fa43cd17f3f2f6 |",
-          "excerpt_sha256": "c6b6e90ee4a27f39f07530a75d361236f84daa6493e75dd7ab4dc86d35fb05b1"
+          "excerpt": "| 3 | ANGELONE | INE732I01013 | INE732I01021 | face_value_split | 2026-02-26 | 2026-02-25 | 2026-02-26 | split face value Rs 10 to Rs 1 | 10 | 9.920 | 8ef7902a0ae594af7e432d4beb72050e2ae712a7fac5638849f61b71822d06b5 | 8ef7902a0ae594af7e432d4beb72050e2ae712a7fac5638849f61b71822d06b5 |",
+          "excerpt_sha256": "62d7ef65170d00c9a14b6facda850adfa02d4600acbc274665f4f61e880cb866",
+          "locator": "row 3"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_angelone_2026_02_26",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE732I01013",
-        "post_isin": "INE732I01021",
         "effective_at": "2026-02-26",
+        "post_isin": "INE732I01021",
+        "pre_isin": "INE732I01013",
         "relationship": "face_value_split",
-        "symbol": "ANGELONE",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2026-02-26T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "ANGELONE"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 3",
-          "excerpt": "| 3 | ANGELONE | INE732I01013 | INE732I01021 | face_value_split | 2026-02-26 | 2026-02-25 | 2026-02-26 | split face value Rs 10 to Rs 1 | 10 | 9.920 | 8ef7902a0ae594af7e432d4beb72050e2ae712a7fac5638849f61b71822d06b5 | 8ef7902a0ae594af7e432d4beb72050e2ae712a7fac5638849f61b71822d06b5 |",
-          "excerpt_sha256": "62d7ef65170d00c9a14b6facda850adfa02d4600acbc274665f4f61e880cb866"
+          "excerpt": "| 4 | APLAPOLLO | INE702C01019 | INE702C01027 | face_value_split | 2020-12-15 | 2020-12-15 | 2020-12-16 | split face value Rs 10 to Rs 2 | 5 | 4.903 | ac00380eb489143ded6c011d575a041b9ad33bd6ea93608d7c313f7f128f2102 | 5ec36ae22bfa74cd67b26327e760192290e6238a0df93929235bea23aa7b63dc |",
+          "excerpt_sha256": "f627a7df9edad6e55dd70e8b65758256e1f71e4f1bae1b42dc5af4996031c176",
+          "locator": "row 4"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_aplapollo_2020_12_16",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE702C01019",
-        "post_isin": "INE702C01027",
         "effective_at": "2020-12-16",
+        "post_isin": "INE702C01027",
+        "pre_isin": "INE702C01019",
         "relationship": "face_value_split",
-        "symbol": "APLAPOLLO",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2020-12-16T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "APLAPOLLO"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 4",
-          "excerpt": "| 4 | APLAPOLLO | INE702C01019 | INE702C01027 | face_value_split | 2020-12-15 | 2020-12-15 | 2020-12-16 | split face value Rs 10 to Rs 2 | 5 | 4.903 | ac00380eb489143ded6c011d575a041b9ad33bd6ea93608d7c313f7f128f2102 | 5ec36ae22bfa74cd67b26327e760192290e6238a0df93929235bea23aa7b63dc |",
-          "excerpt_sha256": "f627a7df9edad6e55dd70e8b65758256e1f71e4f1bae1b42dc5af4996031c176"
+          "excerpt": "| 5 | BAJAJFINSV | INE918I01018 | INE918I01026 | face_value_split | 2022-09-13 | 2022-09-13 | 2022-09-14 | split face value Rs 5 to Rs 1; bonus 1 new share(s) for every 1 held | 10 | 9.765 | a1273ce4304e06b642423b3bc8351329a7cfac25afa89337a05269fb80e810c4 | 5ec8914e9588313af12f6a7b036cc77b7e7ef83238a2b2f3f196ccfc252a51dd |",
+          "excerpt_sha256": "659cf61b976bf3f814aadd98ed88e268ed4a355dbce1bd0161ccb6be7fa2ad1b",
+          "locator": "row 5"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_bajajfinsv_2022_09_14",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE918I01018",
-        "post_isin": "INE918I01026",
         "effective_at": "2022-09-14",
+        "post_isin": "INE918I01026",
+        "pre_isin": "INE918I01018",
         "relationship": "face_value_split",
-        "symbol": "BAJAJFINSV",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2022-09-14T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "BAJAJFINSV"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 5",
-          "excerpt": "| 5 | BAJAJFINSV | INE918I01018 | INE918I01026 | face_value_split | 2022-09-13 | 2022-09-13 | 2022-09-14 | split face value Rs 5 to Rs 1; bonus 1 new share(s) for every 1 held | 10 | 9.765 | a1273ce4304e06b642423b3bc8351329a7cfac25afa89337a05269fb80e810c4 | 5ec8914e9588313af12f6a7b036cc77b7e7ef83238a2b2f3f196ccfc252a51dd |",
-          "excerpt_sha256": "659cf61b976bf3f814aadd98ed88e268ed4a355dbce1bd0161ccb6be7fa2ad1b"
+          "excerpt": "| 6 | BAJFINANCE | INE296A01024 | INE296A01032 | face_value_split | 2025-06-16 | 2025-06-13 | 2025-06-16 | bonus 4 new share(s) for every 1 held; split face value Rs 2 to Rs 1 | 10 | 9.761 | cea6ea73f3a7c61cf1f5ec6656c9fca54a43451a7acac2afbf164f21a752c66e | cea6ea73f3a7c61cf1f5ec6656c9fca54a43451a7acac2afbf164f21a752c66e |",
+          "excerpt_sha256": "de8c22e25c5a2b5b3a721a591bc5137e167685f727c9f6b27e9c6035027473d5",
+          "locator": "row 6"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_bajfinance_2025_06_16",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE296A01024",
-        "post_isin": "INE296A01032",
         "effective_at": "2025-06-16",
+        "post_isin": "INE296A01032",
+        "pre_isin": "INE296A01024",
         "relationship": "face_value_split",
-        "symbol": "BAJFINANCE",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-06-16T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "BAJFINANCE"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 6",
-          "excerpt": "| 6 | BAJFINANCE | INE296A01024 | INE296A01032 | face_value_split | 2025-06-16 | 2025-06-13 | 2025-06-16 | bonus 4 new share(s) for every 1 held; split face value Rs 2 to Rs 1 | 10 | 9.761 | cea6ea73f3a7c61cf1f5ec6656c9fca54a43451a7acac2afbf164f21a752c66e | cea6ea73f3a7c61cf1f5ec6656c9fca54a43451a7acac2afbf164f21a752c66e |",
-          "excerpt_sha256": "de8c22e25c5a2b5b3a721a591bc5137e167685f727c9f6b27e9c6035027473d5"
+          "excerpt": "| 7 | BDL | INE171Z01018 | INE171Z01026 | face_value_split | 2024-05-24 | 2024-05-24 | 2024-05-27 | split face value Rs 10 to Rs 5 | 2 | 1.959 | 054c4d6cb2cf1a57880e0cfa848cf1aeb804f27a92a075ed81f7b78da8367132 | 7be8f32a2b51e1f2ebfb93c7b51a34e9bdef14357cd6bc7a3830e7d8ed8761a8 |",
+          "excerpt_sha256": "10ad7eb76287ccf253535990d8939d46b6a7e65ce8ef68f2fb0745f1a9e05027",
+          "locator": "row 7"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_bdl_2024_05_27",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE171Z01018",
-        "post_isin": "INE171Z01026",
         "effective_at": "2024-05-27",
+        "post_isin": "INE171Z01026",
+        "pre_isin": "INE171Z01018",
         "relationship": "face_value_split",
-        "symbol": "BDL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-05-27T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "BDL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 7",
-          "excerpt": "| 7 | BDL | INE171Z01018 | INE171Z01026 | face_value_split | 2024-05-24 | 2024-05-24 | 2024-05-27 | split face value Rs 10 to Rs 5 | 2 | 1.959 | 054c4d6cb2cf1a57880e0cfa848cf1aeb804f27a92a075ed81f7b78da8367132 | 7be8f32a2b51e1f2ebfb93c7b51a34e9bdef14357cd6bc7a3830e7d8ed8761a8 |",
-          "excerpt_sha256": "10ad7eb76287ccf253535990d8939d46b6a7e65ce8ef68f2fb0745f1a9e05027"
+          "excerpt": "| 8 | BEL | INE263A01016 | INE263A01024 | face_value_split | 2017-03-16 | 2017-03-16 | 2017-03-17 | split face value Rs 10 to Rs 1 | 10 | 9.847 | 2e1743c626232429b66c75e1f96b9eccdcb01b61461d92172b507ca4673db538 | 2bf1f246df1c249a81a7272e3e7cf081539092a0d3a164f9b23229753c2d174a |",
+          "excerpt_sha256": "67601a82a7c2fafe668fdc22747819e6c4632671636c3b69550e6921e72a33d7",
+          "locator": "row 8"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_bel_2017_03_17",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE263A01016",
-        "post_isin": "INE263A01024",
         "effective_at": "2017-03-17",
+        "post_isin": "INE263A01024",
+        "pre_isin": "INE263A01016",
         "relationship": "face_value_split",
-        "symbol": "BEL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2017-03-17T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "BEL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 8",
-          "excerpt": "| 8 | BEL | INE263A01016 | INE263A01024 | face_value_split | 2017-03-16 | 2017-03-16 | 2017-03-17 | split face value Rs 10 to Rs 1 | 10 | 9.847 | 2e1743c626232429b66c75e1f96b9eccdcb01b61461d92172b507ca4673db538 | 2bf1f246df1c249a81a7272e3e7cf081539092a0d3a164f9b23229753c2d174a |",
-          "excerpt_sha256": "67601a82a7c2fafe668fdc22747819e6c4632671636c3b69550e6921e72a33d7"
+          "excerpt": "| 9 | BEML | INE258A01016 | INE258A01024 | face_value_split | 2025-11-03 | 2025-10-31 | 2025-11-03 | split face value Rs 10 to Rs 5 | 2 | 2.011 | 9cd6fb6e79271de0c77ea69e4a8e8d2d941922bb0e07528cc8ae79799da7a3c0 | 9cd6fb6e79271de0c77ea69e4a8e8d2d941922bb0e07528cc8ae79799da7a3c0 |",
+          "excerpt_sha256": "3304e36f65003a76b889f6ad52f6a5f19ef72340dda86d8be22eecda3eae441f",
+          "locator": "row 9"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_beml_2025_11_03",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE258A01016",
-        "post_isin": "INE258A01024",
         "effective_at": "2025-11-03",
+        "post_isin": "INE258A01024",
+        "pre_isin": "INE258A01016",
         "relationship": "face_value_split",
-        "symbol": "BEML",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-11-03T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "BEML"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 9",
-          "excerpt": "| 9 | BEML | INE258A01016 | INE258A01024 | face_value_split | 2025-11-03 | 2025-10-31 | 2025-11-03 | split face value Rs 10 to Rs 5 | 2 | 2.011 | 9cd6fb6e79271de0c77ea69e4a8e8d2d941922bb0e07528cc8ae79799da7a3c0 | 9cd6fb6e79271de0c77ea69e4a8e8d2d941922bb0e07528cc8ae79799da7a3c0 |",
-          "excerpt_sha256": "3304e36f65003a76b889f6ad52f6a5f19ef72340dda86d8be22eecda3eae441f"
+          "excerpt": "| 10 | BRITANNIA | INE216A01022 | INE216A01030 | face_value_split | 2018-11-29 | 2018-11-29 | 2018-11-30 | split face value Rs 2 to Rs 1 | 2 | 1.977 | 23340d72242691ac1add66c525d869be5b4cdb3f68ab424404fb717049b7354a | 9868d0d1d80775cd91efa1af909babaf0af15d4b8c6ca42d7b95d337916728a4 |",
+          "excerpt_sha256": "4d6b86b7e0e49c0addb74a0f129c3397032a85a2998bf4e981a97e4adb5cfeed",
+          "locator": "row 10"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_britannia_2018_11_30",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE216A01022",
-        "post_isin": "INE216A01030",
         "effective_at": "2018-11-30",
+        "post_isin": "INE216A01030",
+        "pre_isin": "INE216A01022",
         "relationship": "face_value_split",
-        "symbol": "BRITANNIA",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2018-11-30T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "BRITANNIA"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 10",
-          "excerpt": "| 10 | BRITANNIA | INE216A01022 | INE216A01030 | face_value_split | 2018-11-29 | 2018-11-29 | 2018-11-30 | split face value Rs 2 to Rs 1 | 2 | 1.977 | 23340d72242691ac1add66c525d869be5b4cdb3f68ab424404fb717049b7354a | 9868d0d1d80775cd91efa1af909babaf0af15d4b8c6ca42d7b95d337916728a4 |",
-          "excerpt_sha256": "4d6b86b7e0e49c0addb74a0f129c3397032a85a2998bf4e981a97e4adb5cfeed"
+          "excerpt": "| 11 | CAMS | INE596I01012 | INE596I01020 | face_value_split | 2025-12-05 | 2025-12-04 | 2025-12-05 | split face value Rs 10 to Rs 2 | 5 | 5.000 | c133b68f3ed22dbfad65f3a99266e0839b06c930d0261fdbbb585aa0c5c44268 | c133b68f3ed22dbfad65f3a99266e0839b06c930d0261fdbbb585aa0c5c44268 |",
+          "excerpt_sha256": "f32704e19c96a308c0a1c1f824217deb91c20d3960fe5f04a6c2dc3d36e49a5d",
+          "locator": "row 11"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_cams_2025_12_05",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE596I01012",
-        "post_isin": "INE596I01020",
         "effective_at": "2025-12-05",
+        "post_isin": "INE596I01020",
+        "pre_isin": "INE596I01012",
         "relationship": "face_value_split",
-        "symbol": "CAMS",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-12-05T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "CAMS"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 11",
-          "excerpt": "| 11 | CAMS | INE596I01012 | INE596I01020 | face_value_split | 2025-12-05 | 2025-12-04 | 2025-12-05 | split face value Rs 10 to Rs 2 | 5 | 5.000 | c133b68f3ed22dbfad65f3a99266e0839b06c930d0261fdbbb585aa0c5c44268 | c133b68f3ed22dbfad65f3a99266e0839b06c930d0261fdbbb585aa0c5c44268 |",
-          "excerpt_sha256": "f32704e19c96a308c0a1c1f824217deb91c20d3960fe5f04a6c2dc3d36e49a5d"
+          "excerpt": "| 12 | CANBK | INE476A01014 | INE476A01022 | face_value_split | 2024-05-15 | 2024-05-14 | 2024-05-15 | split face value Rs 10 to Rs 2 | 5 | 4.873 | 2f72ee40bd211ccce96c98ec907fde1fd3bf168f9178cc813999045465d5fd28 | 2f72ee40bd211ccce96c98ec907fde1fd3bf168f9178cc813999045465d5fd28 |",
+          "excerpt_sha256": "999d9254c1fd1ed1d121abbf5bacc9747a20b56166e02526183d4bfcd2fecf76",
+          "locator": "row 12"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_canbk_2024_05_15",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE476A01014",
-        "post_isin": "INE476A01022",
         "effective_at": "2024-05-15",
+        "post_isin": "INE476A01022",
+        "pre_isin": "INE476A01014",
         "relationship": "face_value_split",
-        "symbol": "CANBK",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-05-15T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "CANBK"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 12",
-          "excerpt": "| 12 | CANBK | INE476A01014 | INE476A01022 | face_value_split | 2024-05-15 | 2024-05-14 | 2024-05-15 | split face value Rs 10 to Rs 2 | 5 | 4.873 | 2f72ee40bd211ccce96c98ec907fde1fd3bf168f9178cc813999045465d5fd28 | 2f72ee40bd211ccce96c98ec907fde1fd3bf168f9178cc813999045465d5fd28 |",
-          "excerpt_sha256": "999d9254c1fd1ed1d121abbf5bacc9747a20b56166e02526183d4bfcd2fecf76"
+          "excerpt": "| 13 | CANFINHOME | INE477A01012 | INE477A01020 | face_value_split | 2017-10-12 | 2017-10-12 | 2017-10-13 | split face value Rs 10 to Rs 2 | 5 | 4.948 | 23823eaac213b63ae0105acd7840ee5ba14b994180ba458e00280e249b439a5f | 192748c967ff3ed5cb0d163c18e830d300167539a68557e0ab96fafd6a7a216d |",
+          "excerpt_sha256": "0ecdf92d474c01751aacb8e2b2b1cb4a66479cef9fa341a4c2ed71a498e3b27d",
+          "locator": "row 13"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_canfinhome_2017_10_13",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE477A01012",
-        "post_isin": "INE477A01020",
         "effective_at": "2017-10-13",
+        "post_isin": "INE477A01020",
+        "pre_isin": "INE477A01012",
         "relationship": "face_value_split",
-        "symbol": "CANFINHOME",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2017-10-13T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "CANFINHOME"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 13",
-          "excerpt": "| 13 | CANFINHOME | INE477A01012 | INE477A01020 | face_value_split | 2017-10-12 | 2017-10-12 | 2017-10-13 | split face value Rs 10 to Rs 2 | 5 | 4.948 | 23823eaac213b63ae0105acd7840ee5ba14b994180ba458e00280e249b439a5f | 192748c967ff3ed5cb0d163c18e830d300167539a68557e0ab96fafd6a7a216d |",
-          "excerpt_sha256": "0ecdf92d474c01751aacb8e2b2b1cb4a66479cef9fa341a4c2ed71a498e3b27d"
+          "excerpt": "| 14 | CESC | INE486A01013 | INE486A01021 | face_value_split | 2021-09-17 | 2021-09-17 | 2021-09-20 | split face value Rs 10 to Rs 1 | 10 | 9.866 | f1fd07cc03a7da2a25ad51013a015a38746c4215eea69e062d22b46e29d2d581 | 0b342b2ca4799e87822c9459fe32a141b2128bee42682563ba04e84aef167ab2 |",
+          "excerpt_sha256": "4c4d072c6e286ffde32ff8dd9ee48d4d2832cf359dc5e2a10be381544c39cf21",
+          "locator": "row 14"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_cesc_2021_09_20",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE486A01013",
-        "post_isin": "INE486A01021",
         "effective_at": "2021-09-20",
+        "post_isin": "INE486A01021",
+        "pre_isin": "INE486A01013",
         "relationship": "face_value_split",
-        "symbol": "CESC",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2021-09-20T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "CESC"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 14",
-          "excerpt": "| 14 | CESC | INE486A01013 | INE486A01021 | face_value_split | 2021-09-17 | 2021-09-17 | 2021-09-20 | split face value Rs 10 to Rs 1 | 10 | 9.866 | f1fd07cc03a7da2a25ad51013a015a38746c4215eea69e062d22b46e29d2d581 | 0b342b2ca4799e87822c9459fe32a141b2128bee42682563ba04e84aef167ab2 |",
-          "excerpt_sha256": "4c4d072c6e286ffde32ff8dd9ee48d4d2832cf359dc5e2a10be381544c39cf21"
+          "excerpt": "| 15 | CHOLAFIN | INE121A01016 | INE121A01024 | face_value_split | 2019-06-14 | 2019-06-14 | 2019-06-17 | split face value Rs 10 to Rs 2 | 5 | 4.957 | 091f6e263c963a40bd677329d5a7f65283dd3257cbefcea81ab0ca180187021c | fd10be4d1722dfdb9581dc942dcd7eb836bb7ac5f88c9e3e18dacd0a4e51dc57 |",
+          "excerpt_sha256": "482b6e7396880eda4d036d9ed459b7b8c75be6ee4600e76766deee41a8bb5e69",
+          "locator": "row 15"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_cholafin_2019_06_17",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE121A01016",
-        "post_isin": "INE121A01024",
         "effective_at": "2019-06-17",
+        "post_isin": "INE121A01024",
+        "pre_isin": "INE121A01016",
         "relationship": "face_value_split",
-        "symbol": "CHOLAFIN",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2019-06-17T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "CHOLAFIN"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 15",
-          "excerpt": "| 15 | CHOLAFIN | INE121A01016 | INE121A01024 | face_value_split | 2019-06-14 | 2019-06-14 | 2019-06-17 | split face value Rs 10 to Rs 2 | 5 | 4.957 | 091f6e263c963a40bd677329d5a7f65283dd3257cbefcea81ab0ca180187021c | fd10be4d1722dfdb9581dc942dcd7eb836bb7ac5f88c9e3e18dacd0a4e51dc57 |",
-          "excerpt_sha256": "482b6e7396880eda4d036d9ed459b7b8c75be6ee4600e76766deee41a8bb5e69"
+          "excerpt": "| 16 | COCHINSHIP | INE704P01017 | INE704P01025 | face_value_split | 2024-01-10 | 2024-01-09 | 2024-01-10 | split face value Rs 10 to Rs 5 | 2 | 1.976 | 5bffbb4ab84e15e7c193a82d66abe59f2ea8092cc8a0ff20a560d7eb1e4b55f2 | 5bffbb4ab84e15e7c193a82d66abe59f2ea8092cc8a0ff20a560d7eb1e4b55f2 |",
+          "excerpt_sha256": "d0b352ae1e289dbd318e0721d57f608b8ce698fdbc4ccdc47c8d932611c33418",
+          "locator": "row 16"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_cochinship_2024_01_10",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE704P01017",
-        "post_isin": "INE704P01025",
         "effective_at": "2024-01-10",
+        "post_isin": "INE704P01025",
+        "pre_isin": "INE704P01017",
         "relationship": "face_value_split",
-        "symbol": "COCHINSHIP",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-01-10T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "COCHINSHIP"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 16",
-          "excerpt": "| 16 | COCHINSHIP | INE704P01017 | INE704P01025 | face_value_split | 2024-01-10 | 2024-01-09 | 2024-01-10 | split face value Rs 10 to Rs 5 | 2 | 1.976 | 5bffbb4ab84e15e7c193a82d66abe59f2ea8092cc8a0ff20a560d7eb1e4b55f2 | 5bffbb4ab84e15e7c193a82d66abe59f2ea8092cc8a0ff20a560d7eb1e4b55f2 |",
-          "excerpt_sha256": "d0b352ae1e289dbd318e0721d57f608b8ce698fdbc4ccdc47c8d932611c33418"
+          "excerpt": "| 17 | COFORGE | INE591G01017 | INE591G01025 | face_value_split | 2025-06-04 | 2025-06-03 | 2025-06-04 | split face value Rs 10 to Rs 2 | 5 | 4.944 | a23d80a6658d947f842a802d25497c93853e37641b1a0d555cd2103656233d17 | a23d80a6658d947f842a802d25497c93853e37641b1a0d555cd2103656233d17 |",
+          "excerpt_sha256": "fc08b1c97c9c87fa24169e93d2346b657e2753e7fdddbdd13f4575a2492840b4",
+          "locator": "row 17"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_coforge_2025_06_04",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE591G01017",
-        "post_isin": "INE591G01025",
         "effective_at": "2025-06-04",
+        "post_isin": "INE591G01025",
+        "pre_isin": "INE591G01017",
         "relationship": "face_value_split",
-        "symbol": "COFORGE",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-06-04T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "COFORGE"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 17",
-          "excerpt": "| 17 | COFORGE | INE591G01017 | INE591G01025 | face_value_split | 2025-06-04 | 2025-06-03 | 2025-06-04 | split face value Rs 10 to Rs 2 | 5 | 4.944 | a23d80a6658d947f842a802d25497c93853e37641b1a0d555cd2103656233d17 | a23d80a6658d947f842a802d25497c93853e37641b1a0d555cd2103656233d17 |",
-          "excerpt_sha256": "fc08b1c97c9c87fa24169e93d2346b657e2753e7fdddbdd13f4575a2492840b4"
+          "excerpt": "| 18 | CONCOR | INE111A01017 | INE111A01025 | face_value_split | 2018-06-26 | 2018-06-26 | 2018-06-27 | split face value Rs 10 to Rs 5 | 2 | 2.029 | 3ae4acc80be11b1d92e49422e62030650e9dc9813c9131cf673846bd1ea98eee | bacde5135ee497adc4493b8ef8f4fdeb871e160255949b107a1645642cf39b86 |",
+          "excerpt_sha256": "ab25b5a2dff562ed9fd24856e910a6ef20b1fed8dcf8ec7221e74c012cdc6450",
+          "locator": "row 18"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_concor_2018_06_27",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE111A01017",
-        "post_isin": "INE111A01025",
         "effective_at": "2018-06-27",
+        "post_isin": "INE111A01025",
+        "pre_isin": "INE111A01017",
         "relationship": "face_value_split",
-        "symbol": "CONCOR",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2018-06-27T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "CONCOR"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 18",
-          "excerpt": "| 18 | CONCOR | INE111A01017 | INE111A01025 | face_value_split | 2018-06-26 | 2018-06-26 | 2018-06-27 | split face value Rs 10 to Rs 5 | 2 | 2.029 | 3ae4acc80be11b1d92e49422e62030650e9dc9813c9131cf673846bd1ea98eee | bacde5135ee497adc4493b8ef8f4fdeb871e160255949b107a1645642cf39b86 |",
-          "excerpt_sha256": "ab25b5a2dff562ed9fd24856e910a6ef20b1fed8dcf8ec7221e74c012cdc6450"
+          "excerpt": "| 19 | DIXON | INE935N01012 | INE935N01020 | face_value_split | 2021-03-18 | 2021-03-18 | 2021-03-19 | split face value Rs 10 to Rs 2 | 5 | 4.891 | 76cb81eb6b50857db83bd8745eb5351e088375030f627151de6842f67c881c97 | e677244fa9e2355ee62199acd68249ea3cc4a7c018bedca8554dc68c37be8ded |",
+          "excerpt_sha256": "ccb327742f0bd0e5a8b67bd2a9f3fb58f5c114d630b547497c279dec404cf0bd",
+          "locator": "row 19"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_dixon_2021_03_19",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE935N01012",
-        "post_isin": "INE935N01020",
         "effective_at": "2021-03-19",
+        "post_isin": "INE935N01020",
+        "pre_isin": "INE935N01012",
         "relationship": "face_value_split",
-        "symbol": "DIXON",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2021-03-19T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "DIXON"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 19",
-          "excerpt": "| 19 | DIXON | INE935N01012 | INE935N01020 | face_value_split | 2021-03-18 | 2021-03-18 | 2021-03-19 | split face value Rs 10 to Rs 2 | 5 | 4.891 | 76cb81eb6b50857db83bd8745eb5351e088375030f627151de6842f67c881c97 | e677244fa9e2355ee62199acd68249ea3cc4a7c018bedca8554dc68c37be8ded |",
-          "excerpt_sha256": "ccb327742f0bd0e5a8b67bd2a9f3fb58f5c114d630b547497c279dec404cf0bd"
+          "excerpt": "| 20 | DRREDDY | INE089A01023 | INE089A01031 | face_value_split | 2024-10-28 | 2024-10-25 | 2024-10-28 | split face value Rs 5 to Rs 1 | 5 | 4.935 | d7864c97d02bdbbcf25c7d33cdaa3bf1575808ebaa3d5b64a25b9cff05320c37 | d7864c97d02bdbbcf25c7d33cdaa3bf1575808ebaa3d5b64a25b9cff05320c37 |",
+          "excerpt_sha256": "b9f03c258cb1924ff5369fca2825f1fdacb5fc31a85b3893acf5e50c0cc14124",
+          "locator": "row 20"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_drreddy_2024_10_28",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE089A01023",
-        "post_isin": "INE089A01031",
         "effective_at": "2024-10-28",
+        "post_isin": "INE089A01031",
+        "pre_isin": "INE089A01023",
         "relationship": "face_value_split",
-        "symbol": "DRREDDY",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-10-28T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "DRREDDY"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 20",
-          "excerpt": "| 20 | DRREDDY | INE089A01023 | INE089A01031 | face_value_split | 2024-10-28 | 2024-10-25 | 2024-10-28 | split face value Rs 5 to Rs 1 | 5 | 4.935 | d7864c97d02bdbbcf25c7d33cdaa3bf1575808ebaa3d5b64a25b9cff05320c37 | d7864c97d02bdbbcf25c7d33cdaa3bf1575808ebaa3d5b64a25b9cff05320c37 |",
-          "excerpt_sha256": "b9f03c258cb1924ff5369fca2825f1fdacb5fc31a85b3893acf5e50c0cc14124"
+          "excerpt": "| 21 | EICHERMOT | INE066A01013 | INE066A01021 | face_value_split | 2020-08-24 | 2020-08-24 | 2020-08-25 | split face value Rs 10 to Rs 1 | 10 | 9.867 | 09c9d1d9797c0fc0a613f8299e08ca6524685a94a708f24dc268b8f208291a0b | efd2ebbef22f1fcd9c5e3d77804c498f87579fa235154e32b1698fab81cd815f |",
+          "excerpt_sha256": "9ace336b97c606801d4bc6998bc56015fcd64f381036fe3cb0592b2bb75b2479",
+          "locator": "row 21"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_eichermot_2020_08_25",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE066A01013",
-        "post_isin": "INE066A01021",
         "effective_at": "2020-08-25",
+        "post_isin": "INE066A01021",
+        "pre_isin": "INE066A01013",
         "relationship": "face_value_split",
-        "symbol": "EICHERMOT",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2020-08-25T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "EICHERMOT"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 21",
-          "excerpt": "| 21 | EICHERMOT | INE066A01013 | INE066A01021 | face_value_split | 2020-08-24 | 2020-08-24 | 2020-08-25 | split face value Rs 10 to Rs 1 | 10 | 9.867 | 09c9d1d9797c0fc0a613f8299e08ca6524685a94a708f24dc268b8f208291a0b | efd2ebbef22f1fcd9c5e3d77804c498f87579fa235154e32b1698fab81cd815f |",
-          "excerpt_sha256": "9ace336b97c606801d4bc6998bc56015fcd64f381036fe3cb0592b2bb75b2479"
+          "excerpt": "| 22 | HAL | INE066F01012 | INE066F01020 | face_value_split | 2023-09-28 | 2023-09-27 | 2023-09-28 | split face value Rs 10 to Rs 5 | 2 | 1.984 | 840b6dbf348faa156fa2f84b326126cf008a7826ea2416803fa610e258effd31 | 840b6dbf348faa156fa2f84b326126cf008a7826ea2416803fa610e258effd31 |",
+          "excerpt_sha256": "05753d841afc74dd9874de81c92460be3560dcbf56ffa431c2db82073ba3254d",
+          "locator": "row 22"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_hal_2023_09_28",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE066F01012",
-        "post_isin": "INE066F01020",
         "effective_at": "2023-09-28",
+        "post_isin": "INE066F01020",
+        "pre_isin": "INE066F01012",
         "relationship": "face_value_split",
-        "symbol": "HAL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2023-09-28T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "HAL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 22",
-          "excerpt": "| 22 | HAL | INE066F01012 | INE066F01020 | face_value_split | 2023-09-28 | 2023-09-27 | 2023-09-28 | split face value Rs 10 to Rs 5 | 2 | 1.984 | 840b6dbf348faa156fa2f84b326126cf008a7826ea2416803fa610e258effd31 | 840b6dbf348faa156fa2f84b326126cf008a7826ea2416803fa610e258effd31 |",
-          "excerpt_sha256": "05753d841afc74dd9874de81c92460be3560dcbf56ffa431c2db82073ba3254d"
+          "excerpt": "| 23 | HDFCBANK | INE040A01026 | INE040A01034 | face_value_split | 2019-09-19 | 2019-09-19 | 2019-09-20 | split face value Rs 2 to Rs 1 | 2 | 1.989 | 4e6605bd0b1e8fba87e921e460dc1591fc135991d1e518b3feaf6e86e496fa77 | 92d623994b90181c3a47427a491542bfc21d1a8b28b19461bdfc46e4625d880f |",
+          "excerpt_sha256": "93e6b7f08a63932ad7403ce3db95973adecaf714e135ef40a6282d31d97d3770",
+          "locator": "row 23"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_hdfcbank_2019_09_20",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE040A01026",
-        "post_isin": "INE040A01034",
         "effective_at": "2019-09-20",
+        "post_isin": "INE040A01034",
+        "pre_isin": "INE040A01026",
         "relationship": "face_value_split",
-        "symbol": "HDFCBANK",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2019-09-20T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "HDFCBANK"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 23",
-          "excerpt": "| 23 | HDFCBANK | INE040A01026 | INE040A01034 | face_value_split | 2019-09-19 | 2019-09-19 | 2019-09-20 | split face value Rs 2 to Rs 1 | 2 | 1.989 | 4e6605bd0b1e8fba87e921e460dc1591fc135991d1e518b3feaf6e86e496fa77 | 92d623994b90181c3a47427a491542bfc21d1a8b28b19461bdfc46e4625d880f |",
-          "excerpt_sha256": "93e6b7f08a63932ad7403ce3db95973adecaf714e135ef40a6282d31d97d3770"
+          "excerpt": "| 24 | ICIL | INE483B01018 | INE483B01026 | face_value_split | 2016-11-11 | 2016-11-11 | 2016-11-15 | split face value Rs 10 to Rs 2 | 5 | 5.157 | 86a642c650f04ca520f4d7b09293db123fae9492f311da3b8de10c1f02d50037 | a3ea7a045ef6d2ba2b1ff76a7aaeda480e4122c9177f1e907401cf68e7519185 |",
+          "excerpt_sha256": "7b3192b54147812b81f775670caaca5cd0f5a10ab31c5e5e3c93e5f1308e0a07",
+          "locator": "row 24"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_icil_2016_11_15",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE483B01018",
-        "post_isin": "INE483B01026",
         "effective_at": "2016-11-15",
+        "post_isin": "INE483B01026",
+        "pre_isin": "INE483B01018",
         "relationship": "face_value_split",
-        "symbol": "ICIL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2016-11-15T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "ICIL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 24",
-          "excerpt": "| 24 | ICIL | INE483B01018 | INE483B01026 | face_value_split | 2016-11-11 | 2016-11-11 | 2016-11-15 | split face value Rs 10 to Rs 2 | 5 | 5.157 | 86a642c650f04ca520f4d7b09293db123fae9492f311da3b8de10c1f02d50037 | a3ea7a045ef6d2ba2b1ff76a7aaeda480e4122c9177f1e907401cf68e7519185 |",
-          "excerpt_sha256": "7b3192b54147812b81f775670caaca5cd0f5a10ab31c5e5e3c93e5f1308e0a07"
+          "excerpt": "| 25 | IEX | INE022Q01012 | INE022Q01020 | face_value_split | 2018-10-19 | 2018-10-19 | 2018-10-22 | split face value Rs 10 to Rs 1 | 10 | 10.233 | 7d20f7723c71ce496e8592737dfd36e1964b6a68213b55ea5b7abb635821bd29 | 3f8905b986a628a09fd655f89e08987a6ec5fd3461335451904c82a24566c24f |",
+          "excerpt_sha256": "0910d1d31fa3b676aee403047603f8d802da6076f878128686c07e300332f058",
+          "locator": "row 25"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_iex_2018_10_22",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE022Q01012",
-        "post_isin": "INE022Q01020",
         "effective_at": "2018-10-22",
+        "post_isin": "INE022Q01020",
+        "pre_isin": "INE022Q01012",
         "relationship": "face_value_split",
-        "symbol": "IEX",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2018-10-22T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "IEX"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 25",
-          "excerpt": "| 25 | IEX | INE022Q01012 | INE022Q01020 | face_value_split | 2018-10-19 | 2018-10-19 | 2018-10-22 | split face value Rs 10 to Rs 1 | 10 | 10.233 | 7d20f7723c71ce496e8592737dfd36e1964b6a68213b55ea5b7abb635821bd29 | 3f8905b986a628a09fd655f89e08987a6ec5fd3461335451904c82a24566c24f |",
-          "excerpt_sha256": "0910d1d31fa3b676aee403047603f8d802da6076f878128686c07e300332f058"
+          "excerpt": "| 26 | IGL | INE203G01019 | INE203G01027 | face_value_split | 2017-11-09 | 2017-11-09 | 2017-11-10 | split face value Rs 10 to Rs 2 | 5 | 4.944 | ee9fa75a815b7a6514bc055311f00ed3b83e76def0080c4fc967cc1b82718ad5 | 129bce8806cd00996d1078485cc6b4aba6f132187e01676581a94ec90acb6c9b |",
+          "excerpt_sha256": "3d2f554e9aef2f4424a15b7d7b6dcc644169a7af97d1160bcad0c4c6a0381799",
+          "locator": "row 26"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_igl_2017_11_10",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE203G01019",
-        "post_isin": "INE203G01027",
         "effective_at": "2017-11-10",
+        "post_isin": "INE203G01027",
+        "pre_isin": "INE203G01019",
         "relationship": "face_value_split",
-        "symbol": "IGL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2017-11-10T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "IGL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 26",
-          "excerpt": "| 26 | IGL | INE203G01019 | INE203G01027 | face_value_split | 2017-11-09 | 2017-11-09 | 2017-11-10 | split face value Rs 10 to Rs 2 | 5 | 4.944 | ee9fa75a815b7a6514bc055311f00ed3b83e76def0080c4fc967cc1b82718ad5 | 129bce8806cd00996d1078485cc6b4aba6f132187e01676581a94ec90acb6c9b |",
-          "excerpt_sha256": "3d2f554e9aef2f4424a15b7d7b6dcc644169a7af97d1160bcad0c4c6a0381799"
+          "excerpt": "| 27 | IPCALAB | INE571A01020 | INE571A01038 | face_value_split | 2022-01-10 | 2022-01-10 | 2022-01-11 | split face value Rs 2 to Rs 1 | 2 | 1.957 | d6f078f3e2f981f34d1ef1dfdf0434bd2cade4eb95a5be657addbe397fef36ad | 2d7db211fe9c9f09c4e78931c93372aee19b972268d7c74488d4f054b821f99d |",
+          "excerpt_sha256": "ba71e788fc451be00c0e817cdbefc1feacefa53e2a5af1876134bb8ad965c847",
+          "locator": "row 27"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_ipcalab_2022_01_11",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE571A01020",
-        "post_isin": "INE571A01038",
         "effective_at": "2022-01-11",
+        "post_isin": "INE571A01038",
+        "pre_isin": "INE571A01020",
         "relationship": "face_value_split",
-        "symbol": "IPCALAB",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2022-01-11T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "IPCALAB"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 27",
-          "excerpt": "| 27 | IPCALAB | INE571A01020 | INE571A01038 | face_value_split | 2022-01-10 | 2022-01-10 | 2022-01-11 | split face value Rs 2 to Rs 1 | 2 | 1.957 | d6f078f3e2f981f34d1ef1dfdf0434bd2cade4eb95a5be657addbe397fef36ad | 2d7db211fe9c9f09c4e78931c93372aee19b972268d7c74488d4f054b821f99d |",
-          "excerpt_sha256": "ba71e788fc451be00c0e817cdbefc1feacefa53e2a5af1876134bb8ad965c847"
+          "excerpt": "| 28 | IRB | INE821I01014 | INE821I01022 | face_value_split | 2023-02-22 | 2023-02-21 | 2023-02-22 | split face value Rs 10 to Rs 1 | 10 | 9.784 | b0f01e21d68969e20cb721dd44666feee19b350c30cf4870d45bf07b0925db2b | b0f01e21d68969e20cb721dd44666feee19b350c30cf4870d45bf07b0925db2b |",
+          "excerpt_sha256": "2e62867841c9afc46d502770c8c005c029c3e6a53673d5b1f6f5d9440ecb230b",
+          "locator": "row 28"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_irb_2023_02_22",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE821I01014",
-        "post_isin": "INE821I01022",
         "effective_at": "2023-02-22",
+        "post_isin": "INE821I01022",
+        "pre_isin": "INE821I01014",
         "relationship": "face_value_split",
-        "symbol": "IRB",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2023-02-22T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "IRB"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 28",
-          "excerpt": "| 28 | IRB | INE821I01014 | INE821I01022 | face_value_split | 2023-02-22 | 2023-02-21 | 2023-02-22 | split face value Rs 10 to Rs 1 | 10 | 9.784 | b0f01e21d68969e20cb721dd44666feee19b350c30cf4870d45bf07b0925db2b | b0f01e21d68969e20cb721dd44666feee19b350c30cf4870d45bf07b0925db2b |",
-          "excerpt_sha256": "2e62867841c9afc46d502770c8c005c029c3e6a53673d5b1f6f5d9440ecb230b"
+          "excerpt": "| 29 | IRCTC | INE335Y01012 | INE335Y01020 | face_value_split | 2021-10-28 | 2021-10-28 | 2021-10-29 | split face value Rs 10 to Rs 2 | 5 | 5.055 | 4ef8e39bff8fd3a7777e34ea08fea7041784118916c7d9bc17a78a1208510725 | 080ef0394d7ea605402147cc7d0cea083b50d668da008166504999d3a59d6bad |",
+          "excerpt_sha256": "cc04eb3fa766ef3eb1fcaea33cb6d582b2b4ab03c31d2fe22a53a5bb1dd24897",
+          "locator": "row 29"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_irctc_2021_10_29",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE335Y01012",
-        "post_isin": "INE335Y01020",
         "effective_at": "2021-10-29",
+        "post_isin": "INE335Y01020",
+        "pre_isin": "INE335Y01012",
         "relationship": "face_value_split",
-        "symbol": "IRCTC",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2021-10-29T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "IRCTC"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 29",
-          "excerpt": "| 29 | IRCTC | INE335Y01012 | INE335Y01020 | face_value_split | 2021-10-28 | 2021-10-28 | 2021-10-29 | split face value Rs 10 to Rs 2 | 5 | 5.055 | 4ef8e39bff8fd3a7777e34ea08fea7041784118916c7d9bc17a78a1208510725 | 080ef0394d7ea605402147cc7d0cea083b50d668da008166504999d3a59d6bad |",
-          "excerpt_sha256": "cc04eb3fa766ef3eb1fcaea33cb6d582b2b4ab03c31d2fe22a53a5bb1dd24897"
+          "excerpt": "| 30 | JSWSTEEL | INE019A01020 | INE019A01038 | face_value_split | 2017-01-04 | 2017-01-04 | 2017-01-05 | split face value Rs 10 to Rs 1 | 10 | 9.862 | 424612344b240079234a4ba24a65fd82b177031558470966bef1f3120d6ff8a8 | e433ed3e0344f9e149126132f0a282ab038d735ec7426e7b39e6e18154143636 |",
+          "excerpt_sha256": "975dee2512c68999493ae248c77a6b22e295cf39595ee534017a717a978da286",
+          "locator": "row 30"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_jswsteel_2017_01_05",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE019A01020",
-        "post_isin": "INE019A01038",
         "effective_at": "2017-01-05",
+        "post_isin": "INE019A01038",
+        "pre_isin": "INE019A01020",
         "relationship": "face_value_split",
-        "symbol": "JSWSTEEL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2017-01-05T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "JSWSTEEL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 30",
-          "excerpt": "| 30 | JSWSTEEL | INE019A01020 | INE019A01038 | face_value_split | 2017-01-04 | 2017-01-04 | 2017-01-05 | split face value Rs 10 to Rs 1 | 10 | 9.862 | 424612344b240079234a4ba24a65fd82b177031558470966bef1f3120d6ff8a8 | e433ed3e0344f9e149126132f0a282ab038d735ec7426e7b39e6e18154143636 |",
-          "excerpt_sha256": "975dee2512c68999493ae248c77a6b22e295cf39595ee534017a717a978da286"
+          "excerpt": "| 31 | JUBLFOOD | INE797F01012 | INE797F01020 | face_value_split | 2022-04-19 | 2022-04-19 | 2022-04-20 | split face value Rs 10 to Rs 2 | 5 | 4.930 | 72dfe3fa45f215174d43bcc58884688bc0832454f09e35169008a7d498d4eaa9 | 6c976aafbcca67fec7c9a9282927f6d806dbfe5d72be7d67ce46fcd28a0f2619 |",
+          "excerpt_sha256": "5ab2e25df6da7f6bd41fe3133e8c4fa42f87c22b304f9b065d55e8a76e253a27",
+          "locator": "row 31"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_jublfood_2022_04_20",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE797F01012",
-        "post_isin": "INE797F01020",
         "effective_at": "2022-04-20",
+        "post_isin": "INE797F01020",
+        "pre_isin": "INE797F01012",
         "relationship": "face_value_split",
-        "symbol": "JUBLFOOD",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2022-04-20T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "JUBLFOOD"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 31",
-          "excerpt": "| 31 | JUBLFOOD | INE797F01012 | INE797F01020 | face_value_split | 2022-04-19 | 2022-04-19 | 2022-04-20 | split face value Rs 10 to Rs 2 | 5 | 4.930 | 72dfe3fa45f215174d43bcc58884688bc0832454f09e35169008a7d498d4eaa9 | 6c976aafbcca67fec7c9a9282927f6d806dbfe5d72be7d67ce46fcd28a0f2619 |",
-          "excerpt_sha256": "5ab2e25df6da7f6bd41fe3133e8c4fa42f87c22b304f9b065d55e8a76e253a27"
+          "excerpt": "| 32 | KARURVYSYA | INE036D01010 | INE036D01028 | face_value_split | 2016-11-17 | 2016-11-17 | 2016-11-18 | split face value Rs 10 to Rs 2 | 5 | 4.928 | 088c51d7decb7f8acab04d6f95d8d0d8ac1589fba73aee8a6414a78c60535c7e | e88f7b5d5fb4bbec80ddd7214b955eb1f4efc46afdb860eac288b7094d014ddd |",
+          "excerpt_sha256": "86dc8cd5d46d3877efc38151a05d5c4096f07e05c99c0b8f93ef7c1b790aa454",
+          "locator": "row 32"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_karurvysya_2016_11_18",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE036D01010",
-        "post_isin": "INE036D01028",
         "effective_at": "2016-11-18",
+        "post_isin": "INE036D01028",
+        "pre_isin": "INE036D01010",
         "relationship": "face_value_split",
-        "symbol": "KARURVYSYA",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2016-11-18T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "KARURVYSYA"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 32",
-          "excerpt": "| 32 | KARURVYSYA | INE036D01010 | INE036D01028 | face_value_split | 2016-11-17 | 2016-11-17 | 2016-11-18 | split face value Rs 10 to Rs 2 | 5 | 4.928 | 088c51d7decb7f8acab04d6f95d8d0d8ac1589fba73aee8a6414a78c60535c7e | e88f7b5d5fb4bbec80ddd7214b955eb1f4efc46afdb860eac288b7094d014ddd |",
-          "excerpt_sha256": "86dc8cd5d46d3877efc38151a05d5c4096f07e05c99c0b8f93ef7c1b790aa454"
+          "excerpt": "| 33 | KOTAKBANK | INE237A01028 | INE237A01036 | face_value_split | 2026-01-14 | 2026-01-13 | 2026-01-14 | split face value Rs 5 to Rs 1 | 5 | 5.006 | 34406201a0ca21719df49b03bbd501a3a9bac82766cf1570a5b3886aac268c06 | 34406201a0ca21719df49b03bbd501a3a9bac82766cf1570a5b3886aac268c06 |",
+          "excerpt_sha256": "569839b89bfb96cb13ef9966f3c3c548931c9f4b180b277922dfed0f4262541e",
+          "locator": "row 33"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_kotakbank_2026_01_14",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE237A01028",
-        "post_isin": "INE237A01036",
         "effective_at": "2026-01-14",
+        "post_isin": "INE237A01036",
+        "pre_isin": "INE237A01028",
         "relationship": "face_value_split",
-        "symbol": "KOTAKBANK",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2026-01-14T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "KOTAKBANK"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 33",
-          "excerpt": "| 33 | KOTAKBANK | INE237A01028 | INE237A01036 | face_value_split | 2026-01-14 | 2026-01-13 | 2026-01-14 | split face value Rs 5 to Rs 1 | 5 | 5.006 | 34406201a0ca21719df49b03bbd501a3a9bac82766cf1570a5b3886aac268c06 | 34406201a0ca21719df49b03bbd501a3a9bac82766cf1570a5b3886aac268c06 |",
-          "excerpt_sha256": "569839b89bfb96cb13ef9966f3c3c548931c9f4b180b277922dfed0f4262541e"
+          "excerpt": "| 34 | LAURUSLABS | INE947Q01010 | INE947Q01028 | face_value_split | 2020-09-29 | 2020-09-29 | 2020-09-30 | split face value Rs 10 to Rs 2 | 5 | 4.886 | a1650cc9d10bd122839a533a81f8a0c24ed1d64b27754512b91212460387ed52 | 704313e2d8578e815d9f069e73e4e9a8a655f583dec0dd52e643132ef3d65c42 |",
+          "excerpt_sha256": "61a56d542e601aa33ce304f0b9819c46af659384c1abc0424416ba713b77212c",
+          "locator": "row 34"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_lauruslabs_2020_09_30",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE947Q01010",
-        "post_isin": "INE947Q01028",
         "effective_at": "2020-09-30",
+        "post_isin": "INE947Q01028",
+        "pre_isin": "INE947Q01010",
         "relationship": "face_value_split",
-        "symbol": "LAURUSLABS",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2020-09-30T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "LAURUSLABS"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 34",
-          "excerpt": "| 34 | LAURUSLABS | INE947Q01010 | INE947Q01028 | face_value_split | 2020-09-29 | 2020-09-29 | 2020-09-30 | split face value Rs 10 to Rs 2 | 5 | 4.886 | a1650cc9d10bd122839a533a81f8a0c24ed1d64b27754512b91212460387ed52 | 704313e2d8578e815d9f069e73e4e9a8a655f583dec0dd52e643132ef3d65c42 |",
-          "excerpt_sha256": "61a56d542e601aa33ce304f0b9819c46af659384c1abc0424416ba713b77212c"
+          "excerpt": "| 35 | MAZDOCK | INE249Z01012 | INE249Z01020 | face_value_split | 2024-12-27 | 2024-12-26 | 2024-12-27 | split face value Rs 10 to Rs 5 | 2 | 1.992 | 518879909b5747569a74ff1d98b200965bcc88254c74d092610a85621fcc094b | 518879909b5747569a74ff1d98b200965bcc88254c74d092610a85621fcc094b |",
+          "excerpt_sha256": "af39b2f9969c5d1e22c9139af7ccdd7eb68515dc465cff0df0999217e8329b4b",
+          "locator": "row 35"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_mazdock_2024_12_27",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE249Z01012",
-        "post_isin": "INE249Z01020",
         "effective_at": "2024-12-27",
+        "post_isin": "INE249Z01020",
+        "pre_isin": "INE249Z01012",
         "relationship": "face_value_split",
-        "symbol": "MAZDOCK",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-12-27T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "MAZDOCK"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 35",
-          "excerpt": "| 35 | MAZDOCK | INE249Z01012 | INE249Z01020 | face_value_split | 2024-12-27 | 2024-12-26 | 2024-12-27 | split face value Rs 10 to Rs 5 | 2 | 1.992 | 518879909b5747569a74ff1d98b200965bcc88254c74d092610a85621fcc094b | 518879909b5747569a74ff1d98b200965bcc88254c74d092610a85621fcc094b |",
-          "excerpt_sha256": "af39b2f9969c5d1e22c9139af7ccdd7eb68515dc465cff0df0999217e8329b4b"
+          "excerpt": "| 36 | MCX | INE745G01035 | INE745G01043 | face_value_split | 2026-01-02 | 2026-01-01 | 2026-01-02 | split face value Rs 10 to Rs 2 | 5 | 4.928 | a92ed16c3f93acb86dcf04af43fc627584ac6d9fe93ae4e49891f134fd137490 | a92ed16c3f93acb86dcf04af43fc627584ac6d9fe93ae4e49891f134fd137490 |",
+          "excerpt_sha256": "bcf523f6cc6ef1b4e574ec283c4584625b22aa70b7d88c4f841de7bf981234b2",
+          "locator": "row 36"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_mcx_2026_01_02",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE745G01035",
-        "post_isin": "INE745G01043",
         "effective_at": "2026-01-02",
+        "post_isin": "INE745G01043",
+        "pre_isin": "INE745G01035",
         "relationship": "face_value_split",
-        "symbol": "MCX",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2026-01-02T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "MCX"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 36",
-          "excerpt": "| 36 | MCX | INE745G01035 | INE745G01043 | face_value_split | 2026-01-02 | 2026-01-01 | 2026-01-02 | split face value Rs 10 to Rs 2 | 5 | 4.928 | a92ed16c3f93acb86dcf04af43fc627584ac6d9fe93ae4e49891f134fd137490 | a92ed16c3f93acb86dcf04af43fc627584ac6d9fe93ae4e49891f134fd137490 |",
-          "excerpt_sha256": "bcf523f6cc6ef1b4e574ec283c4584625b22aa70b7d88c4f841de7bf981234b2"
+          "excerpt": "| 37 | NAUKRI | INE663F01024 | INE663F01032 | face_value_split | 2025-05-07 | 2025-05-06 | 2025-05-07 | split face value Rs 10 to Rs 2 | 5 | 5.034 | c86f9ecdf9adc8284dda9175ac2d09e238ac11b1118a3b1922dab64e016592c0 | c86f9ecdf9adc8284dda9175ac2d09e238ac11b1118a3b1922dab64e016592c0 |",
+          "excerpt_sha256": "7c281b5ae51ac1c05867577be050d0a048e0fedb2be5051bb739590058e87960",
+          "locator": "row 37"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_naukri_2025_05_07",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE663F01024",
-        "post_isin": "INE663F01032",
         "effective_at": "2025-05-07",
+        "post_isin": "INE663F01032",
+        "pre_isin": "INE663F01024",
         "relationship": "face_value_split",
-        "symbol": "NAUKRI",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-05-07T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "NAUKRI"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 37",
-          "excerpt": "| 37 | NAUKRI | INE663F01024 | INE663F01032 | face_value_split | 2025-05-07 | 2025-05-06 | 2025-05-07 | split face value Rs 10 to Rs 2 | 5 | 5.034 | c86f9ecdf9adc8284dda9175ac2d09e238ac11b1118a3b1922dab64e016592c0 | c86f9ecdf9adc8284dda9175ac2d09e238ac11b1118a3b1922dab64e016592c0 |",
-          "excerpt_sha256": "7c281b5ae51ac1c05867577be050d0a048e0fedb2be5051bb739590058e87960"
+          "excerpt": "| 38 | NAVINFLUOR | INE048G01018 | INE048G01026 | face_value_split | 2017-07-19 | 2017-07-19 | 2017-07-20 | split face value Rs 10 to Rs 2 | 5 | 4.942 | 3512d92a975a5b5af12816c3f8e225f0fe0a469d8ce0b05dd269d876852b2480 | da9aa766c4acc99a963a36a39f79dc8521730d6c0605b13d8a2ec46c9ce945d8 |",
+          "excerpt_sha256": "2fb7fc049ee50f4473296aac3bf632d876239f066f14b8548d53054a331534f5",
+          "locator": "row 38"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_navinfluor_2017_07_20",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE048G01018",
-        "post_isin": "INE048G01026",
         "effective_at": "2017-07-20",
+        "post_isin": "INE048G01026",
+        "pre_isin": "INE048G01018",
         "relationship": "face_value_split",
-        "symbol": "NAVINFLUOR",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2017-07-20T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "NAVINFLUOR"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 38",
-          "excerpt": "| 38 | NAVINFLUOR | INE048G01018 | INE048G01026 | face_value_split | 2017-07-19 | 2017-07-19 | 2017-07-20 | split face value Rs 10 to Rs 2 | 5 | 4.942 | 3512d92a975a5b5af12816c3f8e225f0fe0a469d8ce0b05dd269d876852b2480 | da9aa766c4acc99a963a36a39f79dc8521730d6c0605b13d8a2ec46c9ce945d8 |",
-          "excerpt_sha256": "2fb7fc049ee50f4473296aac3bf632d876239f066f14b8548d53054a331534f5"
+          "excerpt": "| 39 | NBCC | INE095N01023 | INE095N01031 | face_value_split | 2018-04-25 | 2018-04-25 | 2018-04-26 | split face value Rs 2 to Rs 1 | 2 | 1.998 | 2c1bba907be7866dfccaa6e6380b60341d18547ff389f4100526043d0b541dc1 | 1c29705c1138d2852db6f0eb0bfd25d61d649e57711b818c57fa033326b2d6cb |",
+          "excerpt_sha256": "3c7a8a427475a40bad402a531de9f8df0d1f9e0dbb24cc25cb0c11a91c22c023",
+          "locator": "row 39"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_nbcc_2018_04_26",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE095N01023",
-        "post_isin": "INE095N01031",
         "effective_at": "2018-04-26",
+        "post_isin": "INE095N01031",
+        "pre_isin": "INE095N01023",
         "relationship": "face_value_split",
-        "symbol": "NBCC",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2018-04-26T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "NBCC"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 39",
-          "excerpt": "| 39 | NBCC | INE095N01023 | INE095N01031 | face_value_split | 2018-04-25 | 2018-04-25 | 2018-04-26 | split face value Rs 2 to Rs 1 | 2 | 1.998 | 2c1bba907be7866dfccaa6e6380b60341d18547ff389f4100526043d0b541dc1 | 1c29705c1138d2852db6f0eb0bfd25d61d649e57711b818c57fa033326b2d6cb |",
-          "excerpt_sha256": "3c7a8a427475a40bad402a531de9f8df0d1f9e0dbb24cc25cb0c11a91c22c023"
+          "excerpt": "| 40 | NESTLEIND | INE239A01016 | INE239A01024 | face_value_split | 2024-01-05 | 2024-01-04 | 2024-01-05 | split face value Rs 10 to Rs 1 | 10 | 9.846 | 2800250ea18fe12bb9ca36f0ba9f0737caf0e28e741c01609eab9277ff1d758b | 2800250ea18fe12bb9ca36f0ba9f0737caf0e28e741c01609eab9277ff1d758b |",
+          "excerpt_sha256": "cecf4960def4a0ea0b604a83766c8fcff4f45b142b7e5a0af8e4aeb16c6e6497",
+          "locator": "row 40"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_nestleind_2024_01_05",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE239A01016",
-        "post_isin": "INE239A01024",
         "effective_at": "2024-01-05",
+        "post_isin": "INE239A01024",
+        "pre_isin": "INE239A01016",
         "relationship": "face_value_split",
-        "symbol": "NESTLEIND",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-01-05T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "NESTLEIND"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 40",
-          "excerpt": "| 40 | NESTLEIND | INE239A01016 | INE239A01024 | face_value_split | 2024-01-05 | 2024-01-04 | 2024-01-05 | split face value Rs 10 to Rs 1 | 10 | 9.846 | 2800250ea18fe12bb9ca36f0ba9f0737caf0e28e741c01609eab9277ff1d758b | 2800250ea18fe12bb9ca36f0ba9f0737caf0e28e741c01609eab9277ff1d758b |",
-          "excerpt_sha256": "cecf4960def4a0ea0b604a83766c8fcff4f45b142b7e5a0af8e4aeb16c6e6497"
+          "excerpt": "| 41 | NUVAMA | INE531F01015 | INE531F01023 | face_value_split | 2025-12-26 | 2025-12-24 | 2025-12-26 | split face value Rs 10 to Rs 2 | 5 | 5.010 | 3a50ba4e3036f15e7a99965bc229f5e4b7db1afe1b3451054875f4dec79dc47b | 3a50ba4e3036f15e7a99965bc229f5e4b7db1afe1b3451054875f4dec79dc47b |",
+          "excerpt_sha256": "ac14606fd8ba94a4ba2c0b9347fce761b78d20eaa7dfe9a2c12278e917fd59c3",
+          "locator": "row 41"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_nuvama_2025_12_26",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE531F01015",
-        "post_isin": "INE531F01023",
         "effective_at": "2025-12-26",
+        "post_isin": "INE531F01023",
+        "pre_isin": "INE531F01015",
         "relationship": "face_value_split",
-        "symbol": "NUVAMA",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-12-26T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "NUVAMA"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 41",
-          "excerpt": "| 41 | NUVAMA | INE531F01015 | INE531F01023 | face_value_split | 2025-12-26 | 2025-12-24 | 2025-12-26 | split face value Rs 10 to Rs 2 | 5 | 5.010 | 3a50ba4e3036f15e7a99965bc229f5e4b7db1afe1b3451054875f4dec79dc47b | 3a50ba4e3036f15e7a99965bc229f5e4b7db1afe1b3451054875f4dec79dc47b |",
-          "excerpt_sha256": "ac14606fd8ba94a4ba2c0b9347fce761b78d20eaa7dfe9a2c12278e917fd59c3"
+          "excerpt": "| 42 | PCJEWELLER | INE785M01013 | INE785M01021 | face_value_split | 2024-12-16 | 2024-12-13 | 2024-12-16 | split face value Rs 10 to Rs 1 | 10 | 10.185 | 76937364ca3ba29a9e3c3cd559a89bc655162cefcad6da7a6889bd6bfa09879d | 76937364ca3ba29a9e3c3cd559a89bc655162cefcad6da7a6889bd6bfa09879d |",
+          "excerpt_sha256": "f9a8686c9b5befff77d0c8494b3459b62e8e85a369afefc99c20029ca29f285f",
+          "locator": "row 42"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_pcjeweller_2024_12_16",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE785M01013",
-        "post_isin": "INE785M01021",
         "effective_at": "2024-12-16",
+        "post_isin": "INE785M01021",
+        "pre_isin": "INE785M01013",
         "relationship": "face_value_split",
-        "symbol": "PCJEWELLER",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-12-16T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "PCJEWELLER"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 42",
-          "excerpt": "| 42 | PCJEWELLER | INE785M01013 | INE785M01021 | face_value_split | 2024-12-16 | 2024-12-13 | 2024-12-16 | split face value Rs 10 to Rs 1 | 10 | 10.185 | 76937364ca3ba29a9e3c3cd559a89bc655162cefcad6da7a6889bd6bfa09879d | 76937364ca3ba29a9e3c3cd559a89bc655162cefcad6da7a6889bd6bfa09879d |",
-          "excerpt_sha256": "f9a8686c9b5befff77d0c8494b3459b62e8e85a369afefc99c20029ca29f285f"
+          "excerpt": "| 43 | PERSISTENT | INE262H01013 | INE262H01021 | face_value_split | 2024-03-28 | 2024-03-27 | 2024-03-28 | split face value Rs 10 to Rs 5 | 2 | 1.991 | 101c4c421ebe560f48019d6e3cb5a09ae29937e6ebfd81b9a85ab66b10231ee6 | 101c4c421ebe560f48019d6e3cb5a09ae29937e6ebfd81b9a85ab66b10231ee6 |",
+          "excerpt_sha256": "8525e74c60b7bda0b42f46d8100a8bb3cdaecfe7aef2ef49cff5caf0083bb997",
+          "locator": "row 43"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_persistent_2024_03_28",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE262H01013",
-        "post_isin": "INE262H01021",
         "effective_at": "2024-03-28",
+        "post_isin": "INE262H01021",
+        "pre_isin": "INE262H01013",
         "relationship": "face_value_split",
-        "symbol": "PERSISTENT",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-03-28T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "PERSISTENT"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 43",
-          "excerpt": "| 43 | PERSISTENT | INE262H01013 | INE262H01021 | face_value_split | 2024-03-28 | 2024-03-27 | 2024-03-28 | split face value Rs 10 to Rs 5 | 2 | 1.991 | 101c4c421ebe560f48019d6e3cb5a09ae29937e6ebfd81b9a85ab66b10231ee6 | 101c4c421ebe560f48019d6e3cb5a09ae29937e6ebfd81b9a85ab66b10231ee6 |",
-          "excerpt_sha256": "8525e74c60b7bda0b42f46d8100a8bb3cdaecfe7aef2ef49cff5caf0083bb997"
+          "excerpt": "| 44 | PGEL | INE457L01011 | INE457L01029 | face_value_split | 2024-07-10 | 2024-07-09 | 2024-07-10 | split face value Rs 10 to Rs 1 | 10 | 9.897 | 9745085de77cd8be9cdeb4892a4f731c102157949c8e39a33bb1b2106c5bd2b5 | 9745085de77cd8be9cdeb4892a4f731c102157949c8e39a33bb1b2106c5bd2b5 |",
+          "excerpt_sha256": "ff7d7a61db0ba3580c5910b81049fc4e9d910f35210b47cde4b068d61d251c4a",
+          "locator": "row 44"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_pgel_2024_07_10",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE457L01011",
-        "post_isin": "INE457L01029",
         "effective_at": "2024-07-10",
+        "post_isin": "INE457L01029",
+        "pre_isin": "INE457L01011",
         "relationship": "face_value_split",
-        "symbol": "PGEL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-07-10T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "PGEL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 44",
-          "excerpt": "| 44 | PGEL | INE457L01011 | INE457L01029 | face_value_split | 2024-07-10 | 2024-07-09 | 2024-07-10 | split face value Rs 10 to Rs 1 | 10 | 9.897 | 9745085de77cd8be9cdeb4892a4f731c102157949c8e39a33bb1b2106c5bd2b5 | 9745085de77cd8be9cdeb4892a4f731c102157949c8e39a33bb1b2106c5bd2b5 |",
-          "excerpt_sha256": "ff7d7a61db0ba3580c5910b81049fc4e9d910f35210b47cde4b068d61d251c4a"
+          "excerpt": "| 45 | SHRIRAMFIN | INE721A01013 | INE721A01047 | face_value_split | 2025-01-10 | 2025-01-09 | 2025-01-10 | split face value Rs 10 to Rs 2 | 5 | 4.964 | ed539f272b210b93878d2afea6afbf340a0da40b5d325c32b172ac11e42909a6 | ed539f272b210b93878d2afea6afbf340a0da40b5d325c32b172ac11e42909a6 |",
+          "excerpt_sha256": "f9fba7a4b87f924bd359557df8e5c96b4a005043910df19a6e039132f1e8858f",
+          "locator": "row 45"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_shriramfin_2025_01_10",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE721A01013",
-        "post_isin": "INE721A01047",
         "effective_at": "2025-01-10",
+        "post_isin": "INE721A01047",
+        "pre_isin": "INE721A01013",
         "relationship": "face_value_split",
-        "symbol": "SHRIRAMFIN",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2025-01-10T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "SHRIRAMFIN"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 45",
-          "excerpt": "| 45 | SHRIRAMFIN | INE721A01013 | INE721A01047 | face_value_split | 2025-01-10 | 2025-01-09 | 2025-01-10 | split face value Rs 10 to Rs 2 | 5 | 4.964 | ed539f272b210b93878d2afea6afbf340a0da40b5d325c32b172ac11e42909a6 | ed539f272b210b93878d2afea6afbf340a0da40b5d325c32b172ac11e42909a6 |",
-          "excerpt_sha256": "f9fba7a4b87f924bd359557df8e5c96b4a005043910df19a6e039132f1e8858f"
+          "excerpt": "| 46 | TATASTEEL | INE081A01012 | INE081A01020 | face_value_split | 2022-07-28 | 2022-07-28 | 2022-07-29 | split face value Rs 10 to Rs 1 | 10 | 9.780 | 6efdacccfe775d2b21201eeb0e4531c0355de4d81b7eccdc170415bfd0dc36fe | 7f00f0d28da46e6d0a9bf9c708b0360d1d5af5685879b815bb3f3066a235cd52 |",
+          "excerpt_sha256": "e23daefbe16932cb27bc7e8a583ef44115ba6e3ba40e5e63ba0b5a77c048082e",
+          "locator": "row 46"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_tatasteel_2022_07_29",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE081A01012",
-        "post_isin": "INE081A01020",
         "effective_at": "2022-07-29",
+        "post_isin": "INE081A01020",
+        "pre_isin": "INE081A01012",
         "relationship": "face_value_split",
-        "symbol": "TATASTEEL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2022-07-29T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "TATASTEEL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 46",
-          "excerpt": "| 46 | TATASTEEL | INE081A01012 | INE081A01020 | face_value_split | 2022-07-28 | 2022-07-28 | 2022-07-29 | split face value Rs 10 to Rs 1 | 10 | 9.780 | 6efdacccfe775d2b21201eeb0e4531c0355de4d81b7eccdc170415bfd0dc36fe | 7f00f0d28da46e6d0a9bf9c708b0360d1d5af5685879b815bb3f3066a235cd52 |",
-          "excerpt_sha256": "e23daefbe16932cb27bc7e8a583ef44115ba6e3ba40e5e63ba0b5a77c048082e"
+          "excerpt": "| 47 | VBL | INE200M01013 | INE200M01021 | face_value_split | 2023-06-15 | 2023-06-14 | 2023-06-15 | split face value Rs 10 to Rs 5 | 2 | 1.970 | 872d0bbc89f2575cbafd5f1fc082113228f5487ec4e0c3f8f613c34bb38479f4 | 872d0bbc89f2575cbafd5f1fc082113228f5487ec4e0c3f8f613c34bb38479f4 |",
+          "excerpt_sha256": "812a3326ce150a12a7ebf45bd888e57aebfbb3496a9174c5ae1ca3be505ad314",
+          "locator": "row 47"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_vbl_2023_06_15",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE200M01013",
-        "post_isin": "INE200M01021",
         "effective_at": "2023-06-15",
+        "post_isin": "INE200M01021",
+        "pre_isin": "INE200M01013",
         "relationship": "face_value_split",
-        "symbol": "VBL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2023-06-15T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "VBL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 47",
-          "excerpt": "| 47 | VBL | INE200M01013 | INE200M01021 | face_value_split | 2023-06-15 | 2023-06-14 | 2023-06-15 | split face value Rs 10 to Rs 5 | 2 | 1.970 | 872d0bbc89f2575cbafd5f1fc082113228f5487ec4e0c3f8f613c34bb38479f4 | 872d0bbc89f2575cbafd5f1fc082113228f5487ec4e0c3f8f613c34bb38479f4 |",
-          "excerpt_sha256": "812a3326ce150a12a7ebf45bd888e57aebfbb3496a9174c5ae1ca3be505ad314"
+          "excerpt": "| 48 | VBL | INE200M01021 | INE200M01039 | face_value_split | 2024-09-12 | 2024-09-11 | 2024-09-12 | split face value Rs 5 to Rs 2 | 2.5 | 2.469 | 3915bf76b91a93cf4a9df5ea27c0dae9bdc358934934fa9d9ccd46b62ed740fd | 3915bf76b91a93cf4a9df5ea27c0dae9bdc358934934fa9d9ccd46b62ed740fd |",
+          "excerpt_sha256": "297a63536da62900eed7860b8c612135ae0452b39fca404743fd589dcfa8c2ca",
+          "locator": "row 48"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_vbl_2024_09_12",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE200M01021",
-        "post_isin": "INE200M01039",
         "effective_at": "2024-09-12",
+        "post_isin": "INE200M01039",
+        "pre_isin": "INE200M01021",
         "relationship": "face_value_split",
-        "symbol": "VBL",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2024-09-12T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "VBL"
       },
+      "redistribution": "public",
+      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 48",
-          "excerpt": "| 48 | VBL | INE200M01021 | INE200M01039 | face_value_split | 2024-09-12 | 2024-09-11 | 2024-09-12 | split face value Rs 5 to Rs 2 | 2.5 | 2.469 | 3915bf76b91a93cf4a9df5ea27c0dae9bdc358934934fa9d9ccd46b62ed740fd | 3915bf76b91a93cf4a9df5ea27c0dae9bdc358934934fa9d9ccd46b62ed740fd |",
-          "excerpt_sha256": "297a63536da62900eed7860b8c612135ae0452b39fca404743fd589dcfa8c2ca"
+          "excerpt": "| 49 | YESBANK | INE528G01019 | INE528G01027 | face_value_split | 2017-09-21 | 2017-09-21 | 2017-09-22 | split face value Rs 10 to Rs 2 | 5 | 5.010 | aaae73b4dbea48e0b1f60f2b19f028fffd5c84d17d73c9f26a3aa820f2a726b8 | 43506eb93dc119273a58ef9c6f8c37899aeb877b5cf4b79b2820f20e3c45595c |",
+          "excerpt_sha256": "de6e7bddcc8bb3577192661912ee4a2ee87aa26122cfaa5396a40131e561288a",
+          "locator": "row 49"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
-      "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
-    },
-    {
       "fact_id": "isin_change_yesbank_2017_09_22",
       "kind": "security_lineage",
-      "state": "fact",
       "payload": {
-        "pre_isin": "INE528G01019",
-        "post_isin": "INE528G01027",
         "effective_at": "2017-09-22",
+        "post_isin": "INE528G01027",
+        "pre_isin": "INE528G01019",
         "relationship": "face_value_split",
-        "symbol": "YESBANK",
+        "source_availability_basis": "next_india_day_after_session",
         "source_available_at": "2017-09-22T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
+        "symbol": "YESBANK"
       },
-      "citations": [
-        {
-          "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 49",
-          "excerpt": "| 49 | YESBANK | INE528G01019 | INE528G01027 | face_value_split | 2017-09-21 | 2017-09-21 | 2017-09-22 | split face value Rs 10 to Rs 2 | 5 | 5.010 | aaae73b4dbea48e0b1f60f2b19f028fffd5c84d17d73c9f26a3aa820f2a726b8 | 43506eb93dc119273a58ef9c6f8c37899aeb877b5cf4b79b2820f20e3c45595c |",
-          "excerpt_sha256": "de6e7bddcc8bb3577192661912ee4a2ee87aa26122cfaa5396a40131e561288a"
-        }
-      ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "redistribution": "public",
       "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
     },
     {
-      "fact_id": "isin_change_yesbank_2020_03_16",
-      "kind": "security_lineage",
-      "state": "fact",
-      "payload": {
-        "pre_isin": "INE528G01027",
-        "post_isin": "INE528G01035",
-        "effective_at": "2020-03-16",
-        "relationship": "isin_change",
-        "symbol": "YESBANK",
-        "source_available_at": "2020-03-16T18:30:00+00:00",
-        "source_availability_basis": "next_india_day_after_session"
-      },
       "citations": [
         {
           "document_id": "dsc_isin_change_review_20261215",
-          "locator": "row 50",
           "excerpt": "| 50 | YESBANK | INE528G01027 | INE528G01035 | isin_change | 2020-03-16 | 2020-03-13 | 2020-03-16 | no action; NSE carried the previous close over unchanged | 1 | 0.957 | ce8935c3da0f3d65ff4cd014732a8e3b304c7d22720acf8a91eff6df7f5a0fbe | ce8935c3da0f3d65ff4cd014732a8e3b304c7d22720acf8a91eff6df7f5a0fbe |",
-          "excerpt_sha256": "1a24ee473e8b0981b6fc0db2990103c17754465c0973637f7c2371e011251e04"
+          "excerpt_sha256": "1a24ee473e8b0981b6fc0db2990103c17754465c0973637f7c2371e011251e04",
+          "locator": "row 50"
         }
       ],
-      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "fact_id": "isin_change_yesbank_2020_03_16",
+      "kind": "security_lineage",
+      "payload": {
+        "effective_at": "2020-03-16",
+        "post_isin": "INE528G01035",
+        "pre_isin": "INE528G01027",
+        "relationship": "isin_change",
+        "source_availability_basis": "next_india_day_after_session",
+        "source_available_at": "2020-03-16T18:30:00+00:00",
+        "symbol": "YESBANK"
+      },
+      "redistribution": "public",
       "review_method": "Checked against NSE's stored corporate-action list and every whole-market CM bhavcopy 20 sessions either side; see the cited note",
-      "redistribution": "public"
+      "reviewed_at": "2026-12-15T15:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_bhartiartl_2021_09_27",
+          "excerpt": "ratio 1:14, issue price 535, face value 5",
+          "excerpt_sha256": "18d4955867ab9d0ce7615d0bcf7cbc6c6a156ca2c4f6770ea3bc00d90e5a6fb7",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 1 | BHARTIARTL | 2021-09-27 | Rights 1:14 @ Premium Rs 530/- | c01e5d990357eea7dda2961b7f16059de31f708b9d107528d75c53828bdf92f3 | 1:14 | 535 | 5 | 2021-09-28 | 2021-09-22 | 3cf319badf5cb6d763b8a154fed794a52ff50dd082452009af1a117efbc5b22d |",
+          "excerpt_sha256": "654adcc8efc4d9adf7ef0d1cf1e644b3b2e3121bb3c00e20a36edd91cc5c935f",
+          "locator": "row 1"
+        }
+      ],
+      "fact_id": "rights_terms_bhartiartl_2021_09_27",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2021-09-27",
+        "issue_price": 535,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 14,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2021-09-22T18:30:00+00:00",
+        "symbol": "BHARTIARTL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_grasim_2024_01_10",
+          "excerpt": "ratio 6:179, issue price 1812, face value 2",
+          "excerpt_sha256": "ca1153eda2440943affff10d3bf0cbcfd83491f3f8739461e71cbc8298b64c82",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 2 | GRASIM | 2024-01-10 | Rights 6:179 @ Premium Rs 1810/- | d1caac4d2c4876180fac313cc020d7017f3e116cc4f347f74b2dac0c5dd23616 | 6:179 | 1812 | 2 | 2024-01-10 | 2024-01-04 | 9125540306ddeb9cf40af03c4e048e0ea27b992b440f942c9e85b1b8edacac18 |",
+          "excerpt_sha256": "a1031f4150c971df49a5998678918850cce031a82bd12a4fe5f142fbc67205a2",
+          "locator": "row 2"
+        }
+      ],
+      "fact_id": "rights_terms_grasim_2024_01_10",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2024-01-10",
+        "issue_price": 1812,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 179,
+        "rights_new": 6,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2024-01-04T18:30:00+00:00",
+        "symbol": "GRASIM"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_hcc_2024_03_15",
+          "excerpt": "ratio 13:118, issue price 21, face value 1",
+          "excerpt_sha256": "ec4eb4afb0376ba7fbb087cfc6eda9f160893a46efceb2b5d0e8e593b1bffbd7",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 3 | HCC | 2024-03-15 | Rights 13:118 @ Premium Rs 20/- | ae6b1c8792ca9c16ed113b5c1b3e3b242cdd76c2fc24267188f8cfb8d2bd1aae | 13:118 | 21 | 1 | 2024-03-16 | 2024-03-12 | 6149cf2a0977d2ab8413eaefee3dffde7c64c4e1fd0e2ae4a5fc41aa8d3388d0 |",
+          "excerpt_sha256": "e9d62e1a97036342cc22a139c29d19db3c6b45f1ee1230a1af4e832ec014c087",
+          "locator": "row 3"
+        }
+      ],
+      "fact_id": "rights_terms_hcc_2024_03_15",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2024-03-15",
+        "issue_price": 21,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 118,
+        "rights_new": 13,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2024-03-12T18:30:00+00:00",
+        "symbol": "HCC"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_idea_2019_03_29",
+          "excerpt": "ratio 87:38, issue price 12.5, face value 10",
+          "excerpt_sha256": "d85aaaf11b4c975c0e525ad4f00e88e05080b1b8956ad51fa70f67423edf6332",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 4 | IDEA | 2019-03-29 | Rights 87:38 @ Premium Of Rs 2.50 Per Share | 02845a8f4ba26065eeb67098f1decde0f91e28dd47fdec5471c7c855edba45d8 | 87:38 | 12.5 | 10 | 2019-04-02 | 2019-03-22 | 5157dd14ec207c3db7f7ae1652854e479f9804fd38ab3b1a726dbce777f887bf |",
+          "excerpt_sha256": "bb11c0b21331d57d22c36e988368541d8be64447ce060994389fba885349d74f",
+          "locator": "row 4"
+        }
+      ],
+      "fact_id": "rights_terms_idea_2019_03_29",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2019-03-29",
+        "issue_price": 12.5,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 38,
+        "rights_new": 87,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2019-03-22T18:30:00+00:00",
+        "symbol": "IDEA"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_iifl_2024_04_23",
+          "excerpt": "ratio 1:9, issue price 300, face value 2",
+          "excerpt_sha256": "c10ebf60c6a30836dab6944b49d9f71eaaa034c106721966b9dbfdfc12080ab8",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 5 | IIFL | 2024-04-23 | Rights 1:9 @ Premium Rs 298/- | cafa4516d59448923166ab51f15ca90fdbc4ec66c6a25de2d05e614dbd9f0a08 | 1:9 | 300 | 2 | 2024-04-23 | 2024-04-17 | ffcaed33b417aefa1132607808693661bbbba69503006e7080e3fc779dd22e85 |",
+          "excerpt_sha256": "4a8553176c4d260b5465493581574054c70e14f540d300dfca331e1e42181065",
+          "locator": "row 5"
+        }
+      ],
+      "fact_id": "rights_terms_iifl_2024_04_23",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2024-04-23",
+        "issue_price": 300,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 9,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2024-04-17T18:30:00+00:00",
+        "symbol": "IIFL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_indhotel_2017_10_04",
+          "excerpt": "ratio 1:5, issue price 75, face value 1",
+          "excerpt_sha256": "5bf02a26895bc899010fa96d20f9113d8abcedcd0ce0ceebdf8d2d25aeac4fc8",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 6 | INDHOTEL | 2017-10-04 | Rights 1:5 @ Premium Rs 74/- | 4936a6bade7e4b018bac639e0899a32cba5feec4322efb830282aa817162a5b6 | 1:5 | 75 | 1 | 2017-10-05 | 2017-09-25 | 0b922d01986831e78f6b7d1f2589e521718df3004f333c8d2c7ad2cafc6c2a7b |",
+          "excerpt_sha256": "a9879f037c6901e586d0f8dd2bc00ad81525cd9f07720de1e63d396e0fa23c6b",
+          "locator": "row 6"
+        }
+      ],
+      "fact_id": "rights_terms_indhotel_2017_10_04",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2017-10-04",
+        "issue_price": 75,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 5,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2017-09-25T18:30:00+00:00",
+        "symbol": "INDHOTEL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_indhotel_2021_11_11",
+          "excerpt": "ratio 1:9, issue price 150, face value 1",
+          "excerpt_sha256": "b7a80b24e18594eebfdae14f48c8448d75117c6ce9d2dea345c5741bcdb9c60e",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 7 | INDHOTEL | 2021-11-11 | Rights 1:9 @ Premium Rs 149/- | b7d5366b0a832ee2429c905c4ba224c8b9d562c03ce416a511978b034c12fa4e | 1:9 | 150 | 1 | 2021-11-13 | 2021-11-09 | f35e5d095b559d3bf4919da77893b69e2727abda11a14a12b73ea62246a35403 |",
+          "excerpt_sha256": "3e46d2aa9a41806ff32ede05365fbd22e454519dc7eced8abed370f3cada01af",
+          "locator": "row 7"
+        }
+      ],
+      "fact_id": "rights_terms_indhotel_2021_11_11",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2021-11-11",
+        "issue_price": 150,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 9,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2021-11-09T18:30:00+00:00",
+        "symbol": "INDHOTEL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_intellect_2017_07_17",
+          "excerpt": "ratio 5:22, issue price 86, face value 5",
+          "excerpt_sha256": "7165cfb720818b613c92ad08915365335096d664be90868aad93bec235871129",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 8 | INTELLECT | 2017-07-17 | Rights 5:22 @ Premium Rs 81/- | f26bf5de144764995edb99bf45b42c476d4c9c024103d77711ef3789a8d29a38 | 5:22 | 86 | 5 | n/a | 2017-07-06 | cbdf5ae9e0b9f58675f108a95f1d6104813e8b4978fe46826999a6c1cccbbf34 |",
+          "excerpt_sha256": "66e7ed35acbe475290e9d666af9f64a3d7a4276258773ee620ba4a7c1b654be5",
+          "locator": "row 8"
+        }
+      ],
+      "fact_id": "rights_terms_intellect_2017_07_17",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2017-07-17",
+        "issue_price": 86,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 22,
+        "rights_new": 5,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2017-07-06T18:30:00+00:00",
+        "symbol": "INTELLECT"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_karurvysya_2017",
+          "excerpt": "ratio 1:6, issue price 76, face value 2",
+          "excerpt_sha256": "062fcd6b397364d8297be98fabe1a913f83d09138fe8c142d473541711b6623b",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 9 | KARURVYSYA | 2017-10-12 | Rights 1:6 @ Premium Rs 74/- | 043aeae35311b7c4750931616fc7604e34ea100a28cd86b8bc6fdf9d70d82eb3 | 1:6 | 76 | 2 | 2017-10-13 | 2017-10-11 | 41bb8d0aaf5d5ab489805bd3f4ed9437b1e9c3227d58f5b1c5c96566f7d0af8a |",
+          "excerpt_sha256": "c12b6b28ad0d55a7a2fa79a8b09274b86e4b7e947e271a9dcf8c326e9a5f7af9",
+          "locator": "row 9"
+        }
+      ],
+      "fact_id": "rights_terms_karurvysya_2017_10_12",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2017-10-12",
+        "issue_price": 76,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 6,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2017-10-11T18:30:00+00:00",
+        "symbol": "KARURVYSYA"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_mmfin_2020_07_22",
+          "excerpt": "ratio 1:1, issue price 50, face value 2",
+          "excerpt_sha256": "7fe781cd59c3d55f8e7f2bb18f92e1f379a84540abb5895a904b0f1e2bce7b26",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 10 | M&MFIN | 2020-07-22 | Rights 1:1 @ Premium Rs 48/- | 6888272850fb3bda5fa48a42db58fbb8dbeaf05a37cab122d7e109b9418f5f24 | 1:1 | 50 | 2 | 2020-07-23 | 2020-07-21 | f7eb30342f5f5f91f3e80624b104e13101cff05ad42c75f4aba176c3055d0c14 |",
+          "excerpt_sha256": "10df14afb3d2372623fbd2e7c9f2b73ff62b9b4386fc16cf05d75eff504fb4c3",
+          "locator": "row 10"
+        }
+      ],
+      "fact_id": "rights_terms_mandmfin_2020_07_22",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2020-07-22",
+        "issue_price": 50,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 1,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2020-07-21T18:30:00+00:00",
+        "symbol": "M&MFIN"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_pel_2018_01_31",
+          "excerpt": "ratio 1:23, issue price 2380, face value 2",
+          "excerpt_sha256": "8fb0bd1854c3b3a3a842bddd6eea1b63978e7aff7fc3bb9126ab1887285c0724",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 11 | PEL | 2018-01-31 | Rights 1:23 @ Premium Rs 2378/- | 810776d7dbb264c921c9588f4ec22fd52f62332c683258cf31c54ba777cb33e9 | 1:23 | 2380 | 2 | 2018-02-01 | 2018-02-01 | f549b6719007aef142186585d04734cc9c2d6861e88429ab857be5253eaa6aac |",
+          "excerpt_sha256": "b7dabd6e83b8341bd26d027f187e1c27df8ee4f4eb93da40f6a68ae90109299f",
+          "locator": "row 11"
+        }
+      ],
+      "fact_id": "rights_terms_pel_2018_01_31",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2018-01-31",
+        "issue_price": 2380,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 23,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2018-02-01T18:30:00+00:00",
+        "symbol": "PEL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_pplpharma_2023_08_02",
+          "excerpt": "ratio 5:46, issue price 81, face value 10",
+          "excerpt_sha256": "26c75c6a77d9b6a57e02af64cbaf400661903cdb2cce668e39f5f89505e81234",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 12 | PPLPHARMA | 2023-08-02 | Rights 5:46 @ Premium Rs 71/- | 7e31a93715967ac838fc158ae662580c7c1d73ce139ae1ff4bc9bae3f10fb5c1 | 5:46 | 81 | 10 | 2023-08-02 | 2023-07-27 | 45a32053664410734e9199cda6c0995bb196af930d08ba4a6af2bf11831cf396 |",
+          "excerpt_sha256": "f522256c92df59c451175552d811794a93e31c7649c5a9a582f56869500a0336",
+          "locator": "row 12"
+        }
+      ],
+      "fact_id": "rights_terms_pplpharma_2023_08_02",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2023-08-02",
+        "issue_price": 81,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 46,
+        "rights_new": 5,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2023-07-27T18:30:00+00:00",
+        "symbol": "PPLPHARMA"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_reliance_2020_05_13",
+          "excerpt": "ratio 1:15, issue price 1257, face value 10",
+          "excerpt_sha256": "06dfe64bac76dd7fdb1d6c4a36af3f898a1edc023ffdeff7b9f84d3d09716a68",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 13 | RELIANCE | 2020-05-13 | Rights 1:15 @ Premium Rs 1247 | 3fc00938135b5f7ec1720d80cc722a6642c7385b78c4183d923ecfbb12b96cfa | 1:15 | 1257 | 10 | 2020-05-14 | 2020-05-15 | 28f2020c48f4dc1ea66b2e0811d49b8382a5b90e6ed20a105b75571fdaae41e6 |",
+          "excerpt_sha256": "cc47bbd71c5ae8b445629519bda6028c6215364efa85d71460e5c8be1db95afb",
+          "locator": "row 13"
+        }
+      ],
+      "fact_id": "rights_terms_reliance_2020_05_13",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2020-05-13",
+        "issue_price": 1257,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 15,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2020-05-15T18:30:00+00:00",
+        "symbol": "RELIANCE"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_southbank_2024_02_27",
+          "excerpt": "ratio 1:4, issue price 22, face value 1",
+          "excerpt_sha256": "6e946d19399fdcc7f7802c8ba7a9922dc47b4958290bc6cf3e960f43a32ff701",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 14 | SOUTHBANK | 2024-02-27 | Rights 1:4 @ Premium Rs 21/- | 9dc8415f1140bfdbc96345a12c42adae4e3dece8d459ad764b2ccef39210bd1c | 1:4 | 22 | 1 | 2024-02-27 | 2024-02-21 | b074ea57295ac641273b13cfe74a1b3660883ccc9f16a19e7dff0beb1ae72659 |",
+          "excerpt_sha256": "fc9b57d1b0f6d330223496392465f5d2dfdbc2d835125d98b0f1950b1b3bda60",
+          "locator": "row 14"
+        }
+      ],
+      "fact_id": "rights_terms_southbank_2024_02_27",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2024-02-27",
+        "issue_price": 22,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 4,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2024-02-21T18:30:00+00:00",
+        "symbol": "SOUTHBANK"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_tataconsum_2024_07_26",
+          "excerpt": "ratio 1:26, issue price 818, face value 1",
+          "excerpt_sha256": "5a39773e53e398ac545e833e9c38781965cb279af76f249148165a5aa2627a5a",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 15 | TATACONSUM | 2024-07-26 | Rights 1:26 @ Premium Rs 817/- | 69a4b2b04514ca3ee3e817287d451e0ddf6654c63be8bf8ea9ddc71692979338 | 1:26 | 818 | 1 | 2024-07-27 | 2024-07-23 | 0bfd2baeadc39162246fa4944a197bf124ee64b17010d35ff9bcf876e0f458da |",
+          "excerpt_sha256": "8459a356d7b80e4770431103c282bdfebb17495eda4dcdb5a8b7c8ee08053362",
+          "locator": "row 15"
+        }
+      ],
+      "fact_id": "rights_terms_tataconsum_2024_07_26",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2024-07-26",
+        "issue_price": 818,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 26,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2024-07-23T18:30:00+00:00",
+        "symbol": "TATACONSUM"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_upl_2024_11_26",
+          "excerpt": "ratio 1:8, issue price 360, face value 2",
+          "excerpt_sha256": "6e089cd41fffa4e28e4b80e1943cf1fc078fb5009426712128ad8fcc3ba5163f",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 16 | UPL | 2024-11-26 | Rights 1:8 @ Premium Rs 358/- | 5e526d1afb6cc9d682a97c5f05a1488de60fe796806b56f9937dc6d45458c570 | 1:8 | 360 | 2 | 2024-11-26 | 2024-11-20 | 4fd1257149b5ed6748fbbbca53af72c0224de480b489c5ec9e3449accbbc6b9f |",
+          "excerpt_sha256": "f32a99f64a54555f2bf946e09eb947e05719265f8424b98f9ef416ce12f83654",
+          "locator": "row 16"
+        }
+      ],
+      "fact_id": "rights_terms_upl_2024_11_26",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2024-11-26",
+        "issue_price": 360,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 8,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2024-11-20T18:30:00+00:00",
+        "symbol": "UPL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_wockpharma_2022_03_08",
+          "excerpt": "ratio 3:10, issue price 225, face value 5",
+          "excerpt_sha256": "974962719b28436eda0a0de26942937d6bbe59c8119132175cb65dfa73f113dc",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215",
+          "excerpt": "| 17 | WOCKPHARMA | 2022-03-08 | Rights 3:10@ Premium Rs 220 Per Share | dc91a3cd5eb05eb6f419ebf1fd5bf06ed00052885550995b22e1a4dac2979312 | 3:10 | 225 | 5 | 2022-03-09 | 2022-03-04 | dc3c011ba25cfb7be8aed92a2eb98856745ab60427db846afb84c1e75309f87c |",
+          "excerpt_sha256": "d88ee726b3588a5a986b4a9a4af135f8570fa465f9a74c51cb630a03a820e5ad",
+          "locator": "row 17"
+        }
+      ],
+      "fact_id": "rights_terms_wockpharma_2022_03_08",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2022-03-08",
+        "issue_price": 225,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 10,
+        "rights_new": 3,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2022-03-04T18:30:00+00:00",
+        "symbol": "WOCKPHARMA"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
     }
   ],
   "revocations": [],

@@ -371,3 +371,18 @@ def test_a_private_document_stays_out_of_the_archive_and_is_checked_in_the_store
     public = dict(record, redistribution="public", document_id="lof2")
     with pytest.raises(EvidenceError, match="can't be public"):
         parse_manifest(manifest(documents=[public]))
+
+
+def test_reviewed_rights_terms_are_packaged_with_private_documents_redacted():
+    evidence = load_equity_evidence()
+    terms = {(t.symbol, str(t.ex_date)): t for t in evidence.price_terms()}
+    ril = terms[("NSE:RELIANCE", "2020-05-13")]
+    assert (ril.method, ril.rights_new, ril.rights_held, ril.issue_price) == ("terp", 1, 15, 1257)
+    assert len(terms) >= 17
+    fact = evidence.all_facts["rights_terms_reliance_2020_05_13"]
+    assert fact.approval.approved_by.startswith("Claude")
+    letter = evidence.documents[fact.citations[0].document_id]
+    assert letter.storage == "private" and letter.redistribution == "internal_only"
+    assert all(c.excerpt is None for c in fact.citations)  # internal excerpts never ship
+    # Known only once the letter of offer (dated 2020-05-15) was public.
+    assert fact.source_available_at == pd.Timestamp("2020-05-16", tz="Asia/Kolkata")
