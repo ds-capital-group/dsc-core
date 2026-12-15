@@ -620,6 +620,60 @@
       "fact_id": "rights_terms_wockpharma_2022_03_08",
       "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
       "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_abfrl_2020_06_30",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "196fce21c123e26211ec6eedae6f3dd7701a65415fe506e64f05a2e26a849ce4",
+      "fact_id": "rights_terms_abfrl_2020_06_30",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_bhartiartl_2019_04_23",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "170c546ce00eb9d5c98cd6b82503ba568c36b1020b790321d2950217ca444122",
+      "fact_id": "rights_terms_bhartiartl_2019_04_23",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_mandmfin_2025_05_14",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "fe99b4cf69abf53ae0d4a1a276c6814c92f33c116a6dc72f466c17be6c39df63",
+      "fact_id": "rights_terms_mandmfin_2025_05_14",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_pel_2019_12_30",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "dd5ffeb4b34833f842546984631e41adc17ecaf3594c53ff11df8670d9c553d1",
+      "fact_id": "rights_terms_pel_2019_12_30",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_southbank_2017_02_16",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "871aa3ac6cb2f1374dd2bc39b6c508b290584e470465579c7a4e8350a8500dfb",
+      "fact_id": "rights_terms_southbank_2017_02_16",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_suzlon_2022_10_03",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "d3c87940560661e09f5dd442af71d595bb4b7523a24bc3212165bb981f2894d8",
+      "fact_id": "rights_terms_suzlon_2022_10_03",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
     }
   ],
   "documents": [
@@ -1120,6 +1174,117 @@
       "sha256": "1d89befdf5182d7341b6e3a48300944fdc71f7b26da053214116f3dcb85bb09a",
       "title": "Rights issues: terms review by the data-lake owner",
       "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/1d89befdf5182d7341b6e3a48300944fdc71f7b26da053214116f3dcb85bb09a"
+    },
+    {
+      "archive_path": "documents/99e3b253bceeabf01cb5015a2d75b00857c70e227a10800e74760db769208972",
+      "byte_size": 8528474,
+      "content_type": "application/pdf",
+      "document_id": "lof_abfrl_2020_06_30",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2020-06-28",
+      "publisher": "ABFRL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "99e3b253bceeabf01cb5015a2d75b00857c70e227a10800e74760db769208972",
+      "storage": "private",
+      "title": "ABFRL rights issue: letter of offer dated 2020-06-28",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2020/1594277951392.pdf"
+    },
+    {
+      "archive_path": "documents/b17b6828398714257546f23a889c961138a1b9cf721c2eb59fbba442f060767a",
+      "byte_size": 5900514,
+      "content_type": "application/pdf",
+      "document_id": "lof_bhartiartl_2019_04_23",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2019-04-19",
+      "publisher": "BHARTIARTL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "b17b6828398714257546f23a889c961138a1b9cf721c2eb59fbba442f060767a",
+      "storage": "private",
+      "title": "BHARTIARTL rights issue: letter of offer dated 2019-04-19",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/apr-2019/1556269129366.pdf"
+    },
+    {
+      "archive_path": "documents/e0c5555d46a5381252a746c951ba4492a3a93d1f6cb151993c847ea39b60b685",
+      "byte_size": 1168541,
+      "content_type": "application/pdf",
+      "document_id": "lof_mmfin_2025_05_14",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2025-05-08",
+      "publisher": "M&MFIN (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "e0c5555d46a5381252a746c951ba4492a3a93d1f6cb151993c847ea39b60b685",
+      "storage": "private",
+      "title": "M&MFIN rights issue: letter of offer dated 2025-05-08",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/may-2025/1747374904506.pdf"
+    },
+    {
+      "archive_path": "documents/b003ad19b742bc43279fd53f4d441d0094b52abfe322e9ebc7c7e796faafd000",
+      "byte_size": 7374810,
+      "content_type": "application/pdf",
+      "document_id": "lof_pel_2019_12_30",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2019-12-24",
+      "publisher": "PEL (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "b003ad19b742bc43279fd53f4d441d0094b52abfe322e9ebc7c7e796faafd000",
+      "storage": "private",
+      "title": "PEL rights issue: letter of offer dated 2019-12-24",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2019/1577341618715.pdf"
+    },
+    {
+      "archive_path": "documents/7a60b2f82ed641dbebe6c5f154288a500e0f9fd3ef517093b1eee136e20b0c38",
+      "byte_size": 2798780,
+      "content_type": "application/pdf",
+      "document_id": "lof_southbank_2017_02_16",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2017-02-20",
+      "publisher": "SOUTHBANK (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "7a60b2f82ed641dbebe6c5f154288a500e0f9fd3ef517093b1eee136e20b0c38",
+      "storage": "private",
+      "title": "SOUTHBANK rights issue: letter of offer dated 2017-02-20",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/1488261361569.pdf"
+    },
+    {
+      "archive_path": "documents/7bd543be8fff6ecb42ada6d4ee6893015f6063287f98cf058fb31586fe94c1ca",
+      "byte_size": 4317416,
+      "content_type": "application/pdf",
+      "document_id": "lof_suzlon_2022_10_03",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2022-09-28",
+      "publisher": "SUZLON (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "7bd543be8fff6ecb42ada6d4ee6893015f6063287f98cf058fb31586fe94c1ca",
+      "storage": "private",
+      "title": "SUZLON rights issue: letter of offer dated 2022-09-28",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/sep-2022/1664427389237.pdf"
+    },
+    {
+      "archive_path": "documents/9965e4a5aa7fa33c362daf4810a633654c85be897c2d2b04bafc941e5e325768",
+      "byte_size": 2605,
+      "content_type": "text/markdown",
+      "document_id": "dsc_rights_terms_review_20261215_b",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2026-12-15",
+      "publisher": "DS Capital Group",
+      "redistribution": "public",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "9965e4a5aa7fa33c362daf4810a633654c85be897c2d2b04bafc941e5e325768",
+      "title": "Rights issues: terms review by the data-lake owner",
+      "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/9965e4a5aa7fa33c362daf4810a633654c85be897c2d2b04bafc941e5e325768"
     }
   ],
   "facts": [
@@ -3607,6 +3772,258 @@
         "source_availability_basis": "letter_of_offer_date_next_india_day",
         "source_available_at": "2022-03-04T18:30:00+00:00",
         "symbol": "WOCKPHARMA"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_abfrl_2020_06_30",
+          "excerpt": "ratio 9:77, issue price 110, face value 10",
+          "excerpt_sha256": "e025949391089470d21cb4d29cb4be29701601aea9e2fd7e32811a9cefb6d95a",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_b",
+          "excerpt": "| 1 | ABFRL | 2020-06-30 | Rights 9:77 Partly Paid @ Premium Rs 100/- | 4efa8fa7aad619bc1b8d644c98dcc1cdfc974328fd8b48eeb875d19ef0419465 | 9:77 | 110 | 10 | 2020-07-01 | 2020-06-28 | 99e3b253bceeabf01cb5015a2d75b00857c70e227a10800e74760db769208972 |",
+          "excerpt_sha256": "ad36629ff4b20977bae2373dbf23d44f8277e4189808a2559cd2cb76ea254102",
+          "locator": "row 1"
+        }
+      ],
+      "fact_id": "rights_terms_abfrl_2020_06_30",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2020-06-30",
+        "issue_price": 110,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 77,
+        "rights_new": 9,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2020-06-28T18:30:00+00:00",
+        "symbol": "ABFRL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_bhartiartl_2019_04_23",
+          "excerpt": "ratio 19:67, issue price 220, face value 5",
+          "excerpt_sha256": "d3bdb5fc3d39738048cd32ef62d526e97b9403573971f5eb126a102a9dba83f9",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_b",
+          "excerpt": "| 2 | BHARTIARTL | 2019-04-23 | Rights 19:67 @ Premium Rs 215 Per Share | 33928fbe2cfa469fe362b324ed12a2557ea83e86677b32bed7c54bb84018351a | 19:67 | 220 | 5 | 2019-04-24 | 2019-04-19 | b17b6828398714257546f23a889c961138a1b9cf721c2eb59fbba442f060767a |",
+          "excerpt_sha256": "38922e31ddc9f523190495a2e95b23e0e32e579fc0eadf1f0d49d26bda59ef09",
+          "locator": "row 2"
+        }
+      ],
+      "fact_id": "rights_terms_bhartiartl_2019_04_23",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2019-04-23",
+        "issue_price": 220,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 67,
+        "rights_new": 19,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2019-04-19T18:30:00+00:00",
+        "symbol": "BHARTIARTL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_mmfin_2025_05_14",
+          "excerpt": "ratio 1:8, issue price 194, face value 2",
+          "excerpt_sha256": "9b76297fcae8d9a75ebafed8675afb8af6425614accd0f0fc409dd548a5586da",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_b",
+          "excerpt": "| 3 | M&MFIN | 2025-05-14 | Rights 1:8 @ Premium Rs 192/- | cd582eecc6d07d6d0f6f9694a04b0b5f12c3ca046805473a9544811cc359e5b4 | 1:8 | 194 | 2 | 2025-05-14 | 2025-05-08 | e0c5555d46a5381252a746c951ba4492a3a93d1f6cb151993c847ea39b60b685 |",
+          "excerpt_sha256": "d8c057ef3d903948df28bc609df114e7526aeae1daec6b922b3286b0a01e07ce",
+          "locator": "row 3"
+        }
+      ],
+      "fact_id": "rights_terms_mandmfin_2025_05_14",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2025-05-14",
+        "issue_price": 194,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 8,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2025-05-08T18:30:00+00:00",
+        "symbol": "M&MFIN"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_pel_2019_12_30",
+          "excerpt": "ratio 11:83, issue price 1300, face value 2",
+          "excerpt_sha256": "191e07c5ba44e76361b93d25324a3a4b55b10088b61c4f85f3c671e7308e11eb",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_b",
+          "excerpt": "| 4 | PEL | 2019-12-30 | Rights 11:83 @ Premium Rs 1298/- | a4e9f9100c511bb9603cbaeb274bdce46975df28f14613f14873f8ac46f3598f | 11:83 | 1300 | 2 | 2019-12-31 | 2019-12-24 | b003ad19b742bc43279fd53f4d441d0094b52abfe322e9ebc7c7e796faafd000 |",
+          "excerpt_sha256": "b4a5638dd7ca6178edda72d81df4ce41c6a06e8eb5d92522ae1b7d8f96377001",
+          "locator": "row 4"
+        }
+      ],
+      "fact_id": "rights_terms_pel_2019_12_30",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2019-12-30",
+        "issue_price": 1300,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 83,
+        "rights_new": 11,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2019-12-24T18:30:00+00:00",
+        "symbol": "PEL"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_southbank_2017_02_16",
+          "excerpt": "ratio 1:3, issue price 14, face value 1",
+          "excerpt_sha256": "2b4ecfbfc1eda73ca65c8d32751ff8f6e6d368a0cbd6284a01562afaa6bda2af",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_b",
+          "excerpt": "| 5 | SOUTHBANK | 2017-02-16 | Rights 1:3 @ Premium Rs 13/- Per Share | 0f9aeb33e03a7386e547d07283a2d632ed0d30d17ef604a806b449cd73a96470 | 1:3 | 14 | 1 | 2017-02-17 | 2017-02-20 | 7a60b2f82ed641dbebe6c5f154288a500e0f9fd3ef517093b1eee136e20b0c38 |",
+          "excerpt_sha256": "b95f4e25b03a1b490119164f453061171fd1b10e5cb6e042fb088ea5d4681198",
+          "locator": "row 5"
+        }
+      ],
+      "fact_id": "rights_terms_southbank_2017_02_16",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2017-02-16",
+        "issue_price": 14,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 3,
+        "rights_new": 1,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2017-02-20T18:30:00+00:00",
+        "symbol": "SOUTHBANK"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_suzlon_2022_10_03",
+          "excerpt": "ratio 5:21, issue price 5, face value 2",
+          "excerpt_sha256": "534eecfdb5343f1f7fa3329432fdbdf559bc5533370b4522f0448bb5ba588db5",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_b",
+          "excerpt": "| 6 | SUZLON | 2022-10-03 | Rights 5:21 @ Premium Rs 3/- | ca0399cb7d1e12742a4e601c93eb54c751c7674e2e964167888a59154652bca6 | 5:21 | 5 | 2 | 2022-10-04 | 2022-09-28 | 7bd543be8fff6ecb42ada6d4ee6893015f6063287f98cf058fb31586fe94c1ca |",
+          "excerpt_sha256": "7a8d23416c9ff253a4686640f845773d3914bd9b283c61a94fe2d8c2f1008e0a",
+          "locator": "row 6"
+        }
+      ],
+      "fact_id": "rights_terms_suzlon_2022_10_03",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2022-10-03",
+        "issue_price": 5,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 21,
+        "rights_new": 5,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2022-09-28T18:30:00+00:00",
+        "symbol": "SUZLON"
       },
       "redistribution": "internal_only",
       "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
