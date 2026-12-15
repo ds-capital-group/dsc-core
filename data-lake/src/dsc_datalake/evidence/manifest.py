@@ -49,6 +49,9 @@ SCHEMA_VERSION = 1
 STATES = ("lead", "known_gap", "fact")
 EFFECTS = ("inert", "known_gap", "fact")
 REDISTRIBUTION = ("public", "internal_only", "not_assessed")
+STORAGE = ("repo", "private")
+"""Where a document's bytes live: `repo` (this repository, LFS) or `private`, a store outside it
+for documents that may not be published (`--private`, or DSC_EVIDENCE_PRIVATE); see repo.py."""
 PROVIDERS = ("nse", "issuer", "exchange_circular", "depository")
 ACTION_FAMILIES = ("cash_dividend", *SHARE_EVENTS, *CAPITAL_EVENTS)
 LINEAGE_RELATIONSHIPS = (
@@ -119,6 +122,7 @@ class Document:
     published_basis: str
     archive_path: str
     redistribution: str
+    storage: str = "repo"
 
     @property
     def source_available_at(self) -> pd.Timestamp | None:
@@ -392,6 +396,11 @@ def _parse_document(record: Mapping) -> Document:
     redistribution = record.get("redistribution")
     if redistribution not in REDISTRIBUTION:
         raise EvidenceError(f"{where}: redistribution must be one of {REDISTRIBUTION}")
+    storage = record.get("storage", "repo")
+    if storage not in STORAGE:
+        raise EvidenceError(f"{where}: storage must be one of {STORAGE}")
+    if storage == "private" and redistribution == "public":
+        raise EvidenceError(f"{where}: a privately stored document can't be public")
     sha = _hex64(record.get("sha256"), where, "sha256")
     archive_path = _text(record, "archive_path", where)
     if archive_path != f"documents/{sha}":
@@ -424,6 +433,7 @@ def _parse_document(record: Mapping) -> Document:
         published_basis=_text(record, "published_basis", where),
         archive_path=archive_path,
         redistribution=redistribution,
+        storage=storage,
     )
 
 

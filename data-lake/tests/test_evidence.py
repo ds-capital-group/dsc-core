@@ -334,3 +334,40 @@ def test_isin_changes_at_nse_splits_are_linked_and_known_only_after_the_switch()
             "security_lineage"
         )
     }
+
+
+def test_a_private_document_stays_out_of_the_archive_and_is_checked_in_the_store(
+    tmp_path, monkeypatch
+):
+    archive, store = tmp_path / "dsc-evidences", tmp_path / "private"
+    record = ingest_document(
+        archive,
+        b"%PDF-1.4 letter of offer",
+        document_id="lof",
+        url="https://issuer.example/lof.pdf",
+        title="Letter of offer",
+        publisher="ACME Ltd",
+        content_type="application/pdf",
+        published_on="2020-05-15",
+        redistribution="internal_only",
+        private=store,
+    )
+    assert record["storage"] == "private"
+    assert not (archive / record["archive_path"]).exists()
+    assert (store / record["archive_path"]).exists()
+    cited = fact("f1", "action", ACTION, documents=("lof",), redistribution="internal_only")
+    write_manifest(archive, manifest(cited, documents=[record]))
+
+    pending = []
+    monkeypatch.delenv("DSC_EVIDENCE_PRIVATE", raising=False)
+    assert verify_archive(archive, pending) == []  # public CI: not checked, not a problem
+    assert pending == ["lof: private, not checked here"]
+    assert verify_archive(archive, private=store) == []
+    (store / record["archive_path"]).write_bytes(b"tampered")
+    assert "don't match" in verify_archive(archive, private=store)[0]
+    (store / record["archive_path"]).unlink()
+    assert "is missing" in verify_archive(archive, private=store)[0]
+
+    public = dict(record, redistribution="public", document_id="lof2")
+    with pytest.raises(EvidenceError, match="can't be public"):
+        parse_manifest(manifest(documents=[public]))
