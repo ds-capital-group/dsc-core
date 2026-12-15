@@ -706,7 +706,7 @@
       "approval_id": "approve_rights_terms_tatasteel_2018_01_31",
       "approved_at": "2026-12-15T18:05:00+00:00",
       "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
-      "fact_digest": "92b329e17461d4798a71ce8824217dbfc9d12a77280a0eb855735a733377b584",
+      "fact_digest": "bb0b23ffaa4a0c1f06b7fba07856aef00fe38971072eb785596887fd58cb5730",
       "fact_id": "rights_terms_tatasteel_2018_01_31",
       "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
       "owner": "Devesh Shah"
@@ -4293,7 +4293,7 @@
           "document_id": "lof_tatasteel_2018",
           "excerpt": "(i) ... at a price of \u20b9510 (including a premium of \u20b9500 per Fully Paid Share) in the ratio of 4 Fully Paid Shares for every 25 Ordinary Shares held on the Record Date and (ii) ... Partly Paid Shares ... at a price of \u20b9615 (including a premium of \u20b9605 per Partly Paid Shares) in the ratio of 2 Partly Paid Shares for every 25 Ordinary Shares held on the Record Date.",
           "excerpt_sha256": "683c2f6164a3c4f3c76ce7bf834b6ddfa065c7bed52aa73998f069e47979799d",
-          "locator": "cover page"
+          "locator": "page 40, Prominent Notes"
         },
         {
           "document_id": "dsc_rights_terms_review_20261215_d",
