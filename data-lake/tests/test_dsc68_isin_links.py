@@ -1,8 +1,9 @@
 """DSC-68: 49 stocks can't be queried by symbol across an ISIN change.
 
-The library joins two ISINs only under an approved `security_lineage` record. The mechanism
-works (the unmarked tests); the packaged evidence has no records (the blocked ones). Session
-files here are synthetic, but ISINs, change dates and split ratios are the real ones.
+The library joins two ISINs only under an approved `security_lineage` record. 50 of the 51
+changes now have one (`dsc-evidences`, reviewed 2026-12-15 against NSE's stored files). CCAVENUE's
+10-for-1 consolidation is missing from NSE's action list, so it waits for the company's filing.
+Session files here are synthetic, but ISINs, change dates and split ratios are the real ones.
 """
 
 import json
@@ -153,8 +154,22 @@ def test_the_table_covers_the_49_stocks_of_the_ticket():
     assert len(ISIN_CHANGES) == 51 and len({c[0] for c in ISIN_CHANGES}) == 49
 
 
-@blocked_by("DSC-68", "no reviewed decision about this ISIN change is packaged")
-@pytest.mark.parametrize("change", ISIN_CHANGES, ids=lambda c: f"{c[0]}-{c[4]}")
+AWAITING_FILINGS = {"CCAVENUE"}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(
+            c,
+            marks=blocked_by("DSC-68", "the consolidation needs the company's filing")
+            if c[0] in AWAITING_FILINGS
+            else (),
+        )
+        for c in ISIN_CHANGES
+    ],
+    ids=lambda c: f"{c[0]}-{c[4]}",
+)
 def test_each_isin_change_has_a_reviewed_decision(change):
     """An approved link, or any approved record that names both ISINs and why they stay apart."""
     symbol, old, new, _, first_new = change
@@ -171,16 +186,13 @@ def test_each_isin_change_has_a_reviewed_decision(change):
             assert found.get("effective_at") <= first_new, f"{symbol}: link starts too late"
 
 
-@blocked_by(
-    "DSC-68", "the packaged evidence doesn't link the two ISINs", raises=AmbiguousIdentityError
-)
 @pytest.mark.parametrize("symbol", CONTINUOUS)
 def test_packaged_links_give_one_continuous_series(lake_for, symbol):
     lake, days = lake_for(symbol, load_equity_evidence())
     check_continuous(lake, days, symbol)
 
 
-# ----- These pass today: only the records are missing, and they can't be skipped -----
+# ----- The mechanism, with records made up for the test -----
 
 
 @pytest.mark.parametrize("symbol", CONTINUOUS)

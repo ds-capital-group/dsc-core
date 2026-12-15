@@ -308,3 +308,29 @@ def test_a_backtest_sees_only_facts_public_by_its_moment():
     assert found.known_by(pd.Timestamp("2024-06-01T23:00+05:30")).facts("identity_alias") == ()
     later = found.known_by(pd.Timestamp("2024-06-02T00:00+05:30"))
     assert [f.fact_id for f in later.facts("identity_alias")] == ["late_alias"]
+
+
+def test_isin_changes_at_nse_splits_are_linked_and_known_only_after_the_switch():
+    evidence = load_equity_evidence()
+    links = {f.payload["symbol"]: f for f in evidence.facts("security_lineage")}
+    hdfc = evidence.all_facts["isin_change_hdfcbank_2019_09_20"]
+    assert hdfc.payload["pre_isin"] == "INE040A01026"
+    assert hdfc.payload["post_isin"] == "INE040A01034"
+    assert hdfc.payload["relationship"] == "face_value_split"
+    assert hdfc.approval.approved_by.startswith("Claude")
+    assert evidence.all_facts["isin_change_yesbank_2020_03_16"].payload["relationship"] == (
+        "isin_change"
+    )
+    assert len(evidence.facts("security_lineage")) >= 50 and "CCAVENUE" not in links
+    assert "isin_change_hdfcbank_2019_09_20" not in {
+        f.fact_id
+        for f in evidence.known_by(pd.Timestamp("2019-09-20 15:30", tz="Asia/Kolkata")).facts(
+            "security_lineage"
+        )
+    }
+    assert "isin_change_hdfcbank_2019_09_20" in {
+        f.fact_id
+        for f in evidence.known_by(pd.Timestamp("2019-09-21", tz="Asia/Kolkata")).facts(
+            "security_lineage"
+        )
+    }
