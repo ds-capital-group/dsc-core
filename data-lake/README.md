@@ -628,6 +628,7 @@ examples/             quickstart, corporate actions, NSE equity prices, F&O cont
                       futures rolls, and the live reconciliations
 scripts/              backfill_nse_fo.py: bulk-load years of F&O and equity files;
                       validate_lake.py: measure every stored session
+                      write_validated.py: write ../validated.md from the measurements
 docs/                 usage guide, implementation notes and nse-replay-audit.md
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start

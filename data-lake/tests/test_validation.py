@@ -1,6 +1,8 @@
 """Each check in `validation.py` passes good sessions and catches the fault it is there for."""
 
+import importlib.util
 from datetime import date
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -185,3 +187,35 @@ def test_session_states_and_the_signed_off_range():
     assert signed_off_range(states) == ("2025-02-20", "2025-02-21")
     assert signed_off_range(states.replace({"missing": "passed"})) == ("2025-02-17", "2025-02-21")
     assert signed_off_range(states.mask(states.index == "2025-02-21", "failed")) is None
+
+
+def _render():
+    script = Path(__file__).resolve().parents[1] / "scripts" / "write_validated.py"
+    spec = importlib.util.spec_from_file_location("write_validated", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.render
+
+
+def test_validated_md_signs_off_the_unbroken_run_and_lists_the_rest(make_lake, clock, tmp_path):
+    http = FakeHttp()
+    lake = equity_lake(make_lake, clock, http, CalendarFiles())
+    clock.set_india_time(2025, 2, 25)
+    lake.get_exchange_calendar("2025-02-17", "2025-02-24", segments="CM")
+    days = lake.get_exchange_calendar("2025-02-17", "2025-02-24", segments="CM")
+    opened = [
+        str(d.date()) for d, s in days[["session_date", "trading_status"]].values if s == "open"
+    ]
+    good = {"dataset": EQUITY, **check_equity_session(DAY, shares(), None)}
+    measured = [{**good, "day": day} for day in opened[1:]]  # the first open day is missing
+    adjusted = tmp_path / "adjusted.json"
+    adjusted.write_text(
+        '{"stocks": 2, "start": "2016-11-01", "end": "2025-02-24", "clean": ["ACME"],'
+        ' "problems": {"BETA": "1 continuity breaks"}}'
+    )
+    text = _render()(lake, measured, today="2025-02-25", adjusted=adjusted)
+    assert f"| {opened[1]} to {opened[-1]} |" in text
+    assert f"missing before the signed-off range: 2025-01-01 to {opened[0]} (" in text
+    assert "Open interest only" not in text and "NaT" not in text
+    assert "| BETA | 1 continuity breaks |" in text
+    assert "## Backup" in text and "Not measured in this run." in text

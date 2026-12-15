@@ -323,6 +323,28 @@ every row belongs to the requested key) plus the dataset's own `checks`.
 The line is drawn at "could this be real?". A zero-volume day or a 40% move can be real, so they
 warn. A negative price or a high below the low can't, so they reject.
 
+### Checks of the stored lake and the sign-off (`validation.py`, `validated.md`)
+
+The checks above see one file at a time. `validation.py` compares each stored session with the
+one before it: previous close against the last close, open interest against yesterday's less
+its change, the nearest future against the share, row counts against the usual range, and
+contracts past expiry. `scripts/validate_lake.py` measures every stored session (not a sample)
+into a JSONL file, in parallel processes, and `scripts/write_validated.py` turns that into
+`../validated.md`, the list of data and dates signed off for production.
+
+- A session **fails** when a measure is over its limit in `LIMITS` / `FO_LIMITS`. The limits are
+  set from the full scan: real data on normal days sits well inside them, and a few distressed
+  stocks (JETAIRWAYS, DHFL in 2019) set the futures-to-share limit.
+- **Open interest is judged on its own** (`open_interest_breaks`). NSE's open interest doesn't
+  carry over on a few days, across the whole market, while prices are right, so it's listed as
+  an exception instead of failing the prices. A day after a missing file always shows it.
+- `session_states` labels each calendar session passed, failed, missing or `known_gap` (an
+  approved `source_file_gap` record). An empty file is right on a closed day. `signed_off_range`
+  is the unbroken run ending at the newest session, so an old hole ends the range rather than
+  being quietly skipped; days before it are listed as exceptions, as date ranges.
+- The adjusted-price check reads every stock with an action list split-adjusted over the whole
+  range and lists the ones with continuity breaks, unresolved factors or large unexplained moves.
+
 ## Sources and errors
 
 The contract in `sources/source.py` is the most important rule in the library: **an empty table

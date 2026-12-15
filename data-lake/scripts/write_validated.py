@@ -36,7 +36,19 @@ def main() -> None:
     logging.disable(logging.WARNING)
     warnings.simplefilter("ignore")
 
-    from dsc_datalake import DataLake, __version__
+    from dsc_datalake import DataLake
+
+    lake = DataLake(root=options.root)
+    measured = [json.loads(line) for line in options.measurements.open()]
+    text = render(
+        lake, measured, today=options.today, adjusted=options.adjusted, backup=options.backup
+    )
+    options.output.write_text(text)
+
+
+def render(lake, measured, *, today, adjusted=None, backup=None) -> str:
+    """validated.md for these measurements; reads only the calendar and the evidence."""
+    from dsc_datalake import __version__
     from dsc_datalake.sources.nse_calendar_evidence import (
         EXCEPTIONS_REVIEWED_FROM,
         EXCEPTIONS_REVIEWED_THROUGH,
@@ -52,12 +64,12 @@ def main() -> None:
         signed_off_range,
     )
 
-    lake = DataLake(root=options.root)
-    measured = [json.loads(line) for line in options.measurements.open()]
-    stored_to = pd.Timestamp(lake.summary("exchange_calendar")["stored_to"].iloc[0]).date()
+    stored = lake.summary("exchange_calendar").iloc[0]
+    stored_from = pd.Timestamp(stored["stored_from"]).date()
+    stored_to = pd.Timestamp(stored["stored_to"]).date()
     calendars = {
         segment: lake.get_exchange_calendar(
-            "2016-01-01", stored_to, segments=segment, cache="offline"
+            stored_from, stored_to, segments=segment, cache="offline"
         )
         for segment in ("CM", "FO")
     }
@@ -74,6 +86,9 @@ def main() -> None:
         (FO, "FO", "F&O daily files (`nse_fo_session_contracts`): every contract, raw prices, OI"),
     ):
         mine = [m for m in measured if m["dataset"] == name]
+        if not mine:
+            rows.append((label, "none (not measured)", 0, "none"))
+            continue
         calendar = calendars[segment]
         last = max(str(m["day"]) for m in mine)
         calendar = calendar[calendar["session_date"] <= pd.Timestamp(last)]
@@ -126,7 +141,11 @@ def main() -> None:
                 details.append(f"- **{name}** {m['day']}: {'; '.join(problems)}")
     masters = [m for m in measured if m["dataset"] == MASTER]
     bad_masters = [m for m in masters if failures(m)]
-    master_range = f"{min(m['day'] for m in masters)} to {max(m['day'] for m in masters)}"
+    master_range = (
+        f"{min(m['day'] for m in masters)} to {max(m['day'] for m in masters)}"
+        if masters
+        else "none (not measured)"
+    )
     rows.append(
         (
             "F&O contract masters (`nse_fo_contract_master`): lot, tick, settlement terms",
@@ -136,13 +155,25 @@ def main() -> None:
         )
     )
     oi_breaks = open_interest_breaks(measured)
+    oi_line = (
+        [
+            f"- **Open interest only**: on {', '.join(oi_breaks)} NSE's open interest less its "
+            "change doesn't equal the previous session's for more than 3% of contracts. Prices "
+            "are judged separately and aren't affected. A day after a missing session always "
+            "shows this; on the others NSE's own figures don't carry over, across the whole "
+            "market, with the previous file present. Don't use the change in open interest on "
+            "those days."
+        ]
+        if oi_breaks
+        else []
+    )
 
     unknown = calendars["CM"]
     unknown = unknown[unknown["trading_status"] == "unknown"]["session_date"]
     lines = [
         "# What is validated for production",
         "",
-        f"Generated {options.today} by `scripts/write_validated.py` from the lake as stored, with "
+        f"Generated {today} by `scripts/write_validated.py` from the lake as stored, with "
         f"`dsc_datalake` {__version__}. Don't edit by hand: rerun the scripts "
         "([how](#how-this-is-made)). Anything not listed as signed off isn't.",
         "",
@@ -155,6 +186,10 @@ def main() -> None:
         "| Data | Signed off | Sessions passed | Other sessions |",
         "| --- | --- | --- | --- |",
         *(f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows),
+        "",
+        f"**Reads end at {stored_to}.** `get_equity_prices`, `get_fo_prices` and `lake.at()` need "
+        f"the exchange calendar, which is stored only to {stored_to}. Files after that passed "
+        "their checks, but reads that reach them fail until the calendar is extended (DSC-72).",
         "",
         "Every stored session was read and checked, not a sample. A session passes when its file",
         "is whole and agrees with itself and its neighbours:",
@@ -177,11 +212,8 @@ def main() -> None:
         "## Exceptions",
         "",
         *details,
-        f"- **Open interest only**: on {', '.join(oi_breaks)} NSE's open interest less its change "
-        "doesn't equal the previous session's for more than 3% of contracts. Prices are judged "
-        "separately and aren't affected. A day after a missing session always shows this "
-        "(2016-10-26, 2021-03-31); the others are NSE's own figures, across the whole market, "
-        "with the previous file present. Don't use the change in open interest on those days.",
+        *oi_line,
+        *([] if details or oi_line else ["None."]),
         "",
         "## Not signed off",
         "",
@@ -194,8 +226,12 @@ def main() -> None:
         "November 2026. |",
         f"| Exchange calendar | Stored to {stored_to}. NSE circulars are reviewed "
         f"{EXCEPTIONS_REVIEWED_FROM} to {EXCEPTIONS_REVIEWED_THROUGH} only; "
-        f"{len(unknown)} days from {unknown.min().date()} to {unknown.max().date()} are "
-        "`unknown` (mostly weekends outside the review). |",
+        + (
+            f"{len(unknown)} days from {unknown.min().date()} to {unknown.max().date()} are "
+            "`unknown` (mostly weekends outside the review). |"
+            if len(unknown)
+            else "no day is `unknown`. |"
+        ),
         "| Anything after the last stored session | Nothing has been stored since; the daily "
         "refresh isn't running until NSE rights are settled. |",
         "| Security master, ticker renames, index membership | History is a single recent "
@@ -203,7 +239,7 @@ def main() -> None:
         "| Yahoo, crypto, Kalshi data | Not validated. |",
         "",
     ]
-    lines += adjusted_section(options.adjusted)
+    lines += adjusted_section(adjusted)
     lines += [
         "## No lookahead",
         "",
@@ -216,7 +252,7 @@ def main() -> None:
         "publication dates, so later evidence is still hidden.",
         "",
     ]
-    lines += backup_section(options.backup)
+    lines += backup_section(backup)
     lines += [
         "## How this is made",
         "",
@@ -229,7 +265,7 @@ def main() -> None:
         "second only reads the calendar and the recorded gaps.",
         "",
     ]
-    options.output.write_text("\n".join(lines))
+    return "\n".join(lines)
 
 
 def adjusted_section(path: Path | None) -> list[str]:
@@ -261,7 +297,9 @@ def backup_section(path: Path | None) -> list[str]:
         *head,
         f"A full copy outside Azure was made on {found['date']} and verified with `verify_lake`: "
         f"{found['versions']} versions, {found['files']} data files, {found['gb']:.1f} GB, every "
-        f"hash matching. The restricted Kalshi files ({found['restricted']}) are not copied.",
+        f"hash matching. The restricted Kalshi files ({found['restricted']}) are not copied. "
+        "The copy was then used as a lake (`DataLake(root=...)`) for the adjusted-price and "
+        "no-lookahead checks above, so a move to any disk works.",
         "",
     ]
 
