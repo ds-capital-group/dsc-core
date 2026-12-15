@@ -115,10 +115,11 @@ def missing_rows_message(
         f"{old} -> {new} on {on}" + ("" if proven else " (ISIN not checked)")
         for old, new, on, proven in renames
     )
-    return (
+    text = (
         f"{text}; the stock traded under another symbol: {listed}. Query its ISIN with "
         "by='isin' to get every symbol's rows"
     )
+    return text if checked else text + unchecked
 
 
 def stale_actions_message(query: str, ledger_symbol: str, observed: date, through: date) -> str:
