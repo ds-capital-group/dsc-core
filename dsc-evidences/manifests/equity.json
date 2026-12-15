@@ -674,6 +674,33 @@
       "fact_id": "rights_terms_suzlon_2022_10_03",
       "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
       "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_adanient_2025_11_17",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "5a287b186f170ba3bad1aedd7b75207b852abee063961e28d0da4c9d01fc2936",
+      "fact_id": "rights_terms_adanient_2025_11_17",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_hcc_2018_11_20",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "84c44c3e9cecffddf2687d68796d2b78c38d34d4db4366717499f291a5fe822f",
+      "fact_id": "rights_terms_hcc_2018_11_20",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_rights_terms_pnbhousing_2023_04_05",
+      "approved_at": "2026-12-15T18:05:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "bd03296e1b23f392fef5cdb3d01ec68fb12f2a1e5dc33531b86ac288236e0bf0",
+      "fact_id": "rights_terms_pnbhousing_2023_04_05",
+      "license_basis": "Issuer letters of offer kept privately; only terms and hashes are published",
+      "owner": "Devesh Shah"
     }
   ],
   "documents": [
@@ -1285,6 +1312,69 @@
       "sha256": "9965e4a5aa7fa33c362daf4810a633654c85be897c2d2b04bafc941e5e325768",
       "title": "Rights issues: terms review by the data-lake owner",
       "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/9965e4a5aa7fa33c362daf4810a633654c85be897c2d2b04bafc941e5e325768"
+    },
+    {
+      "archive_path": "documents/e3cbb0057acef8f95e7c4ebfceba07aacfcdbdb0d7ec6986018af75610de4407",
+      "byte_size": 1903589,
+      "content_type": "application/pdf",
+      "document_id": "lof_adanient_2025_11_17",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2025-11-12",
+      "publisher": "ADANIENT (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "e3cbb0057acef8f95e7c4ebfceba07aacfcdbdb0d7ec6986018af75610de4407",
+      "storage": "private",
+      "title": "ADANIENT rights issue: letter of offer dated 2025-11-12",
+      "url": "https://www.adanienterprises.com/-/media/Project/Enterprises/Investors/Investor-Downloads/Rights-Issue/Letter-of-Offer.pdf"
+    },
+    {
+      "archive_path": "documents/5dd1492becf6fe46372b26071acddd20abc80c00d34e30c1d8c132bcffe9557f",
+      "byte_size": 5965824,
+      "content_type": "application/pdf",
+      "document_id": "lof_hcc_2018_11_20",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2018-11-21",
+      "publisher": "HCC (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "5dd1492becf6fe46372b26071acddd20abc80c00d34e30c1d8c132bcffe9557f",
+      "storage": "private",
+      "title": "HCC rights issue: letter of offer dated 2018-11-21",
+      "url": "https://hccindia.com/uploads/Investors/MaterialDocs/14HCCLetterofOffer2018.pdf"
+    },
+    {
+      "archive_path": "documents/28c10b071e98da8d59abb8af606b4b7b8ff0b189e15e8aaf6dcd75b57503c401",
+      "byte_size": 7364118,
+      "content_type": "application/pdf",
+      "document_id": "lof_pnbhousing_2023_04_05",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2023-03-29",
+      "publisher": "PNBHOUSING (issuer), filed with SEBI",
+      "redistribution": "internal_only",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "28c10b071e98da8d59abb8af606b4b7b8ff0b189e15e8aaf6dcd75b57503c401",
+      "storage": "private",
+      "title": "PNBHOUSING rights issue: letter of offer dated 2023-03-29",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2023/1680254945170.PDF"
+    },
+    {
+      "archive_path": "documents/8aef53d1f187528fc13b654193108207a0304bcc7226affb8f97b60e10667ba8",
+      "byte_size": 1869,
+      "content_type": "text/markdown",
+      "document_id": "dsc_rights_terms_review_20261215_c",
+      "http_status": 200,
+      "published_basis": "stated_on_document",
+      "published_on": "2026-12-15",
+      "publisher": "DS Capital Group",
+      "redistribution": "public",
+      "retrieved_at": "2026-12-15T18:00:00+00:00",
+      "sha256": "8aef53d1f187528fc13b654193108207a0304bcc7226affb8f97b60e10667ba8",
+      "title": "Rights issues: terms review by the data-lake owner",
+      "url": "https://github.com/ds-capital-group/dsc-core/blob/main/dsc-evidences/documents/8aef53d1f187528fc13b654193108207a0304bcc7226affb8f97b60e10667ba8"
     }
   ],
   "facts": [
@@ -4024,6 +4114,132 @@
         "source_availability_basis": "letter_of_offer_date_next_india_day",
         "source_available_at": "2022-09-28T18:30:00+00:00",
         "symbol": "SUZLON"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_adanient_2025_11_17",
+          "excerpt": "ratio 3:25, issue price 1800, face value 1",
+          "excerpt_sha256": "2ff7b9204ffec50e55646bca1aaf288fd90a649da555f1e6fc6ac8b915795be6",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_c",
+          "excerpt": "| 1 | ADANIENT | 2025-11-17 | Rights 3:25 @ Premium Rs 1799/- | 5241da9d19907a9f8e0cab707a6218d900263e919971f3480e08a739b4bdb106 | 3:25 | 1800 | 1 | 2025-11-17 | 2025-11-12 | e3cbb0057acef8f95e7c4ebfceba07aacfcdbdb0d7ec6986018af75610de4407 |",
+          "excerpt_sha256": "066803eaf91d163d51416299c3ad6bb0c05766621c03fe0901b1d00c49b6020e",
+          "locator": "row 1"
+        }
+      ],
+      "fact_id": "rights_terms_adanient_2025_11_17",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2025-11-17",
+        "issue_price": 1800,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 25,
+        "rights_new": 3,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2025-11-12T18:30:00+00:00",
+        "symbol": "ADANIENT"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_hcc_2018_11_20",
+          "excerpt": "ratio 49:100, issue price 10, face value 1",
+          "excerpt_sha256": "ffa7e62b18988af3de92346184ebbcfa732c6671492fdc50e7256ea0b7614227",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_c",
+          "excerpt": "| 2 | HCC | 2018-11-20 | Rights 49:100 @ Premium Rs 9/- | 4901f6317cb83639de177e1fac0993c09a796175ef2ac88f87e747c23e1cf209 | 49:100 | 10 | 1 | 2018-11-22 | 2018-11-21 | 5dd1492becf6fe46372b26071acddd20abc80c00d34e30c1d8c132bcffe9557f |",
+          "excerpt_sha256": "03f9758b5ea2767f55d7f286a2933be8fa1baa50cfee1bcba2a475f630ecd9be",
+          "locator": "row 2"
+        }
+      ],
+      "fact_id": "rights_terms_hcc_2018_11_20",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2018-11-20",
+        "issue_price": 10,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 100,
+        "rights_new": 49,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2018-11-21T18:30:00+00:00",
+        "symbol": "HCC"
+      },
+      "redistribution": "internal_only",
+      "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
+      "reviewed_at": "2026-12-15T18:00:00+00:00",
+      "reviewed_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "state": "fact"
+    },
+    {
+      "citations": [
+        {
+          "document_id": "lof_pnbhousing_2023_04_05",
+          "excerpt": "ratio 29:54, issue price 275, face value 10",
+          "excerpt_sha256": "870920e6bd26e4084db625983fbceba52e0c2ef57f8db5080661727a12e76911",
+          "locator": "cover page"
+        },
+        {
+          "document_id": "dsc_rights_terms_review_20261215_c",
+          "excerpt": "| 3 | PNBHOUSING | 2023-04-05 | Rights 29:54@ Premium Rs 265/- | 9d7d537a271bed1259b698c21f5e690a0ee4562d94c95fb253a2a86d9e7aa9d5 | 29:54 | 275 | 10 | 2023-04-05 | 2023-03-29 | 28c10b071e98da8d59abb8af606b4b7b8ff0b189e15e8aaf6dcd75b57503c401 |",
+          "excerpt_sha256": "f162e2c68c28e7e47781fff377faf4d7e5f1bb492bec5fb2a680dbd8616ae724",
+          "locator": "row 3"
+        }
+      ],
+      "fact_id": "rights_terms_pnbhousing_2023_04_05",
+      "kind": "price_adjustment_terms",
+      "payload": {
+        "entitlement_type": "rights",
+        "ex_date": "2023-04-05",
+        "issue_price": 275,
+        "method": "terp",
+        "methodology_citations": [
+          {
+            "document_id": "sebi_master_circular_derivatives_annexure_b_2026_05",
+            "excerpt": "Rights: ... Ratio \u2013 A: B Benefits per share (E) = (P-S) x A / (A+B) Where P = Spot price on last cum date, S = Issue price of rights Adjustment factor: (P-E)/P",
+            "excerpt_sha256": "96215397006b51d3c636ff598d1a1f851cb5ebee232f7105551f0b2abe7e5155",
+            "locator": "page 30, Rights"
+          }
+        ],
+        "rights_held": 54,
+        "rights_new": 29,
+        "source_availability_basis": "letter_of_offer_date_next_india_day",
+        "source_available_at": "2023-03-29T18:30:00+00:00",
+        "symbol": "PNBHOUSING"
       },
       "redistribution": "internal_only",
       "review_method": "NSE's corporate-action record and the issuer's letter of offer agree on ratio, premium and ex-date; see the cited note",
