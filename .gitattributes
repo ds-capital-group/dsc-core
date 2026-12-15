@@ -5,3 +5,9 @@ dsc-evidences/documents/.gitkeep !filter !diff !merge text
 dsc-evidences/documents/a1bb8038d0b41c648d2d65e5bd54ed0433de0348f1eb964858ee52c077486d93 !filter !diff !merge text
 # The ISIN change review note (2026-12-15) is a small in-house text file.
 dsc-evidences/documents/bc6dde2834befccc96e53f22330a476067401f55925755c8a837f5588f0b30d5 !filter !diff !merge text
+# The rights terms review note (2026-12-15) is a small in-house text file.
+dsc-evidences/documents/1d89befdf5182d7341b6e3a48300944fdc71f7b26da053214116f3dcb85bb09a !filter !diff !merge text
+# The second rights terms review note (2026-12-15) is a small in-house text file.
+dsc-evidences/documents/9965e4a5aa7fa33c362daf4810a633654c85be897c2d2b04bafc941e5e325768 !filter !diff !merge text
+# The third rights terms review note (2026-12-15) is a small in-house text file.
+dsc-evidences/documents/8aef53d1f187528fc13b654193108207a0304bcc7226affb8f97b60e10667ba8 !filter !diff !merge text

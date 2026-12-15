@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -83,10 +84,15 @@ def ingest_document(
     published_on: str | None = None,
     published_basis: str = "unknown",
     redistribution: str = "not_assessed",
+    private: Path | None = None,
 ) -> dict:
-    """Store bytes once under documents/<sha256> and return the document record to append."""
+    """Store bytes once under documents/<sha256> and return the document record to append.
+
+    With `private`, the bytes go to that store instead of the archive, and the record says
+    `storage: private`: use it for documents that may not be published in this repository.
+    """
     sha = hashlib.sha256(data).hexdigest()
-    target = archive / "documents" / sha
+    target = (private if private is not None else archive) / "documents" / sha
     if target.exists():
         if hashlib.sha256(target.read_bytes()).hexdigest() != sha:
             raise EvidenceError(f"Archived bytes at {target} don't match their name")
@@ -109,6 +115,7 @@ def ingest_document(
         "published_basis": published_basis,
         "archive_path": f"documents/{sha}",
         "redistribution": redistribution,
+        **({"storage": "private"} if private is not None else {}),
     }
 
 
@@ -130,8 +137,23 @@ def write_manifest(archive: Path, manifest: Mapping) -> None:
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def verify_archive(archive: Path, pending: list[str] | None = None) -> list[str]:
+def private_store(given: Path | None = None) -> Path | None:
+    """The private document store: `given`, else $DSC_EVIDENCE_PRIVATE, else none."""
+    if given is not None:
+        return given
+    configured = os.environ.get("DSC_EVIDENCE_PRIVATE")
+    return Path(configured) if configured else None
+
+
+def verify_archive(
+    archive: Path, pending: list[str] | None = None, *, private: Path | None = None
+) -> list[str]:
     """Problems with the manifest or with any document's archived bytes.
+
+    A `storage: private` document is checked in the private store when one is given. Without
+    one (public CI) it is listed in `pending` as not checked here, never as a problem: its
+    approver verified it against the store before approving. So that CI always checks
+    something, every fact that takes effect must also cite a document stored here.
 
     A missing document is a problem when an approved fact or known gap cites it. Cited only
     by inert records (leads, unapproved, revoked) it is listed in `pending` instead: those
@@ -152,9 +174,21 @@ def verify_archive(archive: Path, pending: list[str] | None = None) -> list[str]
             *(c["document_id"] for c in fact.payload.get("methodology_citations", [])),
         ]
     }
-    problems = []
+    problems = [
+        f"{fact.fact_id}: takes effect but cites no document stored in this repository"
+        for fact in evidence.all_facts.values()
+        if fact.effect != "inert"
+        and all(evidence.documents[c.document_id].storage == "private" for c in fact.citations)
+    ]
     for document in evidence.documents.values():
-        path = archive / document.archive_path
+        root = archive
+        if document.storage == "private":
+            if private is None:
+                if pending is not None:
+                    pending.append(f"{document.document_id}: private, not checked here")
+                continue
+            root = private
+        path = root / document.archive_path
         if not path.exists():
             message = f"{document.document_id}: {document.archive_path} is missing"
             if document.document_id in effective:
@@ -212,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("current", type=Path)
     verify = commands.add_parser("verify")
     verify.add_argument("archive", type=Path)
+    verify.add_argument("--private", type=Path, help="private store (or DSC_EVIDENCE_PRIVATE)")
     pack = commands.add_parser("package")
     pack.add_argument("archive", type=Path)
     pack.add_argument("destination", type=Path)
@@ -224,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--published-basis", default="unknown")
     ingest.add_argument("--redistribution", default="not_assessed")
     ingest.add_argument("--retrieved-at")
+    ingest.add_argument("--private", type=Path, help="store the bytes here, not in the archive")
     args = parser.parse_args(argv)
 
     if args.command == "check-append-only":
@@ -236,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
             problems.append(str(error))
     elif args.command == "verify":
         pending: list[str] = []
-        problems = verify_archive(args.archive, pending)
+        problems = verify_archive(args.archive, pending, private=private_store(args.private))
         for line in pending:
             print(f"pending: {line}", file=sys.stderr)
     elif args.command == "package":
@@ -255,6 +291,7 @@ def main(argv: list[str] | None = None) -> int:
             published_on=args.published_on,
             published_basis=args.published_basis,
             redistribution=args.redistribution,
+            private=args.private,
         )
         manifest = read_manifest(args.archive)
         manifest["documents"].append(record)

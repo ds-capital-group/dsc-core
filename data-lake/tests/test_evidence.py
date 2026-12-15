@@ -236,6 +236,7 @@ def test_a_missing_document_fails_verify_once_an_effective_fact_cites_it(tmp_pat
         publisher="NSE",
         content_type="application/pdf",
         published_on="2006-01-17",
+        redistribution="public",
     )
     (archive / record["archive_path"]).unlink()
     lead = fact("f1", "action", ACTION, documents=("notice",), state="lead")
@@ -334,3 +335,101 @@ def test_isin_changes_at_nse_splits_are_linked_and_known_only_after_the_switch()
             "security_lineage"
         )
     }
+
+
+def test_a_private_document_stays_out_of_the_archive_and_is_checked_in_the_store(
+    tmp_path, monkeypatch
+):
+    archive, store = tmp_path / "dsc-evidences", tmp_path / "private"
+    record = ingest_document(
+        archive,
+        b"%PDF-1.4 letter of offer",
+        document_id="lof",
+        url="https://issuer.example/lof.pdf",
+        title="Letter of offer",
+        publisher="ACME Ltd",
+        content_type="application/pdf",
+        published_on="2020-05-15",
+        redistribution="internal_only",
+        private=store,
+    )
+    assert record["storage"] == "private"
+    assert not (archive / record["archive_path"]).exists()
+    assert (store / record["archive_path"]).exists()
+    note = ingest_document(
+        archive,
+        b"# review note",
+        document_id="note",
+        url="https://example.org/note",
+        title="Review note",
+        publisher="DS Capital Group",
+        content_type="text/markdown",
+        published_on="2026-12-15",
+        redistribution="public",
+    )
+    cited = fact("f1", "action", ACTION, documents=("lof", "note"), redistribution="internal_only")
+    write_manifest(archive, manifest(cited, documents=[record, note]))
+
+    pending = []
+    monkeypatch.delenv("DSC_EVIDENCE_PRIVATE", raising=False)
+    assert verify_archive(archive, pending) == []  # public CI: not checked, not a problem
+    assert pending == ["lof: private, not checked here"]
+    assert verify_archive(archive, private=store) == []
+    (store / record["archive_path"]).write_bytes(b"tampered")
+    assert "don't match" in verify_archive(archive, private=store)[0]
+    (store / record["archive_path"]).unlink()
+    assert "is missing" in verify_archive(archive, private=store)[0]
+
+    public = dict(record, redistribution="public", document_id="lof2")
+    with pytest.raises(EvidenceError, match="can't be public"):
+        parse_manifest(manifest(documents=[public]))
+
+
+def test_reviewed_rights_terms_are_packaged_with_private_documents_redacted():
+    evidence = load_equity_evidence()
+    terms = {(t.symbol, str(t.ex_date)): t for t in evidence.price_terms()}
+    ril = terms[("NSE:RELIANCE", "2020-05-13")]
+    assert (ril.method, ril.rights_new, ril.rights_held, ril.issue_price) == ("terp", 1, 15, 1257)
+    assert len(terms) >= 17
+    fact = evidence.all_facts["rights_terms_reliance_2020_05_13"]
+    assert fact.approval.approved_by.startswith("Claude")
+    letter = evidence.documents[fact.citations[0].document_id]
+    assert letter.storage == "private" and letter.redistribution == "internal_only"
+    assert all(c.excerpt is None for c in fact.citations)  # internal excerpts never ship
+    # Known only once the letter of offer (dated 2020-05-15) was public.
+    assert fact.source_available_at == pd.Timestamp("2020-05-16", tz="Asia/Kolkata")
+
+
+def test_an_effective_fact_must_cite_a_repo_document_and_public_facts_only_public_ones(tmp_path):
+    archive, store = tmp_path / "dsc-evidences", tmp_path / "private"
+    kwargs = dict(
+        url="https://issuer.example/l.pdf",
+        title="Letter",
+        publisher="ACME Ltd",
+        content_type="application/pdf",
+        published_on="2020-05-15",
+        redistribution="internal_only",
+    )
+    private = ingest_document(archive, b"%PDF private", document_id="p", private=store, **kwargs)
+    only_private = fact("f1", "action", ACTION, documents=("p",), redistribution="internal_only")
+    write_manifest(archive, manifest(only_private, documents=[private]))
+    assert (
+        "cites no document stored in this repository" in verify_archive(archive, private=store)[0]
+    )
+
+    leaky = fact("f2", "action", ACTION, documents=("p",), redistribution="public")
+    with pytest.raises(EvidenceError, match="public fact cites non-public documents"):
+        parse_manifest(manifest(leaky, documents=[private]))
+
+    note = dict(private, document_id="n", redistribution="public", storage="repo")
+    via_method = fact("f3", "action", ACTION, documents=("n",), redistribution="public")
+    via_method["payload"]["methodology_citations"] = [
+        dict(via_method["citations"][0], document_id="p")
+    ]
+    with pytest.raises(EvidenceError, match=r"non-public documents \['p'\]"):
+        parse_manifest(manifest(via_method, documents=[private, note]))
+    via_method["payload"]["methodology_citations"] = [
+        dict(via_method["citations"][0], document_id="nowhere")
+    ]
+    with pytest.raises(EvidenceError):
+        parse_manifest(manifest(via_method, documents=[private, note]))

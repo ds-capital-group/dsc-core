@@ -1,0 +1,35 @@
+# Rights issues: terms review by the data-lake owner
+
+Reviewed 2026-12-15 by Claude, data-lake owner (approval delegated by Devesh Shah on 2026-12-14).
+
+Each row is a rights issue whose price factor the lake applies by the theoretical ex-rights price
+(TERP): factor = (held x P + new x S) / ((held + new) x P), with P the last cum-date close and S the
+issue price. This is SEBI's derivatives adjustment for rights, (P - E) / P with E = (P - S) x A / (A + B).
+Two official documents agree on every row:
+
+1. NSE's corporate-action record (its text and the SHA-256 of the record as stored in the lake), and
+2. the issuer's letter of offer filed with SEBI (SHA-256 of the PDF; kept in the private evidence store).
+
+The ratio, the premium (issue price less face value) and the ex-date (the trading day before the
+record date or on it) match. Each fact is known from 00:00 India time on the day after its letter of
+offer is dated.
+
+| # | Symbol | NSE ex-date | NSE record | NSE record SHA-256 | Ratio new:held | Issue price | Face value | Record date | Letter dated | Letter SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | BHARTIARTL | 2021-09-27 | Rights 1:14 @ Premium Rs 530/- | c01e5d990357eea7dda2961b7f16059de31f708b9d107528d75c53828bdf92f3 | 1:14 | 535 | 5 | 2021-09-28 | 2021-09-22 | 3cf319badf5cb6d763b8a154fed794a52ff50dd082452009af1a117efbc5b22d |
+| 2 | GRASIM | 2024-01-10 | Rights 6:179 @ Premium Rs 1810/- | d1caac4d2c4876180fac313cc020d7017f3e116cc4f347f74b2dac0c5dd23616 | 6:179 | 1812 | 2 | 2024-01-10 | 2024-01-04 | 9125540306ddeb9cf40af03c4e048e0ea27b992b440f942c9e85b1b8edacac18 |
+| 3 | HCC | 2024-03-15 | Rights 13:118 @ Premium Rs 20/- | ae6b1c8792ca9c16ed113b5c1b3e3b242cdd76c2fc24267188f8cfb8d2bd1aae | 13:118 | 21 | 1 | 2024-03-16 | 2024-03-12 | 6149cf2a0977d2ab8413eaefee3dffde7c64c4e1fd0e2ae4a5fc41aa8d3388d0 |
+| 4 | IDEA | 2019-03-29 | Rights 87:38 @ Premium Of Rs 2.50 Per Share | 02845a8f4ba26065eeb67098f1decde0f91e28dd47fdec5471c7c855edba45d8 | 87:38 | 12.5 | 10 | 2019-04-02 | 2019-03-22 | 5157dd14ec207c3db7f7ae1652854e479f9804fd38ab3b1a726dbce777f887bf |
+| 5 | IIFL | 2024-04-23 | Rights 1:9 @ Premium Rs 298/- | cafa4516d59448923166ab51f15ca90fdbc4ec66c6a25de2d05e614dbd9f0a08 | 1:9 | 300 | 2 | 2024-04-23 | 2024-04-17 | ffcaed33b417aefa1132607808693661bbbba69503006e7080e3fc779dd22e85 |
+| 6 | INDHOTEL | 2017-10-04 | Rights 1:5 @ Premium Rs 74/- | 4936a6bade7e4b018bac639e0899a32cba5feec4322efb830282aa817162a5b6 | 1:5 | 75 | 1 | 2017-10-05 | 2017-09-25 | 0b922d01986831e78f6b7d1f2589e521718df3004f333c8d2c7ad2cafc6c2a7b |
+| 7 | INDHOTEL | 2021-11-11 | Rights 1:9 @ Premium Rs 149/- | b7d5366b0a832ee2429c905c4ba224c8b9d562c03ce416a511978b034c12fa4e | 1:9 | 150 | 1 | 2021-11-13 | 2021-11-09 | f35e5d095b559d3bf4919da77893b69e2727abda11a14a12b73ea62246a35403 |
+| 8 | INTELLECT | 2017-07-17 | Rights 5:22 @ Premium Rs 81/- | f26bf5de144764995edb99bf45b42c476d4c9c024103d77711ef3789a8d29a38 | 5:22 | 86 | 5 | n/a | 2017-07-06 | cbdf5ae9e0b9f58675f108a95f1d6104813e8b4978fe46826999a6c1cccbbf34 |
+| 9 | KARURVYSYA | 2017-10-12 | Rights 1:6 @ Premium Rs 74/- | 043aeae35311b7c4750931616fc7604e34ea100a28cd86b8bc6fdf9d70d82eb3 | 1:6 | 76 | 2 | 2017-10-13 | 2017-10-11 | 41bb8d0aaf5d5ab489805bd3f4ed9437b1e9c3227d58f5b1c5c96566f7d0af8a |
+| 10 | M&MFIN | 2020-07-22 | Rights 1:1 @ Premium Rs 48/- | 6888272850fb3bda5fa48a42db58fbb8dbeaf05a37cab122d7e109b9418f5f24 | 1:1 | 50 | 2 | 2020-07-23 | 2020-07-21 | f7eb30342f5f5f91f3e80624b104e13101cff05ad42c75f4aba176c3055d0c14 |
+| 11 | PEL | 2018-01-31 | Rights 1:23 @ Premium Rs 2378/- | 810776d7dbb264c921c9588f4ec22fd52f62332c683258cf31c54ba777cb33e9 | 1:23 | 2380 | 2 | 2018-02-01 | 2018-02-01 | f549b6719007aef142186585d04734cc9c2d6861e88429ab857be5253eaa6aac |
+| 12 | PPLPHARMA | 2023-08-02 | Rights 5:46 @ Premium Rs 71/- | 7e31a93715967ac838fc158ae662580c7c1d73ce139ae1ff4bc9bae3f10fb5c1 | 5:46 | 81 | 10 | 2023-08-02 | 2023-07-27 | 45a32053664410734e9199cda6c0995bb196af930d08ba4a6af2bf11831cf396 |
+| 13 | RELIANCE | 2020-05-13 | Rights 1:15 @ Premium Rs 1247 | 3fc00938135b5f7ec1720d80cc722a6642c7385b78c4183d923ecfbb12b96cfa | 1:15 | 1257 | 10 | 2020-05-14 | 2020-05-15 | 28f2020c48f4dc1ea66b2e0811d49b8382a5b90e6ed20a105b75571fdaae41e6 |
+| 14 | SOUTHBANK | 2024-02-27 | Rights 1:4 @ Premium Rs 21/- | 9dc8415f1140bfdbc96345a12c42adae4e3dece8d459ad764b2ccef39210bd1c | 1:4 | 22 | 1 | 2024-02-27 | 2024-02-21 | b074ea57295ac641273b13cfe74a1b3660883ccc9f16a19e7dff0beb1ae72659 |
+| 15 | TATACONSUM | 2024-07-26 | Rights 1:26 @ Premium Rs 817/- | 69a4b2b04514ca3ee3e817287d451e0ddf6654c63be8bf8ea9ddc71692979338 | 1:26 | 818 | 1 | 2024-07-27 | 2024-07-23 | 0bfd2baeadc39162246fa4944a197bf124ee64b17010d35ff9bcf876e0f458da |
+| 16 | UPL | 2024-11-26 | Rights 1:8 @ Premium Rs 358/- | 5e526d1afb6cc9d682a97c5f05a1488de60fe796806b56f9937dc6d45458c570 | 1:8 | 360 | 2 | 2024-11-26 | 2024-11-20 | 4fd1257149b5ed6748fbbbca53af72c0224de480b489c5ec9e3449accbbc6b9f |
+| 17 | WOCKPHARMA | 2022-03-08 | Rights 3:10@ Premium Rs 220 Per Share | dc91a3cd5eb05eb6f419ebf1fd5bf06ed00052885550995b22e1a4dac2979312 | 3:10 | 225 | 5 | 2022-03-09 | 2022-03-04 | dc3c011ba25cfb7be8aed92a2eb98856745ab60427db846afb84c1e75309f87c |

@@ -1,0 +1,21 @@
+# Rights issues: terms review by the data-lake owner
+
+Reviewed 2026-12-15 by Claude, data-lake owner (approval delegated by Devesh Shah on 2026-12-14).
+
+Each row is a rights issue whose price factor the lake applies by the theoretical ex-rights price
+(TERP): factor = (held x P + new x S) / ((held + new) x P), with P the last cum-date close and S the
+issue price. This is SEBI's derivatives adjustment for rights, (P - E) / P with E = (P - S) x A / (A + B).
+Two official documents agree on every row:
+
+1. NSE's corporate-action record (its text and the SHA-256 of the record as stored in the lake), and
+2. the issuer's letter of offer filed with SEBI (SHA-256 of the PDF; kept in the private evidence store).
+
+The ratio, the premium (issue price less face value) and the ex-date (the trading day before the
+record date or on it) match. Each fact is known from 00:00 India time on the day after its letter of
+offer is dated.
+
+| # | Symbol | NSE ex-date | NSE record | NSE record SHA-256 | Ratio new:held | Issue price | Face value | Record date | Letter dated | Letter SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | ADANIENT | 2025-11-17 | Rights 3:25 @ Premium Rs 1799/- | 5241da9d19907a9f8e0cab707a6218d900263e919971f3480e08a739b4bdb106 | 3:25 | 1800 | 1 | 2025-11-17 | 2025-11-12 | e3cbb0057acef8f95e7c4ebfceba07aacfcdbdb0d7ec6986018af75610de4407 |
+| 2 | HCC | 2018-11-20 | Rights 49:100 @ Premium Rs 9/- | 4901f6317cb83639de177e1fac0993c09a796175ef2ac88f87e747c23e1cf209 | 49:100 | 10 | 1 | 2018-11-22 | 2018-11-21 | 5dd1492becf6fe46372b26071acddd20abc80c00d34e30c1d8c132bcffe9557f |
+| 3 | PNBHOUSING | 2023-04-05 | Rights 29:54@ Premium Rs 265/- | 9d7d537a271bed1259b698c21f5e690a0ee4562d94c95fb253a2a86d9e7aa9d5 | 29:54 | 275 | 10 | 2023-04-05 | 2023-03-29 | 28c10b071e98da8d59abb8af606b4b7b8ff0b189e15e8aaf6dcd75b57503c401 |

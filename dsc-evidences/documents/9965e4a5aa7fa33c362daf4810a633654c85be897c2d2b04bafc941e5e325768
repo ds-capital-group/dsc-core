@@ -1,0 +1,24 @@
+# Rights issues: terms review by the data-lake owner
+
+Reviewed 2026-12-15 by Claude, data-lake owner (approval delegated by Devesh Shah on 2026-12-14).
+
+Each row is a rights issue whose price factor the lake applies by the theoretical ex-rights price
+(TERP): factor = (held x P + new x S) / ((held + new) x P), with P the last cum-date close and S the
+issue price. This is SEBI's derivatives adjustment for rights, (P - E) / P with E = (P - S) x A / (A + B).
+Two official documents agree on every row:
+
+1. NSE's corporate-action record (its text and the SHA-256 of the record as stored in the lake), and
+2. the issuer's letter of offer filed with SEBI (SHA-256 of the PDF; kept in the private evidence store).
+
+The ratio, the premium (issue price less face value) and the ex-date (the trading day before the
+record date or on it) match. Each fact is known from 00:00 India time on the day after its letter of
+offer is dated.
+
+| # | Symbol | NSE ex-date | NSE record | NSE record SHA-256 | Ratio new:held | Issue price | Face value | Record date | Letter dated | Letter SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | ABFRL | 2020-06-30 | Rights 9:77 Partly Paid @ Premium Rs 100/- | 4efa8fa7aad619bc1b8d644c98dcc1cdfc974328fd8b48eeb875d19ef0419465 | 9:77 | 110 | 10 | 2020-07-01 | 2020-06-28 | 99e3b253bceeabf01cb5015a2d75b00857c70e227a10800e74760db769208972 |
+| 2 | BHARTIARTL | 2019-04-23 | Rights 19:67 @ Premium Rs 215 Per Share | 33928fbe2cfa469fe362b324ed12a2557ea83e86677b32bed7c54bb84018351a | 19:67 | 220 | 5 | 2019-04-24 | 2019-04-19 | b17b6828398714257546f23a889c961138a1b9cf721c2eb59fbba442f060767a |
+| 3 | M&MFIN | 2025-05-14 | Rights 1:8 @ Premium Rs 192/- | cd582eecc6d07d6d0f6f9694a04b0b5f12c3ca046805473a9544811cc359e5b4 | 1:8 | 194 | 2 | 2025-05-14 | 2025-05-08 | e0c5555d46a5381252a746c951ba4492a3a93d1f6cb151993c847ea39b60b685 |
+| 4 | PEL | 2019-12-30 | Rights 11:83 @ Premium Rs 1298/- | a4e9f9100c511bb9603cbaeb274bdce46975df28f14613f14873f8ac46f3598f | 11:83 | 1300 | 2 | 2019-12-31 | 2019-12-24 | b003ad19b742bc43279fd53f4d441d0094b52abfe322e9ebc7c7e796faafd000 |
+| 5 | SOUTHBANK | 2017-02-16 | Rights 1:3 @ Premium Rs 13/- Per Share | 0f9aeb33e03a7386e547d07283a2d632ed0d30d17ef604a806b449cd73a96470 | 1:3 | 14 | 1 | 2017-02-17 | 2017-02-20 | 7a60b2f82ed641dbebe6c5f154288a500e0f9fd3ef517093b1eee136e20b0c38 |
+| 6 | SUZLON | 2022-10-03 | Rights 5:21 @ Premium Rs 3/- | ca0399cb7d1e12742a4e601c93eb54c751c7674e2e964167888a59154652bca6 | 5:21 | 5 | 2 | 2022-10-04 | 2022-09-28 | 7bd543be8fff6ecb42ada6d4ee6893015f6063287f98cf058fb31586fe94c1ca |
