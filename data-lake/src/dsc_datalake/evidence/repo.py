@@ -152,7 +152,8 @@ def verify_archive(
 
     A `storage: private` document is checked in the private store when one is given. Without
     one (public CI) it is listed in `pending` as not checked here, never as a problem: its
-    approver verified it against the store before approving.
+    approver verified it against the store before approving. So that CI always checks
+    something, every fact that takes effect must also cite a document stored here.
 
     A missing document is a problem when an approved fact or known gap cites it. Cited only
     by inert records (leads, unapproved, revoked) it is listed in `pending` instead: those
@@ -173,7 +174,12 @@ def verify_archive(
             *(c["document_id"] for c in fact.payload.get("methodology_citations", [])),
         ]
     }
-    problems = []
+    problems = [
+        f"{fact.fact_id}: takes effect but cites no document stored in this repository"
+        for fact in evidence.all_facts.values()
+        if fact.effect != "inert"
+        and all(evidence.documents[c.document_id].storage == "private" for c in fact.citations)
+    ]
     for document in evidence.documents.values():
         root = archive
         if document.storage == "private":

@@ -236,6 +236,7 @@ def test_a_missing_document_fails_verify_once_an_effective_fact_cites_it(tmp_pat
         publisher="NSE",
         content_type="application/pdf",
         published_on="2006-01-17",
+        redistribution="public",
     )
     (archive / record["archive_path"]).unlink()
     lead = fact("f1", "action", ACTION, documents=("notice",), state="lead")
@@ -355,8 +356,19 @@ def test_a_private_document_stays_out_of_the_archive_and_is_checked_in_the_store
     assert record["storage"] == "private"
     assert not (archive / record["archive_path"]).exists()
     assert (store / record["archive_path"]).exists()
-    cited = fact("f1", "action", ACTION, documents=("lof",), redistribution="internal_only")
-    write_manifest(archive, manifest(cited, documents=[record]))
+    note = ingest_document(
+        archive,
+        b"# review note",
+        document_id="note",
+        url="https://example.org/note",
+        title="Review note",
+        publisher="DS Capital Group",
+        content_type="text/markdown",
+        published_on="2026-12-15",
+        redistribution="public",
+    )
+    cited = fact("f1", "action", ACTION, documents=("lof", "note"), redistribution="internal_only")
+    write_manifest(archive, manifest(cited, documents=[record, note]))
 
     pending = []
     monkeypatch.delenv("DSC_EVIDENCE_PRIVATE", raising=False)
@@ -386,3 +398,25 @@ def test_reviewed_rights_terms_are_packaged_with_private_documents_redacted():
     assert all(c.excerpt is None for c in fact.citations)  # internal excerpts never ship
     # Known only once the letter of offer (dated 2020-05-15) was public.
     assert fact.source_available_at == pd.Timestamp("2020-05-16", tz="Asia/Kolkata")
+
+
+def test_an_effective_fact_must_cite_a_repo_document_and_public_facts_only_public_ones(tmp_path):
+    archive, store = tmp_path / "dsc-evidences", tmp_path / "private"
+    kwargs = dict(
+        url="https://issuer.example/l.pdf",
+        title="Letter",
+        publisher="ACME Ltd",
+        content_type="application/pdf",
+        published_on="2020-05-15",
+        redistribution="internal_only",
+    )
+    private = ingest_document(archive, b"%PDF private", document_id="p", private=store, **kwargs)
+    only_private = fact("f1", "action", ACTION, documents=("p",), redistribution="internal_only")
+    write_manifest(archive, manifest(only_private, documents=[private]))
+    assert (
+        "cites no document stored in this repository" in verify_archive(archive, private=store)[0]
+    )
+
+    leaky = fact("f2", "action", ACTION, documents=("p",), redistribution="public")
+    with pytest.raises(EvidenceError, match="public fact cites non-public documents"):
+        parse_manifest(manifest(leaky, documents=[private]))
