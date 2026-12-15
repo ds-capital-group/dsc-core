@@ -1,4 +1,9 @@
-"""Immutable group commits with bounded retention: current plus one previous version."""
+"""Immutable group commits. Every version is kept, so a past moment can be read again.
+
+`_head.json` names the current version, the previous one and the `oldest` whose data is kept;
+each manifest names its parent. Heads written before 0.5.0 have no `oldest`: those lakes had
+dropped everything but the current and previous versions.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +24,7 @@ from dsc_datalake.cache_entry import CacheEntry
 from dsc_datalake.dataset import Dataset
 from dsc_datalake.sources.source import FetchRequest, FetchResult, Source
 from dsc_datalake.storage.folder_names import key_to_folder_name
-from dsc_datalake.storage.storage import Storage
+from dsc_datalake.storage.storage import RUN_INPUTS, Storage
 
 logger = logging.getLogger("dsc_datalake")
 ID = re.compile(r"^[0-9a-f]{32}$")
@@ -59,10 +64,6 @@ def revision_folder(dataset: Dataset, source: Source, key: dict[str, str] | None
     return root if key is None else f"{root}/{key_to_folder_name(key, dataset.key_columns)}"
 
 
-RUN_INPUTS = "_run_inputs"
-"""Folder of the revisions production runs used, kept after normal retention expires them."""
-
-
 class RevisionStore:
     def __init__(self, storage: Storage, clock: Callable[[], datetime]):
         self.storage = storage
@@ -72,21 +73,31 @@ class RevisionStore:
         return self.storage.read_json(f"{folder}/_head.json")
 
     def retained(self, folder: str) -> list[dict]:
+        """Every version whose data is kept, newest first."""
         head = self.head(folder)
         if head is None:
             return []
-        documents = []
-        for revision_id in [head["current"], head.get("previous")]:
-            if revision_id:
-                document = self.storage.read_json(f"{folder}/{revision_id}.json")
-                if document is None:
-                    raise DataIntegrityError(f"Missing committed manifest {revision_id}")
-                if document.get("format_version") != 1:
-                    raise ValueError("Unsupported group manifest format")
-                documents.append(document)
+        oldest = head.get("oldest") or head.get("previous") or head["current"]
+        documents, revision_id = [], head["current"]
+        while revision_id:
+            documents.append(self._manifest(folder, revision_id))
+            if revision_id == oldest:
+                break
+            revision_id = documents[-1]["parent"]
         return documents
 
+    def _manifest(self, folder: str, revision_id: str) -> dict:
+        document = self.storage.read_json(f"{folder}/{revision_id}.json")
+        if document is None:
+            raise DataIntegrityError(f"Missing committed manifest {revision_id}")
+        if document.get("format_version") != 1:
+            raise ValueError("Unsupported group manifest format")
+        return document
+
     def resolve(self, folder: str, *, revision_id=None, as_of=None) -> dict | None:
+        if revision_id is None and as_of is None:
+            head = self.head(folder)
+            return None if head is None else self._manifest(folder, head["current"])
         for document in self.retained(folder):
             if revision_id is not None and document["revision_id"] != revision_id:
                 continue
@@ -99,7 +110,7 @@ class RevisionStore:
                 return document
         if revision_id is not None or as_of is not None:
             raise HistoryUnavailableError(
-                "Requested version is unavailable or expired; only current and previous are retained"
+                "Requested version is unavailable or expired: nothing kept is that version or that old"
             )
         return None
 
@@ -160,9 +171,8 @@ class RevisionStore:
         *,
         receipts=(),
         reason="ingestion",
-        cleanup=True,
     ) -> dict:
-        previous = self.resolve(folder)
+        previous, head = self.resolve(folder), self.head(folder)
         now = timestamp(self.clock())
         if previous is not None:
             now = max(now, timestamp(previous["published_at"]) + timedelta(microseconds=1))
@@ -188,16 +198,11 @@ class RevisionStore:
             {
                 "current": revision_id,
                 "previous": document["parent"],
+                "oldest": revision_id
+                if head is None
+                else head.get("oldest") or head.get("previous") or head["current"],
             },
         )
-        # Cleanup is after the commit; a cleanup failure must not misreport ingestion as failed.
-        try:
-            if cleanup:
-                self.prune(folder)
-        except OSError:
-            logger.warning(
-                "Retention cleanup deferred for %s; retry on next write or prune", folder
-            )
         return document
 
     def stage(
@@ -350,6 +355,21 @@ class RevisionStore:
         return receipt
 
     def prune(self, folder: str) -> None:
+        """Delete every version but the current and previous one, for good.
+
+        Nothing calls this by itself: reads of a past moment need the older versions. The
+        pointer moves first, so an interrupted cleanup never leaves it naming deleted data.
+        """
+        head = self.head(folder)
+        retained = self.retained(folder)[:2]
+        if head is not None:
+            self.storage.write_json(
+                f"{folder}/_head.json", {**head, "oldest": retained[-1]["revision_id"]}
+            )
+        self.sweep(folder)
+
+    def sweep(self, folder: str) -> None:
+        """Delete data and payloads no kept version names, e.g. those of a failed response."""
         retained = self.retained(folder)
         keep_files: dict[str, set[str]] = {}
         keep_receipts = set()

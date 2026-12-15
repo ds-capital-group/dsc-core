@@ -250,16 +250,15 @@ Provider reconciliation and verified rights/coverage are still required before a
 # After fetching the desired keys/range, pin what is stored and read the pin for research.
 pin = lake.snapshot("stock_daily_prices", keys="TCS")
 prices = lake.get_yahoo_prices("TCS", "2024-01-01", "2024-12-31", snapshot_id=pin)
-lake.history("stock_daily_prices", keys="TCS")  # current and previous revisions
+lake.history("stock_daily_prices", keys="TCS")  # every version, newest first
 lake.receipts("stock_daily_prices", keys="TCS")  # provenance and payload availability
 ```
 
 `as_of="2026-10-19T00:00:00+05:30"` selects the retained revision recorded by that time.
 It cannot reconstruct historical provider knowledge from a download obtained later. Yahoo has
 no verified publication timestamps here, so the lake uses its own receipt/commit time.
-Monthly files avoid rewriting unaffected months; only current plus one previous group version
-is kept. Older data and raw payloads are pruned after publication, even when a pin refers to them.
-Receipt/manifest/pin metadata remains for audit. If cleanup is interrupted, retry `lake.prune`.
+For backtests, `lake.at("2025-11-10T20:00:00+05:30")` shows only what was known at that moment.
+Every version is kept until someone calls `lake.prune`; monthly files are shared between versions.
 
 ## Main ideas
 
@@ -340,8 +339,8 @@ flowchart TD
    40%) are logged as warnings and the data is kept.
 
 8. **Historical reads never substitute new data.** Pins and `as_of` reads use retained versions
-   without downloading. Only current and one previous version per source/key/group are retained;
-   older pins fail with `HistoryUnavailableError`. Pins do not extend retention.
+   without downloading. Every version is kept; pins to versions removed with `lake.prune` fail
+   with `HistoryUnavailableError`.
 
 9. **Current security lists never establish missing historical identity coverage.** Only the
    requested observation date is covered. Missing older dates fail; issuer/delisting relationships
@@ -451,7 +450,7 @@ Everything is logged with Python's `logging`, under the logger name `dsc_datalak
     data-2024-01-<id>.parquet           immutable monthly partitions
   stock_corporate_actions/yahoo_finance/NSE%3ARELIANCE/...
   _revisions/<group>/yahoo_finance/NSE%3ARELIANCE/
-    _head.json                        current and previous group commit IDs
+    _head.json                        current, previous and oldest group commit IDs
     <id>.json                         immutable version metadata
     receipts/<id>/receipt.json         provenance, hashes, completeness claim
     receipts/<id>/original.bin         optional original adapter payload
@@ -497,6 +496,14 @@ created for you. Locks are blob leases, so several machines can share one contai
 into an empty container (it refuses a container that already holds one). `root=` or
 `storage=` always wins, even over broken Azure settings.
 See [Storing the lake in Azure Blob Storage](docs/usage.md#storing-the-lake-in-azure-blob-storage).
+
+To fill the lake ahead of time instead of on first read, `scripts/backfill_nse_fo.py` loads
+every FO session's F&O bhavcopy, the contract masters (from 5-Feb-2024), the equity bhavcopies
+and the corporate-action ledgers of every stock that was in F&O during the range, renamed
+stocks under their current symbol (default: the last 10 years, about 25 GB). It prints a size
+estimate when it starts, is resumable, and writes the universe and any failures to
+`backfill-output/`. See [Backfilling years of NSE files](docs/usage.md#backfilling-years-of-nse-files),
+or run `uv run python scripts/backfill_nse_fo.py --help`.
 
 ## The Indian stock datasets
 
@@ -619,6 +626,9 @@ src/dsc_datalake/
 tests/                unit tests, plus live tests marked "live"
 examples/             quickstart, corporate actions, NSE equity prices, F&O contracts, F&O prices,
                       futures rolls, and the live reconciliations
+scripts/              backfill_nse_fo.py: bulk-load years of F&O and equity files;
+                      validate_lake.py: measure every stored session
+                      write_validated.py: write ../validated.md from the measurements
 docs/                 usage guide, implementation notes and nse-replay-audit.md
 .agents/skills/       instructions for AI agents, e.g. keeping the docs up to date
 AGENTS.md             where agents should start

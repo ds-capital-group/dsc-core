@@ -17,3 +17,7 @@ lake-data/
 .env
 .env.*
 !.env.example
+
+# Run files written by scripts/backfill_nse_fo.py
+backfill-output/
+backfill.log

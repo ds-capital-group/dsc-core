@@ -274,7 +274,7 @@ def test_older_observed_securities_survive_removal_and_restart(
     assert restarted.get_security_master("2025-01-10", cache="offline").delisting_date.isna().all()
 
 
-def test_no_knowledge_before_ingestion_and_pins_expire(identity_lake, fake_nse, clock):
+def test_no_knowledge_before_ingestion_and_pruned_pins_expire(identity_lake, fake_nse, clock):
     _, calls, _ = fake_nse
     first = identity_lake.get_security_master()
     pin = identity_lake.snapshot(SECURITY_MASTER)
@@ -288,6 +288,7 @@ def test_no_knowledge_before_ingestion_and_pins_expire(identity_lake, fake_nse, 
         clock.advance(minutes=1)
         identity_lake.get_security_master(cache="refresh")
     count = len(calls)
+    identity_lake.prune(SECURITY_MASTER)
     with pytest.raises(HistoryUnavailableError):
         identity_lake.get_security_master("2025-01-10", snapshot_id=pin)
     assert len(calls) == count

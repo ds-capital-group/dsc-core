@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from importlib.resources import files
 from typing import Any
@@ -217,6 +217,25 @@ class EquityEvidence:
             for f in self.gaps("source_file_gap")
             if f.get("dataset") == dataset
         }
+
+    def known_by(self, moment: pd.Timestamp) -> EquityEvidence:
+        """Only the facts public by `moment`, for reads without lookahead.
+
+        A fact that changes values (an action, terms, an alias) is dropped unless its documents
+        were public by then; one with no known publication time is dropped too. Known gaps
+        and publication rules stay: they only say when or whether NSE published a file.
+        """
+        kept = {
+            kind: tuple(
+                f
+                for f in facts
+                if f.effect != "fact"
+                or kind == "publication_rule"
+                or (f.source_available_at is not None and f.source_available_at <= moment)
+            )
+            for kind, facts in self._by_kind.items()
+        }
+        return replace(self, _by_kind=kept)
 
     def inert(self) -> tuple[Fact, ...]:
         """Leads, unapproved and revoked records: reported, never applied."""

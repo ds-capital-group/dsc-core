@@ -693,7 +693,7 @@ def test_a_multi_session_pin_and_as_of_reproduce_bars_after_corrections(lake, ht
         lake.get_nse_equity_prices("ACME", WEEK[0], WEEK[0], snapshot_id=bhav_pin)
 
 
-def test_pins_expire_after_two_corrections_without_substitution(lake, http, clock):
+def test_pruned_pins_expire_without_substitution(lake, http, clock):
     serve_week(http)
     first = lake.get_nse_equity_prices("ACME", WEEK[0], WEEK[-1])
     pin = lake.snapshot_nse_equity_prices(WEEK[0], WEEK[-1])
@@ -703,6 +703,9 @@ def test_pins_expire_after_two_corrections_without_substitution(lake, http, cloc
         serve_session(http, "2024-07-04", market("2024-07-04", acme=price))
         lake.get_nse_equity_prices("ACME", "2024-07-04", "2024-07-04", cache="refresh")
     calls = len(http.calls)
+    pinned = lake.get_nse_equity_prices("ACME", WEEK[0], WEEK[-1], snapshot_id=pin)
+    assert pinned["close"].tolist() == first["close"].tolist()
+    lake.prune("nse_cm_bhavcopy", "2024-07-04")
     with pytest.raises(HistoryUnavailableError):
         lake.get_nse_equity_prices("ACME", WEEK[0], WEEK[-1], snapshot_id=pin)
     with pytest.raises(HistoryUnavailableError):

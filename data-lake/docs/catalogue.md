@@ -166,9 +166,9 @@ Proposed. Current symbols
 are not stable instrument IDs. `fetched_at` is receipt time, not publication time.
 `Dataset.version` is a schema/semantic compatibility version, not a historical revision ID.
 The library supports response receipts, atomic group manifests, monthly partitions and
-`snapshot_id`/`as_of` reads with current-plus-one-previous retention. Historical knowledge is local
+`snapshot_id`/`as_of` reads with every version kept. Historical knowledge is local
 and conservative; provider publication history, identities, coverage and reconciliation still
-need dataset acceptance. Pins expire when their group revision leaves that two-version window.
+need dataset acceptance. Pins work until their group revision is pruned.
 
 `metadata.schema` lists required fields for proposed datasets, not an implemented typed schema.
 The Yahoo/security-master entries list their actual v1 columns; the linked tickets own stable IDs and timestamp extensions.

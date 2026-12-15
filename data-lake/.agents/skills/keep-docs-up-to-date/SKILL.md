@@ -50,6 +50,8 @@ Go through this list and update whatever your change touched:
 - [ ] **File moved, added or renamed**: the file table in `docs/implementation.md` and the file
       map in the README.
 - [ ] **Something from "Planned next" or "Known limits" is done**: move it into the right section.
+- [ ] **NSE datasets, storage layout or the calls the backfill uses changed**: update
+      `scripts/backfill_nse_fo.py`, its tests and its docs (see `AGENTS.md` for the triggers).
 
 If the change truly affects none of these (a pure refactor, a test-only change), no doc update is
 needed. Say so in your summary to the user.

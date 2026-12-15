@@ -19,7 +19,7 @@ import logging
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -97,6 +97,13 @@ class RefreshStatus:
     convention: str
     started_at: str
     finished_at: str
+    excluded: dict[str, str] = field(default_factory=dict)
+    """Stocks left out of a ready run, and why. The snapshot doesn't hold them."""
+
+    @property
+    def usable_symbols(self) -> list[str]:
+        """The stocks `snapshot_id` holds: what a forecast may use."""
+        return [s for s in self.symbols if s not in self.excluded]
 
 
 def refresh_daily(
@@ -108,11 +115,14 @@ def refresh_daily(
     convention: str = "split_adjusted",
     retry_wait_seconds: float = 30,
     row_count_range: tuple[float, float] = ROW_COUNT_RANGE,
+    max_excluded: int = 0,
 ) -> RefreshStatus:
     """Bring `start` to the latest finished session up to date for `symbols`, and record it.
 
     `alert` gets one line of text per problem. Rerunning is safe: stored files aren't fetched
-    again. Runs take turns on a lock. Only a storage failure, which leaves nothing to record
+    again. `max_excluded` is how many stocks may be left out, by name, when only they have a
+    problem; with more, or when nothing remains, the run isn't ready. Market-wide problems (the
+    calendar, a session file) always block every stock. Runs take turns on a lock. Only a storage failure, which leaves nothing to record
     the run in, is raised, after an alert.
     """
     tickers, first = _tickers(symbols), to_date(start)
@@ -123,6 +133,7 @@ def refresh_daily(
         with storage.lock(RUNS_FOLDER):
             started = lake._clock().isoformat()
             session, problems, notes, unreviewed, pin = None, [], [], [], None
+            excluded: dict[str, str] = {}
             try:
                 sessions = _finished_sessions(lake, first, cache="normal")
                 if not sessions:
@@ -134,11 +145,16 @@ def refresh_daily(
                 problems += _fill_sessions(lake, sessions, retry_wait_seconds)
                 problems += _unusual_row_counts(lake, sessions, row_count_range)
                 if not problems:
-                    found, notes, unreviewed = _check_prices(lake, tickers, sessions, convention)
-                    problems += found
+                    bad, notes, unreviewed = _check_prices(lake, tickers, sessions, convention)
+                    systemic = any(why.startswith(SYSTEMIC) for why in bad.values())
+                    if not systemic and len(bad) <= max_excluded and len(bad) < len(tickers):
+                        excluded = bad
+                    else:
+                        problems += [f"{ticker}: {why}" for ticker, why in bad.items()]
                 if not problems:
+                    usable = [ticker for ticker in tickers if ticker not in excluded]
                     try:
-                        pin = _keep_inputs(lake, tickers, first, session, convention)
+                        pin = _keep_inputs(lake, usable, first, session, convention)
                     except Exception as error:
                         problems.append(f"{session}: inputs couldn't be kept: {_line(error)}")
             status = RefreshStatus(
@@ -153,6 +169,7 @@ def refresh_daily(
                 convention=convention,
                 started_at=started,
                 finished_at=lake._clock().isoformat(),
+                excluded=excluded if not problems else {},
             )
             number = max(_run_numbers(storage), default=0) + 1
             storage.write_json(_run_path(number), asdict(status))
@@ -160,12 +177,19 @@ def refresh_daily(
         alert(f"Daily refresh failed before it could be recorded: {_line(error)}")
         raise
     fresh = [n for n in notes if f" on {session}" in n]
-    _send(alert, [*(f"Daily refresh: {p}" for p in [*problems, *fresh]), *_review_warning(lake)])
+    left_out = [f"{ticker} left out on {session}: {why}" for ticker, why in excluded.items()]
+    lines = [f"Daily refresh: {p}" for p in [*problems, *left_out, *fresh]]
+    _send(alert, [*lines, *_review_warning(lake)])
     return status
 
 
-def require_ready(lake: DataLake, symbols: str | Iterable[str]) -> RefreshStatus:
+def require_ready(
+    lake: DataLake, symbols: str | Iterable[str], *, allow_excluded: bool = False
+) -> RefreshStatus:
     """The ready run a forecast of `symbols` may use now, else NotReadyError.
+
+    A run that left out any of `symbols` is refused, unless `allow_excluded`: the caller then
+    forecasts `usable_symbols` only.
 
     It is the newest run for the latest session that had all of `symbols`. A later run for any
     of them that wasn't ready blocks, until all of `symbols` are refreshed together again.
@@ -180,6 +204,14 @@ def require_ready(lake: DataLake, symbols: str | Iterable[str]) -> RefreshStatus
         raise NotReadyError(f"No refresh of {', '.join(tickers)} is recorded for {session}")
     if not run.ready:
         raise NotReadyError(f"The refresh for {session} isn't ready: {'; '.join(run.problems)}")
+    missing = [ticker for ticker in tickers if ticker in run.excluded]
+    if not set(tickers) <= set(run.symbols):
+        # A newer run of some of them left one out; an older run of all of them doesn't count.
+        why = "; ".join(f"{ticker}: {run.excluded[ticker]}" for ticker in missing)
+        raise NotReadyError(f"A later refresh for {session} left out {why}")
+    if missing and (not allow_excluded or len(missing) == len(tickers)):
+        why = "; ".join(f"{ticker}: {run.excluded[ticker]}" for ticker in missing)
+        raise NotReadyError(f"The refresh for {session} left out {why}")
     return run
 
 
@@ -324,52 +356,95 @@ def _unusual_row_counts(
     return [f"{sessions[-1]}: unusual row count {counts[-1]}; recent sessions have {usual:g}"]
 
 
+SYSTEMIC = "not this stock's fault: "
+"""Prefix of a problem with the storage or the connection, which blocks the whole run: leaving
+the stock out would hide a fault that may hit every stock tomorrow."""
+
+
+def _reason(error: Exception) -> str:
+    causes = [error]
+    if isinstance(error, FetchFailedError):
+        causes += list(error.failures.values())
+    if any(isinstance(c, (OSError, TemporarySourceError, TimeoutError)) for c in causes):
+        return SYSTEMIC + _line(error)
+    return _line(error)
+
+
 def _check_prices(
     lake: DataLake, tickers: list[str], sessions: list[date], convention: str
-) -> tuple[list[str], list[str], list[str]]:
-    """(problems, warnings, stocks with unreviewed coverage), observing each action list."""
+) -> tuple[dict[str, str], list[str], list[str]]:
+    """({stock: problem}, warnings, stocks with unreviewed coverage), observing each action list."""
     first, session = sessions[0], sessions[-1]
+    bad: dict[str, str] = {}
 
     def read(names):
         return lake.get_equity_prices(
             names, first, session, adjust=convention, on_unverified_coverage="flag"
         )
 
-    def read_all():
+    def read_all() -> dict[str, pd.DataFrame]:
+        """One read for all. If it fails or falls short, one per stock, so each is named."""
+        names = [ticker for ticker in tickers if ticker not in bad]
         try:
-            return [read(tickers)], {}
+            joint = read(names)
+            if not joint.attrs["incomplete"]:
+                return dict.fromkeys(names, joint)
         except Exception:
-            # One bad stock fails the joint read, so ask for each to name it.
-            frames, failed = [], {}
-            for ticker in tickers:
-                try:
-                    frames.append(read([ticker]))
-                except Exception as error:
-                    failed[ticker] = _line(error)
-            return frames, failed
+            pass
+        frames = {}
+        for ticker in names:
+            try:
+                frame = read([ticker])
+            except Exception as error:
+                bad[ticker] = _reason(error)
+                continue
+            if frame.attrs["incomplete"]:
+                # Missing history isn't an error for a price read, but a forecast would train
+                # on the rest.
+                bad[ticker] = f"history is incomplete: {'; '.join(frame.attrs['incomplete'])}"
+            else:
+                frames[ticker] = frame
+        return frames
 
-    frames, failed = read_all()
-    listed = {s for f in frames for s in f.attrs["ledger_symbols"]} | set(failed)
+    frames = read_all()
+    listed = {s for f in frames.values() for s in f.attrs["ledger_symbols"]} | set(bad)
     old = _lists_read_too_early(lake, sorted(listed), session)
     if old:
-        try:
-            lake.get_corporate_action_ledger([f"NSE:{s}" for s in old], cache="refresh")
-        except Exception as error:
-            names = ", ".join(old)
-            return [f"{names}: action list can't be read again: {_line(error)}"], [], []
-        frames, failed = read_all()
-    problems = [f"{ticker}: {why}" for ticker, why in failed.items()]
-    # Missing history isn't an error for a price read, but a forecast would train on the rest.
-    problems += [f"history is incomplete: {m}" for f in frames for m in f.attrs["incomplete"]]
-    bars = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        stale = {}
+        for symbol in old:
+            try:
+                lake.get_corporate_action_ledger([f"NSE:{symbol}"], cache="refresh")
+            except Exception as error:
+                reason = _reason(error)
+                stale[symbol] = (
+                    reason
+                    if reason.startswith(SYSTEMIC)
+                    else f"action list can't be read again: {reason}"
+                )
+        bad.clear()
+        frames = read_all()
+        if stale:
+            # A list can belong to a stock's earlier symbol, so ask which lists each one uses.
+            for ticker in list(frames):
+                used = {ticker, *read([ticker]).attrs["ledger_symbols"]} & set(stale)
+                if used:
+                    bad[ticker] = "; ".join(stale[symbol] for symbol in sorted(used))
     notes, unreviewed = [], []
-    for ticker in tickers:
-        if ticker in failed:
+    for ticker, frame in frames.items():
+        if ticker in bad:
             continue
-        mine = bars[bars["query"] == ticker]
+        mine = frame[frame["query"] == ticker]
         if mine.empty or mine["date"].max().date() != session:
-            problems.append(f"{ticker}: no row on {session} (renamed, suspended or untraded)")
+            bad[ticker] = f"no row on {session} (renamed, suspended or untraded)"
             continue
+        reasons = mine["coverage_reason"].dropna().astype(str)
+        known = reasons[reasons.str.startswith(BLOCKING_REASONS)]
+        if mine["continuity_break"].any() or not known.empty:
+            why = known.iloc[0] if not known.empty else "continuity_break"
+            bad[ticker] = f"adjusted prices can't be trusted ({why})"
+            continue
+        if mine["action_coverage"].ne("verified").any():
+            unreviewed.append(ticker)
         began = mine["date"].min().date()
         if began > first:
             notes.append(f"{ticker} on {began}: first row; nothing earlier since {first}")
@@ -377,14 +452,7 @@ def _check_prices(
         for flag, text in NOTED_FLAGS.items():
             days = mine.loc[[flag in f for f in flags], "date"]
             notes += [f"{ticker} on {day.date()}: {text}" for day in days]
-        reasons = mine["coverage_reason"].dropna().astype(str)
-        known = reasons[reasons.str.startswith(BLOCKING_REASONS)]
-        if mine["continuity_break"].any() or not known.empty:
-            why = known.iloc[0] if not known.empty else "continuity_break"
-            problems.append(f"{ticker}: adjusted prices can't be trusted ({why})")
-        elif mine["action_coverage"].ne("verified").any():
-            unreviewed.append(ticker)
-    return problems, notes, unreviewed
+    return bad, notes, unreviewed
 
 
 def _lists_read_too_early(lake: DataLake, symbols: list[str], session: date) -> list[str]:
@@ -412,7 +480,7 @@ def _lists_read_too_early(lake: DataLake, symbols: list[str], session: date) -> 
 def _keep_inputs(
     lake: DataLake, tickers: list[str], first: date, session: date, convention: str
 ) -> str:
-    """Pin what the run used and copy it out of reach of the two-version retention."""
+    """Pin what the run used and copy it out of reach of `prune`."""
     pin = lake.snapshot_adjusted_equity_prices(tickers, first, session, convention=convention)
     parts, waiting = {}, [pin]
     while waiting:
@@ -454,7 +522,9 @@ def _newest_run(
         if run.session != str(session):
             continue
         shared = set(tickers) & set(run.symbols)
-        if shared == set(tickers) or (partial_failures and shared and not run.ready):
+        left_out = shared & set(run.excluded)
+        # A later run that rejected one of these stocks outranks an earlier one that passed it.
+        if shared == set(tickers) or (partial_failures and shared and (not run.ready or left_out)):
             return run
     return None
 

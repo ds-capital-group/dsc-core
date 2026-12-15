@@ -20,6 +20,7 @@ the tooling is `python -m dsc_datalake.evidence.repo` (run from `data-lake/`).
 | --- | --- | --- |
 | Owner | Devesh Shah (@devesh2003) | Accountable for the archive; approves licence basis and redistribution. |
 | Approvers | Devesh Shah (@devesh2003) | Append approval and revocation records. Listed in `.github/CODEOWNERS`. |
+| Delegated approver | Claude, the data-lake owner (delegated by Devesh Shah on 2026-12-14) | Append an approval only when two independent official documents agree (for a missing file: the provider's own 404s plus a second NSE report). Recorded as `approved_by: "Claude (...)"`, never in the owner's name; `owner` stays Devesh Shah. Anything weaker stays unapproved. |
 | Reviewers | Anyone with write access | Ingest documents and append facts as `lead`, `known_gap` or `fact`. |
 
 A fact without an approval record is inert: the library ignores it apart from reporting it.

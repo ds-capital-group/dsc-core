@@ -401,13 +401,15 @@ def test_lake_commit_time_and_nse_publication_time_are_separate(calendar_lake, n
     assert by_day[pd.Timestamp("2024-03-02")] == "unknown"  # notified 14 Feb
 
 
-def test_only_current_and_previous_revisions_are_retained(calendar_lake, nse, clock):
+def test_pruning_leaves_the_current_and_previous_revision(calendar_lake, nse, clock):
     _, calls, _ = nse
     calendar_lake.get_exchange_calendar("2024-01-01", "2024-01-31")
     pin = calendar_lake.snapshot(EXCHANGE_CALENDAR)
     for _ in range(2):
         clock.advance(minutes=1)
         calendar_lake.get_exchange_calendar("2024-01-01", "2024-01-31", cache="refresh")
+    assert len(calendar_lake.history(EXCHANGE_CALENDAR)) == 3
+    calendar_lake.prune(EXCHANGE_CALENDAR)
     assert len(calendar_lake.history(EXCHANGE_CALENDAR)) == 2
     count = len(calls)
     with pytest.raises(HistoryUnavailableError):

@@ -77,6 +77,7 @@ from dsc_datalake.datasets.security_master import (
     resolve_security,
 )
 from dsc_datalake.evidence import EquityEvidence, EvidenceError, load_equity_evidence
+from dsc_datalake.point_in_time import NotPointInTimeError, PointInTimeLake
 from dsc_datalake.registry import RegistryEntry, load_registry
 from dsc_datalake.revisions import DataIntegrityError, HistoryUnavailableError
 from dsc_datalake.settings import AzureSettings, Settings, StorageConfigError
@@ -93,12 +94,20 @@ from dsc_datalake.sources.source import (
     TemporarySourceError,
     UnknownKeyError,
 )
-from dsc_datalake.storage import LocalStorage, Storage, copy_storage
+from dsc_datalake.storage import (
+    LocalStorage,
+    Storage,
+    copy_storage,
+    mirror_storage,
+    verify_lake,
+)
 from dsc_datalake.temporal import SessionEvidenceConflictError, SourceAvailabilityUnknownError
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
+    "PointInTimeLake",
+    "NotPointInTimeError",
     "kalshi_id",
     "KalshiResponse",
     "kalshi_fixture_lake",
@@ -185,6 +194,8 @@ __all__ = [
     "Storage",
     "LocalStorage",
     "copy_storage",
+    "mirror_storage",
+    "verify_lake",
     "Source",
     "SourceError",
     "TemporarySourceError",

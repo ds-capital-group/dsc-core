@@ -45,12 +45,14 @@ flowchart TD
 | `cache.py` | `Cache`: everything about deciding what to fetch, fetching it, checking it and saving it. The heart of the library. |
 | `dataset.py` | `Dataset`: a declarative description of one kind of data. Validates itself in `__post_init__`. |
 | `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate, separate from runtime cache coverage; `unresolved_governance` feeds the `governance_unverified` warning. |
-| `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and current-plus-previous retention; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
+| `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and kept history; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
+| `point_in_time.py` | `DataLake.at(moment)`: the read-only view of the lake at a past moment, and which reads it allows. |
+| `validation.py` | Checks of stored sessions against each other; `scripts/validate_lake.py` runs them over the lake. |
 | `daily_refresh.py` | The production refresh: fills missing sessions, checks them, keeps a ready run's inputs, records runs, and gates forecasts. Schedules nothing. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
-| `storage/` | The `Storage` interface, `LocalStorage`, `AzureBlobStorage` (`azure_blob_storage.py`, optional extra), `copy_storage` (`copy.py`) and key-to-folder-name escaping. |
+| `storage/` | The `Storage` interface, `LocalStorage`, `AzureBlobStorage` (`azure_blob_storage.py`, optional extra), `copy_storage` (`copy.py`), `mirror_storage` and `verify_lake` (`mirror.py`; a backup keeps history the lake pruned, and `verify_lake(copy, against=lake)` also proves nothing is missing) and key-to-folder-name escaping. |
 | `settings.py` | `Settings`, `AzureSettings`, `StorageConfigError` and reading `.env` plus the environment. |
 | `sources/` | The `Source` interface, the error types, retries, and `YahooFinanceSource`. |
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
@@ -102,7 +104,7 @@ For each key, in a thread pool of `max_parallel_fetches` workers (`Cache._for_ea
    fetch and replace everything for that key (see [Rewritten history](#rewritten-history)).
 7. **Save.** Merge kept rows with new rows. Date-range datasets with `append_observations`
    keep earlier rows in the fetched range. Stage changed monthly files, publish one group
-   manifest through the atomic head pointer, then prune to current plus previous.
+   manifest through the atomic head pointer. Nothing older is deleted.
 8. **Read** what's stored and return the rows for `wanted`. Then `DataLake` runs `after_read`.
 
 Only `SourceError`, `DataCheckError` and `CacheMissError` are treated as "this key failed" and
@@ -115,14 +117,14 @@ catching broadly would turn bugs into silently skipped keys.
 the source/key/fetched-together group. One JSON document lists every member's files, coverage,
 dataset version, source settings, partition periods and SHA-256 file hashes. It also references
 the ingestion receipt. A new manifest is written before replacing a single `_head.json` with
-the current and previous revision IDs. Only that pointer publishes the group. An orphan manifest
+the current, previous and oldest kept revision IDs. Only that pointer publishes the group. An orphan manifest
 from interrupted staging is not part of history and cannot be selected by `as_of`.
 
 Current readers resolve one manifest for the whole group. No data files are overwritten. A
-reader racing two commits can lose a version to retention; unlocked live reads retry when the
+reader racing `prune` can lose a version; unlocked live reads retry when the
 head changes. Historical/related reads take no lock either, so they work with a read-only
 credential. `RevisionStore.read_retained` resolves the revision again if one of its files
-disappears: an expired revision then raises `HistoryUnavailableError`, while a file missing from
+disappears: a pruned revision then raises `HistoryUnavailableError`, while a file missing from
 a revision that is still retained raises `DataIntegrityError`. They never silently substitute the latest revision.
 Hash mismatches raise `DataIntegrityError`. Snapshot capture locks all keys in sorted folder-name
 order, then writes one immutable pin referencing their group revisions. It does not copy data.
@@ -143,20 +145,22 @@ writers do not understand the manifest layout and can delete files the new versi
 
 ## Retention and partitioning
 
-Retention is fixed at **current plus exactly one previous group revision per source/key**.
-Every successful fill, refresh and tombstone is a commit. A previous pin has no exemption;
-when its revision falls outside the two-version window, reads raise `HistoryUnavailableError`.
-Snapshot/manifest/receipt metadata is kept for audit, but older data files and raw response
-payloads are pruned after the new head commits. A file referenced by either retained version
-stays; unchanged monthly partitions are shared. Rejected-row diagnostics are separate from
-accepted data versions and follow the existing diagnostic policy.
+**Every group revision is kept.** Every successful fill, refresh and tombstone is a commit, and
+`lake.at()` needs all of them to show what was known at an earlier moment. `_head.json` names the
+`oldest` revision whose data is kept; `RevisionStore.retained` walks the parents from `current` to
+it. Unchanged monthly partitions are shared, so a commit costs only the months it changed.
+Rejected-row diagnostics are separate and follow the existing diagnostic policy.
 
-Pruning runs while the writer holds the source/key lock. It also removes abandoned staging
-files it can discover in known item folders. Metadata from orphan manifests is used only for
-cleanup discovery, never for historical selection. OS cleanup failures after publication log a
-warning without reversing a committed update; the next write or explicit `DataLake.prune`
-retries. Crashes may leave extra physical files temporarily, while the API's readable history
-remains capped at two. There is no background refresh or cleanup scheduler.
+Only an explicit `DataLake.prune` gives versions up. It moves `oldest` to the previous revision
+first and deletes after, so an interruption leaves unreferenced files and never a version that is
+listed but incomplete. Manifests and receipts stay for audit. `RevisionStore.sweep` deletes files
+that no kept revision names; it runs under the key's lock after a failed download and in `prune`.
+Metadata from orphan manifests is used only for that, never for historical selection.
+
+**Heads from before 0.5.0** have no `oldest`. Those lakes deleted everything but current and
+previous, so the chain is read only that far. The first commit by 0.5.0 writes `oldest` and stops
+the loss. An older library writing to the same lake would delete the history again, so upgrade
+every writer before the first 0.5.0 write.
 
 Stage only the months intersecting the changed range. Reuse references and hashes for other
 months; remove affected partition references when a refresh returns no rows for that month.
@@ -169,16 +173,52 @@ the same retention rule. It is a cache removal, not an immediate physical privac
 
 ### The exception: inputs of production runs
 
-A daily refresh makes a new action list every day, so a two-version pin expires within days.
+A production run must stay reproducible even if someone prunes the lake.
 `daily_refresh.py` therefore calls `RevisionStore.archive` for every revision a ready run's pin
 names. It copies the data files, then the manifest, to `_run_inputs/` under their usual paths.
-A read by `revision_id` looks there only after normal retention says the revision has expired;
+A read by `revision_id` looks there only when the revision has been pruned;
 `as_of`, pruning and all other pins are unchanged. Files are immutable and named by a random ID,
 so runs share copies, and the usual SHA-256 check applies. The archive is never pruned.
 
 Runs take one storage lock (`_daily_refresh`) from the first fetch to the record, so numbers
 can't clash. A record is written before alerts are sent: if alerting fails, forecasts still
 block. `require_ready` blocks on anything it can't establish.
+
+## Reads as of a past moment (`point_in_time.py`)
+
+`DataLake.at(moment)` is a small allow-list of reads on a second `DataLake` whose storage is
+`PointInTimeStorage`. Every version is reached through `_head.json`, so that is the one place where
+time is applied: the view answers each head with the newest revision committed by the moment. No
+caller, present or future, can reach a later version by forgetting a parameter. Its clock is the
+moment too, so `known_at`, staleness and "today" follow.
+
+When nothing had been stored by the moment, the oldest kept revision is used and labelled
+`first_download`. If that revision has a parent, the original was deleted (by `prune`, or by a
+library before 0.5.0) and the read raises: showing the later correction would be lookahead. A
+revision adopted from pre-version storage (`legacy_adoption`) raises too, since earlier refreshes
+may have overwritten it. The
+calendar folder is exempt because each of its rows carries its publication time and
+`as_known_at` hides later evidence.
+
+Version selection hides what the lake learned later; it doesn't prove that a row was public. So
+each method also applies a publication rule: sessions from the next India day unless already
+stored, actions from the start of the ex-date or earlier proof, calendar rows by `known_at`.
+**A read without such a rule isn't offered** and raises `NotPointInTimeError`; a test compares the
+allow-list with `DataLake`'s public methods, so a new one is refused until someone decides.
+
+Adjusted prices need no extra rule: the anchor is each stock's last bar in the answer, and only
+events with an ex-date up to the anchor enter a factor.
+
+Two inputs aren't versions of the stored item, so the inner lake limits them itself
+(`_with_storage(horizon=...)`):
+
+- **Renames.** The newest stored rename list may be a later download that names renames which
+  hadn't happened yet. Renames effective after the moment's India date are not followed, so a
+  stock's actions are read under the symbol NSE served them under then. If that list wasn't
+  stored, the adjusted read fails rather than using the later symbol's list.
+- **Reviewed evidence.** `EquityEvidence.known_by(moment)` keeps only facts whose documents were
+  public by the moment, or that have no publication time at all. Known gaps and publication
+  rules stay: they only say whether and when NSE published a file.
 
 ## Receipts and knowledge time
 
@@ -295,6 +335,28 @@ every row belongs to the requested key) plus the dataset's own `checks`.
 
 The line is drawn at "could this be real?". A zero-volume day or a 40% move can be real, so they
 warn. A negative price or a high below the low can't, so they reject.
+
+### Checks of the stored lake and the sign-off (`validation.py`, `validated.md`)
+
+The checks above see one file at a time. `validation.py` compares each stored session with the
+one before it: previous close against the last close, open interest against yesterday's less
+its change, the nearest future against the share, row counts against the usual range, and
+contracts past expiry. `scripts/validate_lake.py` measures every stored session (not a sample)
+into a JSONL file, in parallel processes, and `scripts/write_validated.py` turns that into
+`../validated.md`, the list of data and dates signed off for production.
+
+- A session **fails** when a measure is over its limit in `LIMITS` / `FO_LIMITS`. The limits are
+  set from the full scan: real data on normal days sits well inside them, and a few distressed
+  stocks (JETAIRWAYS, DHFL in 2019) set the futures-to-share limit.
+- **Open interest is judged on its own** (`open_interest_breaks`). NSE's open interest doesn't
+  carry over on a few days, across the whole market, while prices are right, so it's listed as
+  an exception instead of failing the prices. A day after a missing file always shows it.
+- `session_states` labels each calendar session passed, failed, missing or `known_gap` (an
+  approved `source_file_gap` record). An empty file is right on a closed day. `signed_off_range`
+  is the unbroken run ending at the newest session, so an old hole ends the range rather than
+  being quietly skipped; days before it are listed as exceptions, as date ranges.
+- The adjusted-price check reads every stock with an action list split-adjusted over the whole
+  range and lists the ones with continuity breaks, unresolved factors or large unexplained moves.
 
 ## Sources and errors
 
@@ -1192,6 +1254,31 @@ attaches `event`, `dataset`, `key`, `source` and any details as record fields, s
 shipped as JSON later. If you add an event, add it to the lists in [`usage.md`](usage.md#logs)
 and the folder README.
 
+## The backfill script
+
+`scripts/backfill_nse_fo.py` is a client of the public API, not part of the package. It
+calls `get`, `get_exchange_calendar`, `nse_symbol_lineage` and `get_corporate_action_ledger`,
+so every file goes through the same checks, locks, receipts and revisions as any read, and it
+adds no caching rules of its own. What is easy to break:
+
+- **What's stored comes from a storage listing**, never from a read: a key counts as stored
+  when `<dataset>/<source>/<key>/` holds a `data-*.parquet`, and its size adds that folder
+  and `_revisions/<group>/<source>/<key>/`. `blob_sizes` reaches into `LocalStorage.root`
+  and the Azure container and prefix, so a new storage backend or a layout change must update
+  it. See decision 113.
+- **The universe is read from the F&O files themselves** (`fo_sessions_seen.json`), not
+  from a current list: today's list leaves out every stock that has since left F&O. Legacy
+  turnover is in lakh and UDiFF in rupees (`TURNOVER_TO_INR`).
+- **Renames are looked up at each stock's last F&O session in the range**, as
+  `get_equity_prices` looks them up at the last bar. `get_corporate_action_ledger(...,
+  follow_renames=True)` looks after the window's end, which for a window ending yesterday
+  finds no historical rename. Stocks are grouped by that day, so one lookup reads the
+  security master and rename list once for the whole group; a failed lookup keeps the
+  published symbols.
+- **A reviewed provider gap is requested again on every run** (NSE may publish the file
+  later), but its failure is reported apart and doesn't set the exit status. A bad or cut-off
+  file on that day is still a failure, as in `fo_price_coverage`.
+
 ## Tests
 
 - `uv run pytest` runs the unit tests. They never touch the network. `uv run pytest -m live`
@@ -1261,6 +1348,10 @@ and the folder README.
   restores them. It saves the real values in `storage_backends.REAL_STORAGE_SETTINGS` first,
   and only `test_azure_live.py` (`-m live`) uses them, under `<prefix>/_dsc_test/<random>/`,
   deleted afterwards.
+- `test_backfill_nse_fo.py` loads the script by path (`scripts/` isn't a package) and runs
+  `run()` on `fo_lake` over a week of synthetic files: storing, reruns, a lost run file, a
+  failed day, a reviewed gap, `--estimate-only`. The rename and corporate-action steps use
+  small stand-in lakes.
 - Lint and format: `uv run ruff check . && uv run ruff format --check .` (line length 100).
 
 ## Decisions
@@ -1306,9 +1397,7 @@ you make a choice a future reader might otherwise undo.
     Prices/actions stage independently but become visible together. Receipts record original
     adapter responses and explicit completeness claims before validation; only valid responses
     enter a committed manifest.
-14. **Current plus one previous, even for pinned data.** Pins preserve references, not unlimited
-    history. Expiration raises; it never downloads a stand-in. Metadata remains auditable while
-    accepted data and raw payloads outside the two-version window are removed.
+14. **Two versions only (until 0.4.0).** Replaced by decision 132: every version is kept.
 15. **Local knowledge time is conservative.** Historical availability starts at commit/receipt
     time, or a later verified publication time. Legacy adoption cannot reconstruct earlier
     knowledge. Related-read callbacks pin actions to the prices' exact group revisions.
@@ -1359,7 +1448,7 @@ you make a choice a future reader might otherwise undo.
     again. `PARSER_VERSION` and `FACTOR_VERSION` version the interpretation instead.
 27. **Event revisions are facts; dataset revisions are retention.** Corrections and
     withdrawals are derived from every stored observation day in the current revision, so they
-    survive the two-version window. Pins still expire normally.
+    survive even `prune`, which ends pins.
 28. **Observe again only when the window reaches the latest observation.** A full-history
     response makes an older window complete enough for the lake's knowledge; refetching on
     every read would be a hidden daily refresh. Corrections need a later window or
@@ -1757,6 +1846,23 @@ you make a choice a future reader might otherwise undo.
     can't be told from a crash. `unlisted_gaps` marks moves of 25% or more for a person.
 130. **Checks made only to warn never fail a read.** Any error is logged as
     `warning_check_failed`, and the warning says that the check couldn't be made.
+131. **The backfill learns what's stored from a storage listing, not from reads.** Asking
+    `get(..., cache="offline")` would read about 16 GB of F&O files to find out they are
+    there, about as slow as fetching them, and the size estimate needs bytes per key anyway.
+    The price is that the script knows the folder layout; see
+    [The backfill script](#the-backfill-script).
+132. **Every version is kept, and time is applied in one place.** A backtest at 10 November must
+    not see a correction of 20 November, for any dataset. Two versions can't promise that, so
+    nothing is deleted on write. `lake.at()` swaps the storage under the whole library instead of
+    adding a cutoff to each call: a forgotten parameter would be silent lookahead.
+133. **A lost original raises.** Where an older version was deleted, the oldest kept one is known
+    to be a later correction. Returning it with a label would still put it in a backtest.
+134. **`first_download` is labelled, not refused.** Ten years of files were downloaded in October
+    2026, and nothing available shows what NSE changed before that. Refusing them would leave no
+    history at all, so each row says which assumption it rests on.
+135. **One bad stock is excluded by name only when allowed.** `max_excluded` defaults to 0 and
+    `require_ready` refuses a run that left out a requested stock, so no caller loses a stock
+    without asking. The limit also stops a systemic fault from passing as many bad stocks.
 
 ## Pilot preflight
 

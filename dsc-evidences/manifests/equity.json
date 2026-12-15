@@ -8,6 +8,15 @@
       "fact_id": "nse_cm_bhavcopy_publication_auto_signoff",
       "license_basis": "Internal note authored by DS Capital Group; no third-party content",
       "owner": "Devesh Shah"
+    },
+    {
+      "approval_id": "approve_nse_fo_bhavcopy_missing_2021_03_30",
+      "approved_at": "2026-12-15T13:00:00+00:00",
+      "approved_by": "Claude (data-lake owner, approval delegated by Devesh Shah on 2026-12-14)",
+      "fact_digest": "49824cada2c4a471f393cc4e3987aacc76bbcbaf91b0d8e3ef9cf125064c7231",
+      "fact_id": "nse_fo_bhavcopy_missing_2021_03_30",
+      "license_basis": "Statement about NSE's public archive; the cited excerpt stays in the archive (redistribution not assessed)",
+      "owner": "Devesh Shah"
     }
   ],
   "documents": [

@@ -268,7 +268,7 @@ def test_packaged_reliance_records_stay_inert_until_approved():
     assert found.source_manifest_digest == digest_of(json.loads(archive.read_text()))
     assert {f.fact_id for f in found.inert()} >= {"ril_bonus_1997", "nse_cm_closed_2005_07_28"}
     assert not any(found.facts(kind) for kind in ("action", "session", "identity_alias"))
-    assert not found.gaps()
+    assert [g.fact_id for g in found.gaps()] == ["nse_fo_bhavcopy_missing_2021_03_30"]
 
 
 def test_the_packaged_bhavcopy_publication_rule_is_an_auto_signoff():
@@ -285,11 +285,26 @@ def test_clean_url_keeps_ports_and_drops_secrets():
     assert clean_url("https://a:b@host:8443/p?q=1") == "https://host:8443/p"
 
 
-def test_unapproved_2021_03_30_gap_is_redacted_and_inert_in_package():
+def test_the_2021_03_30_gap_is_approved_by_claude_and_its_excerpts_stay_redacted():
     evidence = load_equity_evidence()
     fact_id = "nse_fo_bhavcopy_missing_2021_03_30"
     candidate = evidence.all_facts[fact_id]
-    assert candidate.effect == "inert"
+    assert candidate.effect == "known_gap"
+    assert candidate.approval.approved_by.startswith("Claude")
+    assert candidate.approval.owner == "Devesh Shah"
     assert candidate.citations
     assert all(c.excerpt is None and c.excerpt_sha256 for c in candidate.citations)
-    assert "2021-03-30" not in evidence.source_file_gaps("nse_fo_session_contracts")
+    assert "2021-03-30" in evidence.source_file_gaps("nse_fo_session_contracts")
+
+
+def test_a_backtest_sees_only_facts_public_by_its_moment():
+    from evidence_fixtures import alias, document, manifest
+    from nse_equity_fixtures import make_isin
+
+    record = alias("late_alias", make_isin("INE001A0101"), "ACME", "EQ", "2010-01-01", "2030-12-31")
+    found = parse_manifest(manifest(record, documents=[document(published_on="2024-06-01")]))
+    assert [f.fact_id for f in found.facts("identity_alias")] == ["late_alias"]
+    # Public from 00:00 India time the day after the document's date.
+    assert found.known_by(pd.Timestamp("2024-06-01T23:00+05:30")).facts("identity_alias") == ()
+    later = found.known_by(pd.Timestamp("2024-06-02T00:00+05:30"))
+    assert [f.fact_id for f in later.facts("identity_alias")] == ["late_alias"]

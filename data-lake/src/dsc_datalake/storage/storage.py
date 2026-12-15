@@ -12,10 +12,14 @@ Paths are relative to the storage's root and always use "/" between parts, for e
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from typing import Any
 
 import pyarrow as pa
+
+RUN_INPUTS = "_run_inputs"
+"""Folder of the revisions production runs used, kept after normal retention expires them."""
 
 
 class Storage(ABC):
@@ -52,6 +56,14 @@ class Storage(ABC):
     @abstractmethod
     def list_folders(self, folder: str) -> list[str]:
         """Names of the folders directly inside `folder` (empty if the folder doesn't exist)."""
+
+    def walk_files(self, folder: str = "") -> Iterator[str]:
+        """Every file path under `folder`, at any depth. Object stores can list this in one go,
+        so AzureBlobStorage replaces this folder-by-folder walk."""
+        for name in self.list_files(folder):
+            yield f"{folder}/{name}" if folder else name
+        for name in self.list_folders(folder):
+            yield from self.walk_files(f"{folder}/{name}" if folder else name)
 
     @abstractmethod
     def delete_file(self, path: str) -> None:

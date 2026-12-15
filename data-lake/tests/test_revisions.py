@@ -1,4 +1,4 @@
-"""Reproducible reads, crash publication, receipts and current-plus-previous retention."""
+"""Reproducible reads, crash publication, receipts, kept history and explicit pruning."""
 
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
@@ -55,8 +55,8 @@ def test_pin_and_as_of_reproduce_the_previous_revision(lake, source, clock):
     assert len(lake.history("daily_values", keys="apple")) == 2
 
 
-def test_third_version_expires_old_pin_and_deletes_old_data_and_raw(lake, source, clock):
-    get(lake)
+def test_every_version_stays_readable_until_it_is_pruned(lake, source, clock):
+    first = get(lake)
     oldest_files = set(files(lake)) - {"_key.json"}
     old_receipt = lake.receipts("daily_values", keys="apple")[0]
     oldest_time = clock()
@@ -68,6 +68,10 @@ def test_third_version_expires_old_pin_and_deletes_old_data_and_raw(lake, source
     clock.advance(hours=1)
     source.multiplier = 3
     get(lake, cache="refresh")
+    pd.testing.assert_frame_equal(first, get(lake, snapshot_id=expired))
+    pd.testing.assert_frame_equal(first, get(lake, as_of=oldest_time))
+    assert len(lake.history("daily_values", keys="apple")) == 3
+    lake.prune("daily_values", keys="apple")
     assert not oldest_files.intersection(files(lake))
     assert len([name for name in files(lake) if name.endswith(".parquet")]) == 2
     assert lake.storage.list_files(old_receipt["payload_folder"]) == ["receipt.json"]
@@ -185,6 +189,8 @@ def test_delete_is_a_tombstone_without_destroying_the_previous_pin(lake, clock):
     with pytest.raises(HistoryUnavailableError, match="deleted"):
         get(lake, as_of=deleted_at)
     get(lake)
+    pd.testing.assert_frame_equal(before, get(lake, snapshot_id=pin))
+    lake.prune("daily_values", keys="apple")
     with pytest.raises(HistoryUnavailableError):
         get(lake, snapshot_id=pin)
 
@@ -209,6 +215,8 @@ def test_snapshot_dataset_obeys_same_retention(lake, source, clock):
     pd.testing.assert_frame_equal(before, lake.get("fruit_prices", as_of=time))
     clock.advance(hours=1)
     lake.refresh("fruit_prices")
+    pd.testing.assert_frame_equal(before, lake.get("fruit_prices", as_of=time))
+    lake.prune("fruit_prices")
     with pytest.raises(HistoryUnavailableError):
         lake.get("fruit_prices", snapshot_id=pin)
 
@@ -225,7 +233,7 @@ def test_multikey_snapshot_never_fetches_and_contains_partners(lake, source):
     )
     assert len(result) == 10
     assert len(source.calls) == 2
-    assert lake.snapshot_info(pin)["retention"] == "current_plus_one_previous"
+    assert lake.snapshot_info(pin)["retention"] == "all_versions"
 
 
 def test_concurrent_reads_and_refresh_keep_a_complete_group(lake, source):
@@ -243,7 +251,7 @@ def test_concurrent_reads_and_refresh_keep_a_complete_group(lake, source):
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(work, range(8)))
     assert all(len(result) == 5 for result in results)
-    assert len(lake.history("paired_values", keys="apple")) == 2
+    assert len(lake.history("paired_values", keys="apple")) == 5  # one fetch, four refreshes
 
 
 def test_as_of_skip_handles_keys_without_recorded_history(lake, source, clock):
@@ -332,6 +340,12 @@ def test_legacy_cache_is_adopted_without_refetch_and_not_backdated(lake, source,
     with pytest.raises(HistoryUnavailableError):
         get(lake, as_of=clock() - timedelta(minutes=30))
     assert len(source.calls) == 1
+    # Nor does a backtest take the adopted data as the original download.
+    from dsc_datalake.point_in_time import PointInTimeStorage
+
+    past = PointInTimeStorage(lake.storage, clock() - timedelta(minutes=30))
+    with pytest.raises(HistoryUnavailableError):
+        past.read_json(f"{folder}/_head.json")
 
 
 def test_missing_file_in_a_retained_pin_is_integrity_failure(lake):
@@ -397,6 +411,43 @@ def test_composite_instrument_keys_keep_independent_retention(make_lake, source,
         clock.advance(hours=1)
         source.multiplier = factor
         read("A", cache="refresh")
+    lake.prune("contracts", keys={"instrument_id": "A", "venue": "NSE"})
     with pytest.raises(HistoryUnavailableError):
         read("A", snapshot_id=pin)
     pd.testing.assert_frame_equal(before_b, read("B", snapshot_id=pin))
+
+
+def test_a_failed_fetch_never_costs_an_older_version(lake, source, clock):
+    first, first_time = get(lake), clock()
+    for multiplier in (2, 3):
+        clock.advance(hours=1)
+        source.multiplier = multiplier
+        get(lake, cache="refresh")
+    fetch = source.fetch
+    source.fetch = lambda request: FetchResult(fetch(request).tables, complete=False)
+    with pytest.raises(FetchFailedError):
+        get(lake, cache="refresh")
+    pd.testing.assert_frame_equal(first, get(lake, as_of=first_time))
+
+
+def test_a_lake_that_dropped_versions_before_0_5_says_so_and_keeps_the_rest(lake, source, clock):
+    """Heads written before 0.5.0 name no `oldest`, and their older data is already deleted."""
+    get(lake)
+    lost = clock()
+    clock.advance(hours=1)
+    source.multiplier = 2
+    second, second_time = get(lake, cache="refresh"), clock()
+    clock.advance(hours=1)
+    source.multiplier = 3
+    get(lake, cache="refresh")
+    lake.prune("daily_values", keys="apple")
+    path = f"{revision_folder(DAILY_VALUES, source, {'item': 'apple'})}/_head.json"
+    head = lake.storage.read_json(path)
+    lake.storage.write_json(path, {k: head[k] for k in ("current", "previous")})
+    clock.advance(hours=1)
+    source.multiplier = 4
+    get(lake, cache="refresh")
+    pd.testing.assert_frame_equal(second, get(lake, as_of=second_time))
+    assert len(lake.history("daily_values", keys="apple")) == 3
+    with pytest.raises(HistoryUnavailableError):
+        get(lake, as_of=lost)
