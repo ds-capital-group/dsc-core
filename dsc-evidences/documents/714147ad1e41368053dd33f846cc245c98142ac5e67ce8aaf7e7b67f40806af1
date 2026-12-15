@@ -1,0 +1,21 @@
+# Rights issues: terms review by the data-lake owner
+
+Reviewed 2026-12-15 by Claude, data-lake owner (approval delegated by Devesh Shah on 2026-12-14).
+
+Each row is a rights issue whose price factor the lake applies by the theoretical ex-rights price
+(TERP): factor = (held x P + new x S) / ((held + new) x P), with P the last cum-date close and S the
+issue price. This is SEBI's derivatives adjustment for rights, (P - E) / P with E = (P - S) x A / (A + B).
+Two official documents agree on every row:
+
+1. NSE's corporate-action record (its text and the SHA-256 of the record as stored in the lake), and
+2. the issuer's letter of offer filed with SEBI (SHA-256 of the PDF; kept in the private evidence store).
+
+The ratio, the premium (issue price less face value) and the ex-date (the trading day before the
+record date or on it) match. Each fact is known from 00:00 India time on the day after its letter of
+offer is dated.
+
+| # | Symbol | NSE ex-date | NSE record | NSE record SHA-256 | Ratio new:held | Issue price | Face value | Record date | Letter dated | Letter SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | TATASTEEL | 2018-01-31 | Rights - 4:25 Fully Paid Up Shares @ Premium Rs 500/- Per Share / 2:25 Partly Paid Up Shares @ Premium Rs 605/- Per Share | ce78804e30dc410cd8dad0bf0d01dfb731a67eae92450f6139e4b7708f531cf6 | 6:25 | 545 | 10 | 2018-02-01 | 2018-01-22 | a3a86553f4c146f06d304a3c4eafce524a817590f31d02c9693e2db17b014627 |
+
+TATASTEEL 2018 offered two parts together: 4 fully paid shares per 25 held at ₹510 and 2 partly paid shares per 25 held at ₹615 (letter of offer page 40; NSE's record lists both). The row records them as one issue of 6 per 25 held at the weighted price (4 x 510 + 2 x 615) / 6 = ₹545. The TERP is the same either way: (25P + 4 x 510 + 2 x 615) / 31 = (25P + 6 x 545) / 31. As for every partly paid issue, the full issue price is used, not the amount paid on application.
