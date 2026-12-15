@@ -2365,6 +2365,10 @@ an offline restart and a pinned read. `examples/nse_fo_rolls_reconciliation.py` 
 ([ownership and permitted use](catalogue.md#ownership-and-permitted-use)); DSC-75 must settle
 the rights first. The library never runs it by itself.
 
+To run it from a scheduler with alerts, use `python -m dsc_datalake.daily_job refresh` and its
+`watch`; [the operations runbook](operations.md) has the settings, the schedule and when each
+alert fires.
+
 ```python
 from dsc_datalake import DataLake
 from dsc_datalake.daily_refresh import check_refresh_ran, refresh_daily, require_ready

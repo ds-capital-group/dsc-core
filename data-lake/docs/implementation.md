@@ -47,6 +47,7 @@ flowchart TD
 | `registry.py`, `catalogue.json` | Onboarding metadata and structural acceptance gate, separate from runtime cache coverage; `unresolved_governance` feeds the `governance_unverified` warning. |
 | `revisions.py` | Group manifests, raw response receipts, hash verification, monthly partition staging and kept history; `IncompatibleVersionError` for a retained revision stored under another dataset version. |
 | `point_in_time.py` | `DataLake.at(moment)`: the read-only view of the lake at a past moment, and which reads it allows. |
+| `daily_job.py` | What a scheduler runs: `refresh` (retries quietly until 07:30, alerts once per line) and `watch` (from another machine, read-only). See `docs/operations.md`. |
 | `validation.py` | Checks of stored sessions against each other; `scripts/validate_lake.py` runs them over the lake. |
 | `daily_refresh.py` | The production refresh: fills missing sessions, checks them, keeps a ready run's inputs, records runs, and gates forecasts. Schedules nothing. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
