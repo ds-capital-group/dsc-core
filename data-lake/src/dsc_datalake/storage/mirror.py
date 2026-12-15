@@ -59,8 +59,10 @@ def mirror_storage(source: Storage, target: Storage, *, workers: int = 16) -> Mi
     `source` is written to meanwhile. Nothing is ever deleted from `target`: a deletion in the
     lake, by mistake or by retention, doesn't reach the backup.
 
-    `target` must be a backup of the same lake and have no writer of its own; its pointers are
-    replaced. Run `verify_lake(target)` afterwards.
+    `target` must be a backup of the same lake and have no writer of its own; its pointers follow
+    the source's, except that a backup never forgets history it already holds: when the lake
+    has pruned (or an old writer has dropped `oldest`), the backup keeps pointing at its older
+    versions. Run `verify_lake(target, against=source)` afterwards.
     """
     result = MirrorResult()
     paths = []
@@ -100,9 +102,15 @@ def mirror_storage(source: Storage, target: Storage, *, workers: int = 16) -> Mi
             result.unchanged += not copied
 
         def point(head: str) -> bool:
-            if head in present and target.read_bytes(head) == pointers[head]:
-                return False
-            target.write_bytes(head, pointers[head])
+            data = pointers[head]
+            if head in present:
+                old = target.read_bytes(head)
+                kept = _keep_older_history(target, head, json.loads(old), json.loads(data))
+                if kept is not None:
+                    data = (json.dumps(kept, indent=2) + "\n").encode()
+                if old == data:
+                    return False
+            target.write_bytes(head, data)
             return True
 
         for copied in pool.map(point, heads):
@@ -119,13 +127,23 @@ def mirror_storage(source: Storage, target: Storage, *, workers: int = 16) -> Mi
     return result
 
 
-def verify_lake(storage: Storage, *, workers: int = 16) -> LakeVerification:
-    """Read every file that a kept version (not only the current one) or a kept production run names, and check its hash.
+def verify_lake(
+    storage: Storage, *, against: Storage | None = None, workers: int = 16
+) -> LakeVerification:
+    """Read every file that a kept version (not only the current one) or a kept production run
+    names, and check its hash. With `against` (the lake it copies), also check that the copy
+    has every item the lake has, so a copy cut short can't pass.
 
     Reports every problem instead of stopping at the first. Only reads. The restricted Kalshi
     subtree is left out, and so are files that no kept version names.
     """
     result = LakeVerification()
+    if against is not None:
+        mine = set(storage.walk_files())
+        for path in _lake_files(against):
+            if path.rsplit("/", 1)[-1] == HEAD and not is_kalshi_restricted(path):
+                if path not in mine:
+                    result.problems.append(f"{path}: in the lake but not in the copy")
     wanted: dict[str, str | None] = {}
     manifests = []
     for path in _lake_files(storage):
@@ -181,6 +199,21 @@ def verify_lake(storage: Storage, *, workers: int = 16) -> LakeVerification:
                 result.problems.append(problem)
     result.unhashed = sum(expected is None for expected in wanted.values())
     return result
+
+
+def _keep_older_history(target: Storage, head: str, old: dict, new: dict) -> dict | None:
+    """`new` with the backup's older `oldest`, if the source moved it forward; else None."""
+    folder = head.rsplit("/", 1)[0]
+    mine = old.get("oldest") or old.get("previous") or old["current"]
+    theirs = new.get("oldest") or new.get("previous") or new["current"]
+    chain, revision = [], new["current"]
+    while revision and revision not in chain:
+        chain.append(revision)
+        document = target.read_json(f"{folder}/{revision}.json")
+        revision = document.get("parent") if document else None
+    if mine in chain and theirs in chain and chain.index(mine) > chain.index(theirs):
+        return {**new, "oldest": mine}
+    return None
 
 
 def _revisions_of(head: bytes) -> list[str]:

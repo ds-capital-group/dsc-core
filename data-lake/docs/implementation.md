@@ -52,7 +52,7 @@ flowchart TD
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
 | `checks.py` | Column type enforcement, plus error and warning checks. |
-| `storage/` | The `Storage` interface, `LocalStorage`, `AzureBlobStorage` (`azure_blob_storage.py`, optional extra), `copy_storage` (`copy.py`), `mirror_storage` and `verify_lake` (`mirror.py`) and key-to-folder-name escaping. |
+| `storage/` | The `Storage` interface, `LocalStorage`, `AzureBlobStorage` (`azure_blob_storage.py`, optional extra), `copy_storage` (`copy.py`), `mirror_storage` and `verify_lake` (`mirror.py`; a backup keeps history the lake pruned, and `verify_lake(copy, against=lake)` also proves nothing is missing) and key-to-folder-name escaping. |
 | `settings.py` | `Settings`, `AzureSettings`, `StorageConfigError` and reading `.env` plus the environment. |
 | `sources/` | The `Source` interface, the error types, retries, and `YahooFinanceSource`. |
 | `datasets/` | The built-in Indian stock datasets and the dividend adjustment. |
@@ -194,7 +194,9 @@ moment too, so `known_at`, staleness and "today" follow.
 
 When nothing had been stored by the moment, the oldest kept revision is used and labelled
 `first_download`. If that revision has a parent, the original was deleted (by `prune`, or by a
-library before 0.5.0) and the read raises: showing the later correction would be lookahead. The
+library before 0.5.0) and the read raises: showing the later correction would be lookahead. A
+revision adopted from pre-version storage (`legacy_adoption`) raises too, since earlier refreshes
+may have overwritten it. The
 calendar folder is exempt because each of its rows carries its publication time and
 `as_known_at` hides later evidence.
 
@@ -206,6 +208,17 @@ allow-list with `DataLake`'s public methods, so a new one is refused until someo
 
 Adjusted prices need no extra rule: the anchor is each stock's last bar in the answer, and only
 events with an ex-date up to the anchor enter a factor.
+
+Two inputs aren't versions of the stored item, so the inner lake limits them itself
+(`_with_storage(horizon=...)`):
+
+- **Renames.** The newest stored rename list may be a later download that names renames which
+  hadn't happened yet. Renames effective after the moment's India date are not followed, so a
+  stock's actions are read under the symbol NSE served them under then. If that list wasn't
+  stored, the adjusted read fails rather than using the later symbol's list.
+- **Reviewed evidence.** `EquityEvidence.known_by(moment)` keeps only facts whose documents were
+  public by the moment, or that have no publication time at all. Known gaps and publication
+  rules stay: they only say whether and when NSE published a file.
 
 ## Receipts and knowledge time
 

@@ -940,8 +940,13 @@ class Cache:
     def _cleanup_failed(self, dataset, source, key):
         try:
             self.revisions.sweep(revision_folder(dataset, source, key))
-        except OSError:
-            logger.warning("Failed-response payload cleanup deferred; retry lake.prune")
+        except (OSError, DataIntegrityError) as error:
+            # Never let cleanup hide the fetch's own error; a damaged old version is found by
+            # verify_lake, not here.
+            logger.warning(
+                "Failed-response payload cleanup deferred (%s); retry lake.prune", error,
+                extra={"event": "cleanup_deferred"},
+            )  # fmt: skip
 
     def _adopt_legacy(self, group, source, key, items) -> None:
         folder = revision_folder(group[0], source, key)

@@ -324,6 +324,8 @@ class DataLake:
         )
         self._clock = clock or _utc_now
         self._equity_evidence = equity_evidence
+        self._horizon: date | None = None
+        """Set by `at()`: renames effective after this India date are not followed."""
         self._cache = Cache(self.storage, settings, self._clock, self._session_close)
         self._datasets: dict[str, tuple[Dataset, Source]] = {}
         self._warned: set[tuple] = set()
@@ -342,15 +344,21 @@ class DataLake:
         """
         return PointInTimeLake(self, moment)
 
-    def _with_storage(self, storage: Storage, clock: Callable[[], datetime]) -> DataLake:
-        """This lake's datasets and evidence, read through another storage and clock."""
+    def _with_storage(
+        self, storage: Storage, clock: Callable[[], datetime], *, horizon=None
+    ) -> DataLake:
+        """This lake's datasets and evidence, read through another storage and clock. With a
+        `horizon` (a moment), evidence and renames are limited to what was public by then."""
+        evidence = self.equity_evidence
         other = DataLake(
             settings=self.settings,
             storage=storage,
             clock=clock,
             add_built_in_datasets=False,
-            equity_evidence=self._equity_evidence,
+            equity_evidence=evidence.known_by(horizon) if horizon is not None else evidence,
         )
+        if horizon is not None:
+            other._horizon = horizon.tz_convert(INDIA).date()
         other._datasets = dict(self._datasets)
         return other
 
@@ -3937,7 +3945,11 @@ class DataLake:
                 context["changes"] = self._latest_observation(
                     NSE_SYMBOL_CHANGES, cache=cache, as_of=as_of
                 )
-            hops = rename_chain(context["changes"], ticker, on=on)
+            changes = context["changes"]
+            if self._horizon is not None:  # a rename announced later wasn't known yet
+                effective = pd.to_datetime(changes["effective_date"]).dt.date
+                changes = changes[effective <= self._horizon]
+            hops = rename_chain(changes, ticker, on=on)
             if not hops:
                 rows.append(base | {"status": NOT_RENAMED, "ledger_symbol": f"NSE:{ticker}"})
                 continue

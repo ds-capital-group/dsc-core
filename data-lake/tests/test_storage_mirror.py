@@ -64,7 +64,22 @@ def test_a_rerun_brings_new_versions_and_never_deletes(source, target, clock):
     assert before <= set(target.walk_files())
     assert not before <= set(source.walk_files())  # the lake itself pruned the oldest version
     pd.testing.assert_frame_equal(apples(lake_on(target, clock), cache="offline"), newest)
-    assert verify_lake(target).ok
+    found = verify_lake(target, against=source)
+    # The backup still reaches the version the lake pruned, so reads of that time still work.
+    assert found.ok and found.versions == 3 and verify_lake(source).versions == 2
+
+
+def test_a_copy_cut_short_doesnt_pass_against_the_lake(source, target, clock):
+    lake = lake_on(source, clock)
+    apples(lake)
+    lake.get("daily_values", keys="banana", start="2025-01-01", end="2025-01-05")
+    mirror_storage(source, target)
+    assert verify_lake(target, against=source).ok
+    heads = sorted(p for p in target.walk_files() if p.endswith("_head.json"))
+    assert len(heads) >= 2
+    target.delete_file(heads[-1])
+    assert verify_lake(target).ok  # consistent on its own
+    assert not verify_lake(target, against=source).ok
 
 
 def test_an_interrupted_mirror_never_shows_a_half_copied_version(source, target, clock):

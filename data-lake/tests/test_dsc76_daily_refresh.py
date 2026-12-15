@@ -511,6 +511,34 @@ def test_a_market_wide_problem_blocks_whatever_is_allowed(job, failure):
     assert not status.ready and status.excluded == {} and job.blocked()
 
 
+def test_a_later_run_that_left_a_stock_out_outranks_an_earlier_pass(job):
+    assert job.run(TUE).ready
+    serve_actions(job.http, "ACME", record("Demerger", "25-Feb-2025", isin=ACME))
+    job.at(HOLIDAY, 9)
+    job.listing[FILLERS[0][0]] = [{"series": "EQ", "isin": FILLERS[0][1]}]
+    serve_actions(job.http, FILLERS[0][0])
+    later = refresh(job, ["ACME", FILLERS[0][0]], max_excluded=1)
+    assert later.ready and list(later.excluded) == ["ACME"]
+    contract = api()
+    for allow in (False, True):
+        with pytest.raises(contract.NotReadyError, match="left out ACME"):
+            contract.require_ready(job.lake(), SYMBOLS, allow_excluded=allow)
+    contract.require_ready(job.lake(), ["BETA"])
+
+
+def test_a_storage_or_connection_fault_is_never_blamed_on_one_stock():
+    from dsc_datalake import daily_refresh as module
+    from dsc_datalake.cache import FetchFailedError
+    from dsc_datalake.sources.source import TemporarySourceError
+
+    for error in (
+        OSError("connection reset"),
+        FetchFailedError("x", {"NSE:ACME": TemporarySourceError("NSE answered 429")}),
+    ):
+        assert module._reason(error).startswith(module.SYSTEMIC)
+    assert not module._reason(ValueError("demerger")).startswith(module.SYSTEMIC)
+
+
 def test_too_many_bad_stocks_block_the_run(job):
     demerger = {
         s: record("Demerger", "25-Feb-2025", isin=i) for s, i in [("ACME", ACME), ("BETA", BETA)]

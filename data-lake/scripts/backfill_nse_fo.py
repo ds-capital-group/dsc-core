@@ -158,7 +158,8 @@ def blob_sizes(storage, folder: str) -> Iterator[tuple[str, int]]:
 
 
 def take_inventory(storage, target: Target) -> None:
-    """Fill `target.stored` with every key that has a data file, and the bytes each key uses
+    """Fill `target.stored` with every key that has a committed version and a data file, and the
+    bytes each key uses
     (its data partition plus its revision folder: manifests, receipt tables, original file)."""
     if target.revisions_group is None:
         for group in storage.list_folders(REVISIONS):
@@ -172,11 +173,19 @@ def take_inventory(storage, target: Target) -> None:
         sizes[key] += size
         if name.startswith("data-") and name.endswith(".parquet"):
             has_data.add(key)
+    committed = None
     if target.revisions_group:
+        committed = set()
         folder = f"{REVISIONS}/{target.revisions_group}/{target.source}"
         for path, size in blob_sizes(storage, folder):
-            sizes[path.partition("/")[0]] += size
-    target.stored = {key: sizes[key] for key in has_data}
+            key, _, name = path.partition("/")
+            sizes[key] += size
+            if name == "_head.json":
+                committed.add(key)
+    # A data file without a committed version is left from a stopped run (Ctrl+C between the
+    # write and the commit): fetch that key again.
+    stored = has_data if committed is None else has_data & committed
+    target.stored = {key: sizes[key] for key in stored}
 
 
 # ----- Planning -----

@@ -295,3 +295,16 @@ def test_the_2021_03_30_gap_is_approved_by_claude_and_its_excerpts_stay_redacted
     assert candidate.citations
     assert all(c.excerpt is None and c.excerpt_sha256 for c in candidate.citations)
     assert "2021-03-30" in evidence.source_file_gaps("nse_fo_session_contracts")
+
+
+def test_a_backtest_sees_only_facts_public_by_its_moment():
+    from evidence_fixtures import alias, document, manifest
+    from nse_equity_fixtures import make_isin
+
+    record = alias("late_alias", make_isin("INE001A0101"), "ACME", "EQ", "2010-01-01", "2030-12-31")
+    found = parse_manifest(manifest(record, documents=[document(published_on="2024-06-01")]))
+    assert [f.fact_id for f in found.facts("identity_alias")] == ["late_alias"]
+    # Public from 00:00 India time the day after the document's date.
+    assert found.known_by(pd.Timestamp("2024-06-01T23:00+05:30")).facts("identity_alias") == ()
+    later = found.known_by(pd.Timestamp("2024-06-02T00:00+05:30"))
+    assert [f.fact_id for f in later.facts("identity_alias")] == ["late_alias"]

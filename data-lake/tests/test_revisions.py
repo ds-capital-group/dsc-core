@@ -340,6 +340,12 @@ def test_legacy_cache_is_adopted_without_refetch_and_not_backdated(lake, source,
     with pytest.raises(HistoryUnavailableError):
         get(lake, as_of=clock() - timedelta(minutes=30))
     assert len(source.calls) == 1
+    # Nor does a backtest take the adopted data as the original download.
+    from dsc_datalake.point_in_time import PointInTimeStorage
+
+    past = PointInTimeStorage(lake.storage, clock() - timedelta(minutes=30))
+    with pytest.raises(HistoryUnavailableError):
+        past.read_json(f"{folder}/_head.json")
 
 
 def test_missing_file_in_a_retained_pin_is_integrity_failure(lake):

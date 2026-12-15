@@ -354,3 +354,21 @@ def test_an_unknown_renamed_symbol_names_its_current_symbol(make, http):
     lake.get_symbol_changes()
     with pytest.raises(FetchFailedError, match=r"OLDCO -> MIDCO \(2024-07-08\) -> NEWCO"):
         lake.get_corporate_action_ledger("NSE:OLDCO")
+
+
+def test_a_backtest_before_a_rename_never_follows_it(make, http):
+    serve_market(http)
+    serve_actions(http)
+    lake = make()
+    now = lake.get_equity_prices(
+        "OLDCO", "2024-07-03", "2024-07-05", adjust="split_adjusted", on_unverified_coverage="flag"
+    )
+    assert now.attrs["ledger_symbols"] == ["NEWCO"]
+    # On 6-Jul nobody knew OLDCO would become MIDCO (8-Jul) and NEWCO (14-Oct), so NEWCO's list,
+    # downloaded later, isn't used; the list NSE served under OLDCO then was never stored.
+    past = lake.at("2024-07-06T20:00+05:30")
+    with pytest.raises(CacheMissError, match="NSE:OLDCO"):
+        past.get_equity_prices(
+            "OLDCO", "2024-07-03", "2024-07-05", adjust="split_adjusted",
+            on_unverified_coverage="flag",
+        )  # fmt: skip

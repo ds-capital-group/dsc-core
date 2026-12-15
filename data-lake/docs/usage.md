@@ -2400,7 +2400,9 @@ are left out instead of blocking the rest. Each is alerted and listed with its r
 `run.excluded`. The first two kinds of problem above concern the whole market and always block (an
 action list that can't be read concerns only its stock). `require_ready` refuses a run that left
 out a stock you ask for, unless you pass `allow_excluded=True`; then forecast only
-`run.usable_symbols`, which is what the snapshot holds.
+`run.usable_symbols`, which is what the snapshot holds. A later run that left one of your stocks
+out outranks an earlier run that passed it. A storage or connection fault met while checking one
+stock (a reset connection, NSE throttling) is never blamed on that stock: it blocks the run.
 
 `run.warnings` lists what doesn't block: overnight moves of 25% or more with no listed corporate
 action (see "Possible missed splits and bonuses" above), first sessions after days without a

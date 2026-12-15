@@ -94,6 +94,16 @@ def test_a_run_stores_every_file_and_writes_the_universe(lake, http, tmp_path, c
     assert "Check: F&O bars" in printed and "read back offline: 5 rows" in printed
 
 
+def test_a_data_file_left_by_a_stopped_run_is_fetched_again(lake, http, tmp_path):
+    run(lake, options(tmp_path))
+    target = backfill.make_targets()[0]
+    backfill.take_inventory(lake.storage, target)
+    folder = f"{backfill.REVISIONS}/{target.revisions_group}/{target.source}/{WEEK[0]}"
+    lake.storage.delete_file(f"{folder}/_head.json")  # as if stopped before the commit
+    backfill.take_inventory(lake.storage, target)
+    assert sorted(target.stored) == WEEK[1:]
+
+
 def test_a_rerun_downloads_nothing_and_rebuilds_the_universe_from_its_own_file(
     lake, http, tmp_path
 ):

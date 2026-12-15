@@ -146,7 +146,8 @@ def refresh_daily(
                 problems += _unusual_row_counts(lake, sessions, row_count_range)
                 if not problems:
                     bad, notes, unreviewed = _check_prices(lake, tickers, sessions, convention)
-                    if len(bad) <= max_excluded and len(bad) < len(tickers):
+                    systemic = any(why.startswith(SYSTEMIC) for why in bad.values())
+                    if not systemic and len(bad) <= max_excluded and len(bad) < len(tickers):
                         excluded = bad
                     else:
                         problems += [f"{ticker}: {why}" for ticker, why in bad.items()]
@@ -204,6 +205,10 @@ def require_ready(
     if not run.ready:
         raise NotReadyError(f"The refresh for {session} isn't ready: {'; '.join(run.problems)}")
     missing = [ticker for ticker in tickers if ticker in run.excluded]
+    if not set(tickers) <= set(run.symbols):
+        # A newer run of some of them left one out; an older run of all of them doesn't count.
+        why = "; ".join(f"{ticker}: {run.excluded[ticker]}" for ticker in missing)
+        raise NotReadyError(f"A later refresh for {session} left out {why}")
     if missing and (not allow_excluded or len(missing) == len(tickers)):
         why = "; ".join(f"{ticker}: {run.excluded[ticker]}" for ticker in missing)
         raise NotReadyError(f"The refresh for {session} left out {why}")
@@ -351,6 +356,20 @@ def _unusual_row_counts(
     return [f"{sessions[-1]}: unusual row count {counts[-1]}; recent sessions have {usual:g}"]
 
 
+SYSTEMIC = "not this stock's fault: "
+"""Prefix of a problem with the storage or the connection, which blocks the whole run: leaving
+the stock out would hide a fault that may hit every stock tomorrow."""
+
+
+def _reason(error: Exception) -> str:
+    causes = [error]
+    if isinstance(error, FetchFailedError):
+        causes += list(error.failures.values())
+    if any(isinstance(c, (OSError, TemporarySourceError, TimeoutError)) for c in causes):
+        return SYSTEMIC + _line(error)
+    return _line(error)
+
+
 def _check_prices(
     lake: DataLake, tickers: list[str], sessions: list[date], convention: str
 ) -> tuple[dict[str, str], list[str], list[str]]:
@@ -377,7 +396,7 @@ def _check_prices(
             try:
                 frame = read([ticker])
             except Exception as error:
-                bad[ticker] = _line(error)
+                bad[ticker] = _reason(error)
                 continue
             if frame.attrs["incomplete"]:
                 # Missing history isn't an error for a price read, but a forecast would train
@@ -396,7 +415,12 @@ def _check_prices(
             try:
                 lake.get_corporate_action_ledger([f"NSE:{symbol}"], cache="refresh")
             except Exception as error:
-                stale[symbol] = f"action list can't be read again: {_line(error)}"
+                reason = _reason(error)
+                stale[symbol] = (
+                    reason
+                    if reason.startswith(SYSTEMIC)
+                    else f"action list can't be read again: {reason}"
+                )
         bad.clear()
         frames = read_all()
         if stale:
@@ -498,7 +522,9 @@ def _newest_run(
         if run.session != str(session):
             continue
         shared = set(tickers) & set(run.symbols)
-        if shared == set(tickers) or (partial_failures and shared and not run.ready):
+        left_out = shared & set(run.excluded)
+        # A later run that rejected one of these stocks outranks an earlier one that passed it.
+        if shared == set(tickers) or (partial_failures and shared and (not run.ready or left_out)):
             return run
     return None
 

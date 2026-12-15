@@ -85,7 +85,12 @@ class PointInTimeStorage(Storage):
             versions = self._versions.retained(folder)
             past = [v for v in versions if timestamp(v["published_at"]) <= self._moment]
             chosen = past[0] if past else (versions[-1] if versions else None)
-            lost = chosen is not None and not past and chosen["parent"] is not None
+            # A version adopted from storage older than versions may carry overwritten data.
+            lost = (
+                chosen is not None
+                and not past
+                and (chosen["parent"] is not None or chosen.get("reason") == "legacy_adoption")
+            )
             if lost and folder not in self._self_dated:
                 raise HistoryUnavailableError(
                     f"{folder}: the version of {self._moment.isoformat()} was deleted; the oldest "
@@ -155,7 +160,9 @@ class PointInTimeLake:
             self.moment.to_pydatetime(),
             self_dated=[revision_folder(*lake._find(EXCHANGE_CALENDAR), {})],
         )
-        self._lake = lake._with_storage(self._storage, lambda: self.moment.to_pydatetime())
+        self._lake = lake._with_storage(
+            self._storage, lambda: self.moment.to_pydatetime(), horizon=self.moment
+        )
 
     def __repr__(self) -> str:
         return f"PointInTimeLake({self.moment.tz_convert(INDIA).isoformat()})"
