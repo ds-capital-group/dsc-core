@@ -564,7 +564,8 @@ def test_an_action_list_read_before_the_session_ended_is_read_again(job):
     job.lake().get_corporate_action_ledger(SYMBOLS)
     serve_actions(job.http, "ACME", record("Demerger", "25-Feb-2025", isin=ACME))
     status = job.run(TUE)
-    assert not status.ready and any("ACME" in p and "demerger" in p for p in status.problems)
+    assert not status.ready
+    assert any("ACME" in p and "unresolved_factor:2025-02-25" in p for p in status.problems)
 
 
 def test_history_under_an_old_symbol_is_not_ready(job):
@@ -783,3 +784,27 @@ def test_only_a_stock_whose_history_falls_short_is_read_again_alone(job, monkeyp
     assert reads[1] == (["DELISTED"], ["DELISTED"])  # and only it is read again
     assert all(names not in (["ACME"], ["BETA"]) for names, _ in reads[1:])
     assert list(status.excluded) == ["DELISTED"] and status.usable_symbols == SYMBOLS
+
+
+def test_a_stock_whose_read_fails_is_found_by_halving_not_one_by_one(job, monkeypatch):
+    """A failing joint read is split in half until the failing stock is alone."""
+    job.at(TUE)
+    many = [*SYMBOLS, *(symbol for symbol, _ in FILLERS[:14])]  # 16 stocks that all trade
+    for symbol, isin in FILLERS[:14]:
+        job.listing[symbol] = [{"series": "EQ", "isin": isin}]
+        serve_actions(job.http, symbol)
+    reads = []
+    original = DataLake.get_equity_prices
+
+    def failing(self, identifiers, *args, **kwargs):
+        names = sorted(identifiers)
+        reads.append(names)
+        if "BETA" in names:
+            raise ValueError("BETA can't be read")
+        return original(self, identifiers, *args, **kwargs)
+
+    monkeypatch.setattr(DataLake, "get_equity_prices", failing)
+    status = refresh(job, many, max_excluded=len(many))
+    assert list(status.excluded) == ["BETA"] and "BETA can't be read" in status.excluded["BETA"]
+    price_checks = [names for names in reads if len(names) > 1 or names == ["BETA"]]
+    assert len(price_checks) <= 1 + 2 * 4  # halving 16 stocks; one per stock would be 17

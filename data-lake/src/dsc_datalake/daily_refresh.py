@@ -378,41 +378,65 @@ def _check_prices(
     bad: dict[str, str] = {}
 
     def read(names):
+        # Flag, not raise: one stock's unresolved event or identity would fail the read for
+        # all. Flagged rows carry a blocking coverage_reason or continuity_break, checked below.
         return lake.get_equity_prices(
-            names, first, session, adjust=convention, on_unverified_coverage="flag"
+            names,
+            first,
+            session,
+            adjust=convention,
+            on_unverified_coverage="flag",
+            on_unresolved="flag",
         )
 
     def read_all() -> dict[str, pd.DataFrame]:
-        """One read for all. Stocks it names as falling short are read again one by one, so
-        each gets its own message; if it fails, or falls short without naming whom, all are.
-        Reading one by one re-reads every session file per stock, so it is kept to the few."""
-        names = [ticker for ticker in tickers if ticker not in bad]
-        retry = names
-        try:
-            joint = read(names)
-            short = set(joint.attrs.get("incomplete_queries", ()))
-            if not joint.attrs["incomplete"]:
-                return dict.fromkeys(names, joint)
-            if short:
-                # Every incomplete message names its stock: keep the joint read for the rest.
-                retry = [ticker for ticker in names if ticker in short]
-        except Exception:
-            joint = None
-        frames = (
-            {} if retry is names else dict.fromkeys([t for t in names if t not in retry], joint)
-        )
-        for ticker in retry:
+        """Read every stock not yet bad, naming each one that fails or falls short.
+
+        Each read loads every session file, so a read per stock costs as much as one per stock
+        times the number of stocks. One read covers them all; if it fails, the stocks are split
+        in half and each half read again, down to the stocks that fail on their own. Stocks a
+        read names as falling short are read alone, so each gets its own message.
+        """
+        frames: dict[str, pd.DataFrame] = {}
+
+        def settle(group: list[str]) -> None:
             try:
-                frame = read([ticker])
+                joint = read(group)
             except Exception as error:
-                bad[ticker] = _reason(error)
-                continue
-            if frame.attrs["incomplete"]:
-                # Missing history isn't an error for a price read, but a forecast would train
-                # on the rest.
-                bad[ticker] = f"history is incomplete: {'; '.join(frame.attrs['incomplete'])}"
-            else:
-                frames[ticker] = frame
+                if len(group) == 1:
+                    bad[group[0]] = _reason(error)
+                    return
+                logger.warning(
+                    "price check of %d stocks failed, splitting: %s", len(group), _line(error)
+                )
+                half = len(group) // 2
+                settle(group[:half])
+                settle(group[half:])
+                return
+            incomplete = joint.attrs["incomplete"]
+            if len(group) == 1:
+                if incomplete:
+                    # Missing history isn't an error for a price read, but a forecast would
+                    # train on the rest.
+                    bad[group[0]] = f"history is incomplete: {'; '.join(incomplete)}"
+                else:
+                    frames[group[0]] = joint
+                return
+            short = set(joint.attrs.get("incomplete_queries", ()))
+            if incomplete and not short:  # can't tell whose: split
+                half = len(group) // 2
+                settle(group[:half])
+                settle(group[half:])
+                return
+            for ticker in group:
+                if ticker in short:
+                    settle([ticker])
+                else:
+                    frames[ticker] = joint
+
+        names = [ticker for ticker in tickers if ticker not in bad]
+        if names:
+            settle(names)
         return frames
 
     frames = read_all()
