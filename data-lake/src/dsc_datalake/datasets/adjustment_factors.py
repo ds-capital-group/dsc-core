@@ -54,7 +54,7 @@ from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.security_master import clean_isin, listing_id, security_id
 from dsc_datalake.temporal import SourceAvailabilityUnknownError, known_by, latest
 
-FACTOR_VERSION = "factors-4"
+FACTOR_VERSION = "factors-5"
 """Version of the factor methodology. Independent of PARSER_VERSION and dataset versions.
 4: require a finite positive reference; observed factors also bind references to each action."""
 

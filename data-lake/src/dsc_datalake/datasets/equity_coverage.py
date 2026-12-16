@@ -42,7 +42,7 @@ from dsc_datalake.datasets.nse_equity_prices import (
 from dsc_datalake.datasets.price_jumps import UNEXPLAINED_PRICE_JUMP
 from dsc_datalake.temporal import latest
 
-COVERAGE_VERSION = "coverage-3"
+COVERAGE_VERSION = "coverage-4"
 """Version of the coverage rules. Pins record it."""
 
 ACTION_LIST_UNAVAILABLE = "action_list_unavailable"
