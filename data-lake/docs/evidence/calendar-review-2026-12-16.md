@@ -25,11 +25,8 @@ No late holiday, cancelled holiday, closure or live weekend session in either se
 Saturday sessions in the window were all mock trading. No 2027 holiday list was published by
 16 Dec 2026.
 
-## Still to do before merging
+## Hashes
 
-The review read these four circulars through the web without a byte-exact copy, so their
-`sha256` is `None` in `nse_calendar_evidence.py`. Download each from
-`https://nsearchives.nseindia.com/content/circulars/`, check the timings above against the
-file, and fill in the hash: `CMTR76941.pdf`, `FAOP76940.pdf`, `CMTR77754.pdf`,
-`FAOP77753.pdf`. `test_every_reviewed_special_session_and_late_holiday_has_a_hash` fails until
-the two Muhurat hashes are set.
+The review read the four circulars through the web. Their SHA-256 values were then taken from
+the files downloaded from `https://nsearchives.nseindia.com/content/circulars/`, with the
+timings above checked against each file, and are recorded in `nse_calendar_evidence.py`.
