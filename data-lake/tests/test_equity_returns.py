@@ -174,3 +174,11 @@ def test_the_two_reads_must_hold_the_same_bars():
     _, frames = returns(raw, [])
     with pytest.raises(ValueError, match="same bars"):
         cash_total_returns(frames["total_return"], frames["split_adjusted"].iloc[:1], by="symbol")
+
+
+def test_inputs_with_different_share_factors_are_refused():
+    raw = prices("NSE:ACME", [("2025-01-07", 200.0, 1), ("2025-01-08", 99.0, 2)])
+    _, with_bonus = returns(raw, [record("Bonus 1:1", "08-Jan-2025")])
+    _, without = returns(raw, [])
+    with pytest.raises(ValueError, match="outside"):
+        cash_total_returns(without["total_return"], with_bonus["split_adjusted"], by="symbol")

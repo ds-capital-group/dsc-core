@@ -215,8 +215,9 @@ r.pivot(index="date", columns="query", values="total_return")
 
 - `total_return = price_return + dividend_yield`.
 - `price_return` is the price move on the pre-event share basis: splits, bonuses, rights and reviewed demergers are taken into account, so a 1:5 split day isn't −80%.
-- `dividend_yield` is the cash going ex that day over the close it was set against: (P_t + D) / P_{t−1} − 1 on a dividend day, CRSP's convention. `adjust="total_return"` prices instead reinvest the dividend at P − D, which differs by about `dividend_yield × return` on dividend days only.
-- **No lookahead:** a return depends only on its own session's events, so later events never change it. `known_at` replays the read as the lake knew it then.
+- `dividend_yield` is the cash going ex that day over the close it was set against, so on a dividend day `total_return` is (P_t + D) / P_{t−1} − 1, CRSP's convention. `adjust="total_return"` prices instead reinvest the dividend at P − D, which differs by about `dividend_yield × return` on dividend days only.
+- **No lookahead from later events:** a return depends only on events going ex since the previous row, so later events never change it. To see only what was known at a past moment, pass `known_at` with `replay="assume_original"`, as for adjusted prices.
+- **One read:** both conventions come from one read of each stock's actions and one factor table, so they can't disagree.
 - **Missing returns:** the first row of each query has none (widen `start` by one session), and nor does a row across a `continuity_break`.
 - **Flags:** `action_coverage`, `coverage_reason` and `quality_flags` work as in `get_equity_prices`. The other options are the same too.
 

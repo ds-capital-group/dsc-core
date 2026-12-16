@@ -1240,6 +1240,7 @@ class DataLake:
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
+        _split_factors: bool = False,
     ) -> pd.DataFrame:
         """Canonical NSE daily equity prices: one row per (query, date), optionally adjusted.
 
@@ -1374,6 +1375,7 @@ class DataLake:
                     renames=pinned_renames,
                     lineage_rows=lineage_rows,
                     rename_context=rename_context,
+                    split_factors=_split_factors,
                 )
                 parts.append(adjusted)
                 used |= ids
@@ -1509,6 +1511,7 @@ class DataLake:
         renames=None,
         lineage_rows=None,
         rename_context=None,
+        split_factors=False,
     ) -> tuple[pd.DataFrame, str | None, set[str]]:
         """Adjust one query's bars and label each row's coverage. Returns (rows, symbol, facts).
 
@@ -1602,6 +1605,26 @@ class DataLake:
             anchor_date=anchor_day,
             convention=adjust,
         )
+        if split_factors:
+            # The same factor table without its dividends: the split-adjusted convention,
+            # from the same ledger read, for get_equity_returns.
+            no_cash = factors.assign(
+                convention="split_adjusted",
+                in_convention=factors["in_convention"]
+                & ~factors["entitlement_type"].eq("cash_dividend"),
+            )
+            split = adjust_prices(
+                prices,
+                no_cash,
+                price_basis="raw",
+                convention="split_adjusted",
+                anchor=anchor_day,
+                on_unresolved=on_unresolved,
+            )
+            out["split_price_factor"] = split["price_factor"].to_numpy()
+            out["split_continuity_break"] = split["continuity_break"].to_numpy()
+            if unidentified.any():
+                out.loc[unidentified, "split_price_factor"] = float("nan")
         if unidentified.any():
             out.loc[unidentified, ADJUSTED_COLUMNS[:5]] = float("nan")
             out.loc[unidentified, "continuity_break"] = True
@@ -1653,27 +1676,38 @@ class DataLake:
         `datasets/equity_returns.py` for the formulas and how they relate to
         `get_equity_prices(adjust="total_return")`.
 
-        Each return depends only on its own session's events, so it never changes when later
-        events arrive, and `known_at` replays it exactly as the lake knew it then. The first row
-        of each query has no return (widen `start` by a session to get one), and so does a row
-        across a `continuity_break` (an unresolved event or an unlinked ISIN change).
-        The other options work as in `get_equity_prices`.
+        Both conventions come from one read of each stock's actions and one factor table, so
+        they can't disagree. A return uses only the factors of events going ex between the
+        previous row and its own; later events never change it. Which factors were known at a
+        past moment is `known_at`'s job, as in `get_equity_prices` (adjusted reads replay with
+        `replay="assume_original"`). The first row of each query has no return (widen `start`
+        by a session to get one), and nor does a row on a `continuity_break` (an unresolved
+        event or an unlinked ISIN change). `action_coverage` and `coverage_reason` describe the
+        read's whole span, as in `get_equity_prices`. The other options work as there.
         """
-        options = dict(
+        total = self.get_equity_prices(
+            identifiers,
+            start,
+            end,
+            adjust="total_return",
             by=by,
             series_priority=series_priority,
             known_at=known_at,
             replay=replay,
-            reviewed_terms=tuple(reviewed_terms),
+            reviewed_terms=reviewed_terms,
             on_unresolved=on_unresolved,
             on_unverified_coverage=on_unverified_coverage,
             cache=cache,
             on_error=on_error,
+            _split_factors=True,
         )
-        total = self.get_equity_prices(identifiers, start, end, adjust="total_return", **options)
-        split = self.get_equity_prices(identifiers, start, end, adjust="split_adjusted", **options)
-        if not total[["query", "date"]].equals(split[["query", "date"]]):
-            raise RuntimeError("the two adjusted reads returned different bars; retry the read")
+        if "split_price_factor" not in total.columns:  # no adjusted rows at all
+            total = total.assign(split_price_factor=float("nan"), split_continuity_break=True)
+        split = total.assign(
+            price_factor=total["split_price_factor"],
+            adj_close=total["close"] * total["split_price_factor"],
+            continuity_break=total["split_continuity_break"],
+        )
         out = cash_total_returns(total, split, by="query")
         keep = [
             c
@@ -1689,12 +1723,14 @@ class DataLake:
                 "action_coverage",
                 "coverage_reason",
                 "quality_flags",
-                "factor_available_at",
             ]
             if c in out.columns
         ]
         result = out[keep].reset_index(drop=True)
-        result.attrs.update(total.attrs)
+        result.attrs.update(
+            {k: v for k, v in total.attrs.items() if k not in ("dsc_frame", "adjust")},
+            dsc_frame="equity_returns",
+        )
         return result
 
     def snapshot_adjusted_equity_prices(

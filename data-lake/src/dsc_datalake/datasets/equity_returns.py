@@ -17,7 +17,7 @@ The lake's back-adjusted `total_return` series instead reinvests the cash at P_r
 
 Both inputs are rows of `get_equity_prices` (or `adjust_prices`) for the same bars: one in the `total_return` convention, one in `split_adjusted`. `split_adjusted` holds every non-cash factor and `total_return` adds every cash dividend, so their day factors differ by exactly the dividends.
 
-Day factors come from consecutive rows' chained `price_factor`, so the anchor cancels. Each return uses only the factors of its own session, which are public before that session opens; later events can't change it.
+Day factors come from consecutive rows' chained `price_factor`, so the anchor cancels. A return uses only the factors of events going ex after the previous row and up to its own (a weekend or holiday ex-date lands on the next session's return), so later events can't change it. Two dividend days inside one data gap combine as y1 + y2 - y1*y2, a negligible cross term.
 """
 
 from __future__ import annotations
@@ -31,9 +31,11 @@ RETURN_COLUMNS = ["total_return", "price_return", "dividend_yield"]
 def cash_total_returns(total: pd.DataFrame, split: pd.DataFrame, *, by: str) -> pd.DataFrame:
     """`total` with RETURN_COLUMNS added, one row per bar, grouped by column `by`.
 
-    A query's first row has no return. So does a row whose bar, or the bar before it, isn't on
-    a continuous adjusted basis (`continuity_break`, or a missing adjusted close): a return
-    across such a boundary would mix two securities or an unresolved event.
+    A query's first row has no return. Nor does a row on a `continuity_break` (the first row on
+    a new basis after an unresolved event or identity change), or a row whose adjusted close,
+    or the one before it, is missing (an unidentified bar): such a return would mix two
+    securities or an unresolved event. A dividend yield outside [0, 1) means the two inputs
+    disagree, and raises.
     """
     keys = [by, "date"]
     if not total[keys].equals(split[keys]):
@@ -66,6 +68,12 @@ def cash_total_returns(total: pd.DataFrame, split: pd.DataFrame, *, by: str) -> 
             & np.isfinite(tr_close[:-1])
         )
         dividend = np.where(np.abs(dividend) < 1e-12, 0.0, dividend)
+        odd = valid & ~((dividend >= 0) & (dividend < 1))
+        if odd.any():
+            raise ValueError(
+                f"dividend yield {dividend[odd][0]!r} outside [0, 1): the total-return and "
+                "split-adjusted inputs don't hold the same non-dividend factors"
+            )
         later = index[1:]
         out.loc[later, "price_return"] = np.where(valid, price, np.nan)
         out.loc[later, "dividend_yield"] = np.where(valid, dividend, np.nan)
