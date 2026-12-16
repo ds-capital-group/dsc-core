@@ -41,13 +41,12 @@ An event with ex-date *t* has a price factor *f*. Every raw price strictly befor
 - On a dividend day they differ only at second order. A − B ≈ −(D/P)·r_t: a 2% dividend on a ±3% day shifts the return by about 0.06%.
 - Splits, bonuses and rights give the same result in both.
 
-**Decision proposed for sign-off:**
-- A becomes the lake's canonical total return, a new `get_equity_returns`.
-  - It is the return a holder actually earned.
-  - It needs no anchor, so it can't leak later events into earlier returns.
-  - It uses only the ex-date's own events, which are public before that day.
-- B stays available for adjusted price levels, for charts and indicators.
-- QA proves A and B agree within the second-order bound on every event day, and exactly on every other day.
+**Decision (agreed by Devesh on 2026-12-16):**
+- A is the lake's official total return, `get_equity_returns` (#33). It is what a holder earned.
+- B stays available for adjusted price levels (charts, indicators).
+- QA proves A and B agree within the second-order bound on every dividend day, and exactly on every other day.
+
+Lookahead is not what separates A from B. In both, a day's return depends only on that day's own events, so later events never change past returns. The lookahead risk is in back-adjusted **levels**: the level for a past date changes when a later event arrives, so features built on levels (moving averages, price thresholds) must be read through `lake.at(d)`. Section 2 tests this.
 
 ### 1.3 Intraday (no intraday data in the lake yet)
 
@@ -65,7 +64,7 @@ The rules for when intraday bars arrive:
 | Leak | Guard in the lake | Test |
 | --- | --- | --- |
 | Using an event before it was public | every factor carries `factor_available_at`; `lake.at(d)` / `known_at` drop factors not yet public | for every event, a read at `known_at` = availability − 1 second has no factor; at availability + 1 second it has |
-| Back-adjusted levels anchored today, used in a past backtest | form A returns have no anchor; form B is reproducible only through `lake.at(d)` | for 50 random (stock, *d*) pairs, form A returns up to *d* from today's lake equal those from `lake.at(d)`, exactly |
+| Back-adjusted levels anchored today, used in a past backtest (returns are not affected; levels are) | levels read through `lake.at(d)` reproduce what was known at *d* | for 50 random (stock, *d*) pairs: returns up to *d* from today's lake equal those from `lake.at(d)` exactly, and levels from `lake.at(d)` contain no factor that became public after *d* |
 | A later correction (a revised dividend or ratio) seen early | immutable revisions plus observed replay | replay the stored ledger at each revision time; the factor follows the revision that existed then |
 | Terms dated after the ex-date (some rights letters) | `terms_not_yet_public` until the letter's date | already tested for RELIANCE 2020 and PEL 2018; extend to every such fact |
 | Survivorship (only today's listed stocks) | security master by date | a universe read at a past date includes stocks since delisted |
@@ -126,7 +125,7 @@ Signed off in `validated.md` with the date, the code commit, the lake snapshot a
 
 ## 6. Order of work
 
-1. Form A (`get_equity_returns`) and layers 1–2: code and tests.
+1. Form A (`get_equity_returns`, #33) and layers 1–2: code and tests.
 2. Golden set and exchange cross-check (layers 3–4). The strike-based cross-check also supplies the demerger factors that are still pending.
 3. Market-wide scans and lookahead and identity tests on real data (layers 5 and 7), on the VM after the live refresh.
 4. External sanity check (layer 6).
