@@ -1135,7 +1135,7 @@ but is a settlement holiday; 21-Oct-2025 had a Muhurat session but no settlement
 13:45-14:45) are open rows. From 3-Aug-2026 the CM close is 15:35 (closing auction for
 derivative-eligible stocks) and the FO close is 15:40. Dates before 18-Oct-2010 have no hours rule.
 
-**What is unknown.** Circulars were reviewed for 2019-01-01 to 2026-10-19. Outside that window,
+**What is unknown.** Circulars were reviewed for 2019-01-01 to 2026-12-16. Outside that window,
 weekends, Muhurat days and holiday-list rows that describe a session are `unknown`, and
 weekday hours carry `hours_basis="standard_rule_unreviewed"`. Known 2011-2018 extended sessions
 have no hours. Unplanned outages without a circular are not captured. Years before 2011 have
@@ -2704,7 +2704,7 @@ lake won't ask for those days again.
   margin or delivery). Continuous series and PnL cover index futures only (stock adjustments:
   DSC-43); session counts in 2015-2018 are conservative (DSC-42); open-interest rolls before
   2024 fall back to the expiry rule. See [the rolls section](#nse-futures-roll-maps-and-continuous-series).
-- The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2019-01-01 to 2026-10-19; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
+- The exchange calendar covers NSE CM and FO only. Exceptions are reviewed for 2019-01-01 to 2026-12-16; other years leave weekends and special sessions unknown, so their late sessions fall back to the fixed 18:30 price cutoff.
 - Data for small companies can be patchy. The warnings point it out but can't fix it.
 - Azure storage signs in with a connection string, account key or SAS token only (no managed
   identity or `az login` yet), and has no local read cache, so every stored file read is a

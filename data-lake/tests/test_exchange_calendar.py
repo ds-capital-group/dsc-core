@@ -21,6 +21,7 @@ from dsc_datalake import (
     daily_completeness,
     next_session,
 )
+from dsc_datalake import data_lake as data_lake_module
 from dsc_datalake.checks import find_problems, fix_column_types
 from dsc_datalake.datasets import (
     EXCHANGE_CALENDAR,
@@ -288,13 +289,35 @@ def test_unreviewed_weekdays_keep_status_but_flag_or_drop_hours():
     assert row("2018-11-05", "FO")["hours_basis"] == "standard_rule_unreviewed"
 
 
-def test_session_like_holiday_rows_and_post_review_dates_are_unknown():
+def test_session_like_holiday_rows_and_post_review_dates_are_unknown(monkeypatch):
+    monkeypatch.setattr(evidence, "EXCEPTIONS_REVIEWED_THROUGH", date(2026, 10, 19))
     trading = lists([("08-Nov-2026", "Diwali Laxmi Pujan*")], year=2026)
     assert row("2026-11-08", trading=trading)["trading_status"] == "unknown"
     assert row("2026-11-14")["status_basis"] == "weekend_unreviewed"
     after = row("2026-12-07", "FO")
     assert after["close_local"].time() == time(15, 45)
     assert after["hours_basis"] == "standard_rule_unreviewed"
+
+
+def test_2026_muhurat_and_december_hours_are_reviewed():
+    trading = lists([("08-Nov-2026", "Diwali Laxmi Pujan*")], year=2026)
+    cm, fo = row("2026-11-08", trading=trading), row("2026-11-08", "FO", trading=trading)
+    assert (cm["trading_status"], cm["status_evidence"]) == ("open", "NSE/CMTR/71775")
+    assert "NSE/CMTR/76941" in cm["hours_evidence"]
+    assert (cm["open_local"].time(), cm["close_local"].time()) == (time(14, 20), time(15, 35))
+    assert (fo["open_local"].time(), fo["close_local"].time()) == (time(14, 20), time(15, 40))
+    assert "NSE/FAOP/76940" in fo["hours_evidence"]
+    for weekend in ("2026-11-14", "2026-12-05"):  # 5 Dec had mock trading only
+        assert (row(weekend)["trading_status"], row(weekend)["status_basis"]) == (
+            "closed",
+            "weekend_rule",
+        )
+    after, after_fo = row("2026-12-07"), row("2026-12-07", "FO")
+    assert after["close_local"].time() == time(15, 40)
+    assert after["hours_basis"] == "standard_rule"
+    assert "NSE/CMTR/77754" in after["hours_evidence"]
+    assert after_fo["close_local"].time() == time(15, 45)
+    assert "NSE/FAOP/77753" in after_fo["hours_evidence"]
 
 
 def test_annual_list_holiday_missing_from_master_is_conflicting_not_open():
@@ -796,7 +819,8 @@ def test_unknown_rows_and_unreviewed_changes_are_logged(calendar_lake, nse, capl
 def test_rows_after_the_review_horizon_are_called_out(make_lake, clock, monkeypatch, caplog):
     from nse_fo_fixtures import calendar_with
 
-    assert evidence.EXCEPTIONS_REVIEWED_THROUGH < date(2026, 11, 14)
+    for module in (evidence, data_lake_module):
+        monkeypatch.setattr(module, "EXCEPTIONS_REVIEWED_THROUGH", date(2026, 10, 19))
     source = NseExchangeCalendarSource()
     monkeypatch.setattr(source, "_download", calendar_with(2026))
     clock.set_india_time(2026, 11, 20, 12, 0)

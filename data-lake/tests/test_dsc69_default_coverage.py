@@ -196,8 +196,21 @@ def test_prices_without_an_action_list_are_never_called_adjusted(make, conventio
 AFTER_REVIEW = ["2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15"]  # Thu to Tue
 
 
+def pin_old_calendar_review(monkeypatch):
+    """Keep the calendar review at 2026-10-19 so these late-2026 dates stay unreviewed."""
+    from datetime import date
+
+    from dsc_datalake import data_lake
+    from dsc_datalake.sources import nse_calendar_evidence
+
+    for module in (nse_calendar_evidence, data_lake):
+        monkeypatch.setattr(module, "EXCEPTIONS_REVIEWED_THROUGH", date(2026, 10, 19))
+
+
 @pytest.fixture
-def unreviewed_weekend(make_lake, clock):
+def unreviewed_weekend(make_lake, clock, monkeypatch):
+    pin_old_calendar_review(monkeypatch)
+
     def build(*facts, monday_prev=100.0):
         clock.set_india_time(2026, 12, 15, 20)
         http, files = FakeHttp(), CalendarFiles()

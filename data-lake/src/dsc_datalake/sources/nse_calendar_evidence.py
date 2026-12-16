@@ -19,9 +19,9 @@ from dataclasses import dataclass
 from datetime import date, time
 
 ARCHIVE = "https://nsearchives.nseindia.com/content/circulars/"
-EVIDENCE_VERSION = "2026-10-19.2"
+EVIDENCE_VERSION = "2026-12-16.1"
 EXCEPTIONS_REVIEWED_FROM = date(2019, 1, 1)
-EXCEPTIONS_REVIEWED_THROUGH = date(2026, 10, 19)
+EXCEPTIONS_REVIEWED_THROUGH = date(2026, 12, 16)
 SEGMENTS = ("CM", "FO")
 """CM: equities (capital market). FO: equity index and stock futures and options."""
 
@@ -175,6 +175,19 @@ CAS_REVIEW_2026 = _c(
     "efca3ac6aee4bfb755cb3a4c7fab7c9271ed614f5d04df93fcbbac6bf63840f8",
 )
 
+CM_CAS_REVIEW_LIVE = _c(
+    "NSE/CMTR/77754",
+    "2026-12-03",
+    "CMTR77754.pdf",
+    "16b68026f1561bcbab2fe69beb0a73a7f1150c3a1bdc6c438a75e75308b7a440",
+)
+FO_CAS_REVIEW_LIVE = _c(
+    "NSE/FAOP/77753",
+    "2026-12-03",
+    "FAOP77753.pdf",
+    "e8ab1df6f0abc90fc4a16f156563924a6e5b381dd01947ade29fa5a36edc9c97",
+)
+
 HOURS_RULES = (
     HoursRule(
         "CM", date(2010, 10, 18), time(9, 15), time(15, 30), (CM_PRE_OPEN_2010, CM_2009_HOURS)
@@ -193,8 +206,9 @@ HOURS_RULES = (
         date(2026, 12, 7),
         time(9, 15),
         time(15, 40),
-        (CAS_REVIEW_2026,),
-        "SEBI-announced closing auction 15:30-15:40; NSE operating circular not yet reviewed",
+        (CAS_REVIEW_2026, CM_CAS_REVIEW_LIVE),
+        "Closing auction 15:30-15:40 (random close) after continuous trading ends 15:30; live "
+        "from 7 December per NSE/CMTR/77754. Operating guideline NSE/CMTR/77355 (zip) not opened",
     ),
     HoursRule("FO", date(2010, 10, 18), time(9, 15), time(15, 30), (FO_OPEN_2010, FO_2009_HOURS)),
     HoursRule("FO", date(2026, 8, 3), time(9, 15), time(15, 40), (FO_CAS_HOURS, CAS_GO_LIVE)),
@@ -203,8 +217,9 @@ HOURS_RULES = (
         date(2026, 12, 7),
         time(9, 15),
         time(15, 45),
-        (CAS_REVIEW_2026,),
-        "SEBI-announced; expiring index contracts stop at 15:30 on their expiry day",
+        (CAS_REVIEW_2026, FO_CAS_REVIEW_LIVE),
+        "Live from 7 December per NSE/FAOP/77753; expiring index contracts stop at 15:30 on "
+        "their expiry day. Operating guideline NSE/FAOP/77356 (zip) not opened",
     ),
 )
 
@@ -619,6 +634,40 @@ SPECIAL_SESSIONS = (
                 ),
             ),
         ]
+    ),
+    # Sunday 8 November 2026, announced in the 2026 annual lists. CM closes with the closing
+    # auction for derivative-eligible stocks (15:15-15:35); other stocks stop at 15:30.
+    SpecialSession(
+        date(2026, 11, 8),
+        "CM",
+        "muhurat",
+        _MUHURAT,
+        time(14, 20),
+        time(15, 35),
+        None,
+        _annual(2026, "CM"),
+        _c(
+            "NSE/CMTR/76941",
+            "2026-10-19",
+            "CMTR76941.pdf",
+            "ce94ee1c54d98eccdf3c30fa0673ae2b6a49ea4ed4a72fb83d826f4359f71d58",
+        ),
+    ),
+    SpecialSession(
+        date(2026, 11, 8),
+        "FO",
+        "muhurat",
+        _MUHURAT,
+        time(14, 20),
+        time(15, 40),
+        None,
+        _annual(2026, "FO"),
+        _c(
+            "NSE/FAOP/76940",
+            "2026-10-19",
+            "FAOP76940.pdf",
+            "78d97b9c3632d78272a59dd38349ec1124fa6c34b40efe5a77061992cd7478ff",
+        ),
     ),
 )
 

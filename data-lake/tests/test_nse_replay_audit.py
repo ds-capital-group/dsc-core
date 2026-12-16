@@ -412,9 +412,12 @@ def test_option_expiry_settlement_and_oi_keep_different_units(audit_make_lake, c
     "crossover_day, decision_day", [("2026-11-27", "2026-11-30"), ("2026-11-30", "2026-12-01")]
 )
 def test_oi_crossover_resets_across_calendar_unknown_weekend(
-    audit_make_lake, clock, http, crossover_day, decision_day
+    audit_make_lake, clock, http, crossover_day, decision_day, monkeypatch
 ):
+    from test_dsc69_default_coverage import pin_old_calendar_review
     from test_fo_rolls import serve_range
+
+    pin_old_calendar_review(monkeypatch)
 
     clock.set_india_time(2026, 12, 2)
     lake = fo_lake(audit_make_lake, clock, http, calendar_with(2026))

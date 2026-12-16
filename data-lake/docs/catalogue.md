@@ -193,7 +193,7 @@ pending. This is Limited onboarding, not completion of the DSC-27 acceptance gat
 NSE CM and FO sessions per India date come from NSE's public trading- and clearing-holiday
 masters (2011 onward), fetched per year on demand, combined with hand-reviewed circulars
 pinned by SHA-256. Exceptions were audited through the NSE circular index for 2011-2026 and read
-in full for 2019-01-01 to 2026-10-19 (2019-2023 with a second, wider subject pass). Inside that window, annual lists reconcile exactly with
+in full for 2019-01-01 to 2026-12-16 (2019-2023 with a second, wider subject pass; 2026-10-19 to 2026-12-16 read subject by subject, see [the 2026-12-16 review](evidence/calendar-review-2026-12-16.md)). Inside that window, annual lists reconcile exactly with
 the masters once late holidays and special sessions are applied (see the
 [calendar sample](evidence/dsc-28-calendar-sample.json)). Two master errors are corrected
 from circulars: a Saturday live session listed as a holiday and an omitted Muhurat weekday.
