@@ -305,12 +305,19 @@ def test_2026_muhurat_and_december_hours_are_reviewed():
     assert (cm["trading_status"], cm["status_evidence"]) == ("open", "NSE/CMTR/71775")
     assert "NSE/CMTR/76941" in cm["hours_evidence"]
     assert (cm["open_local"].time(), cm["close_local"].time()) == (time(14, 20), time(15, 35))
-    assert fo["close_local"].time() == time(15, 40)
-    assert row("2026-11-14")["status_basis"] != "weekend_unreviewed"
-    after = row("2026-12-07")
+    assert (fo["open_local"].time(), fo["close_local"].time()) == (time(14, 20), time(15, 40))
+    assert "NSE/FAOP/76940" in fo["hours_evidence"]
+    for weekend in ("2026-11-14", "2026-12-05"):  # 5 Dec had mock trading only
+        assert (row(weekend)["trading_status"], row(weekend)["status_basis"]) == (
+            "closed",
+            "weekend_rule",
+        )
+    after, after_fo = row("2026-12-07"), row("2026-12-07", "FO")
     assert after["close_local"].time() == time(15, 40)
     assert after["hours_basis"] == "standard_rule"
     assert "NSE/CMTR/77754" in after["hours_evidence"]
+    assert after_fo["close_local"].time() == time(15, 45)
+    assert "NSE/FAOP/77753" in after_fo["hours_evidence"]
 
 
 def test_annual_list_holiday_missing_from_master_is_conflicting_not_open():

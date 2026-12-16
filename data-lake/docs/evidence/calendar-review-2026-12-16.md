@@ -30,3 +30,9 @@ Saturday sessions in the window were all mock trading. No 2027 holiday list was 
 The review read the four circulars through the web. Their SHA-256 values were then taken from
 the files downloaded from `https://nsearchives.nseindia.com/content/circulars/`, with the
 timings above checked against each file, and are recorded in `nse_calendar_evidence.py`.
+
+## After merging
+
+The version bump makes the stored calendar stale for every year. Refill it once, with a normal
+(not offline) `get_exchange_calendar` read from 2011 to today, on the machine that runs the
+refresh. Until then, offline reads of earlier years fail with a cache miss.
