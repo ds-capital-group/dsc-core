@@ -1871,6 +1871,15 @@ you make a choice a future reader might otherwise undo.
     halved down to the failing stocks. An unresolved event with no ex-date could put any row
     on the wrong basis, so it breaks every row (`unresolved_factor:unknown_ex_date`);
     `factors-5` and `coverage-4` invalidate older adjusted pins.
+137. **A renamed stock is checked by its ISIN.** The first live run left out four stocks
+    renamed inside the window (INFIBEAM to CCAVENUE, GUJGASLTD to GUJENERGY, ICICIPRULI to
+    ICICILIFE, LTIM to LTM): read by symbol, their history began at the rename. A stock whose
+    symbol read falls short is read again by the ISIN of its newest row. If that history is
+    complete and still ends under the stock's symbol, the stock is ready. It is then listed in
+    `RefreshStatus.isins` and pinned separately in `isin_snapshot_id`, because a pin doesn't
+    record how it was read. `read_ready_prices` reads both pins. A stock renamed away (the
+    ISIN's newest row is under another symbol) and an ISIN change without an approved link
+    (CCAVENUE) still block.
 
 ## Pilot preflight
 
