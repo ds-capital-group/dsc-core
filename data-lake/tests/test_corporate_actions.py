@@ -207,7 +207,7 @@ def test_issuer_actions_and_security_entitlements_are_separate_tables():
     assert set(ledger.entitlements["identity_basis"]) == {"unverified"}
     assert ledger.entitlements["action_id"].unique().tolist() == [action["action_id"]]
     assert pd.isna(action["payment_date"]) and pd.isna(action["effective_date"])
-    assert action["parser_version"] == "nse-subject-4"
+    assert action["parser_version"] == "nse-subject-5"
 
 
 def test_action_ids_are_stable_across_observations_and_machines():
@@ -233,6 +233,45 @@ def test_same_key_records_served_together_stay_separate_ambiguous_assertions():
     assert set(ledger.entitlements["status_reason"]) == {"same_key_assertions"}
     assert set(ledger.actions["provider"]) == {"nse"}
     assert set(ledger.actions["verification_status"]) == {"unverified"}
+
+
+def test_dividends_of_different_kinds_on_one_date_are_separate_active_actions():
+    # DSC-73: e.g. LT's 2-Aug-2023 final (Rs 24) and special (Rs 6) dividends.
+    records = [
+        record("Final Dividend - Rs 24 Per Share", "20-Jan-2025"),
+        record("Special Dividend - Rs 6 Per Share", "20-Jan-2025"),
+    ]
+    ledger = ledger_from((DAY1, records, ()), (DAY2, records, ()))
+    assert len(ledger.actions) == 2
+    assert set(ledger.actions["record_status"]) == {"active"}
+    assert set(ledger.actions["processing_status"]) == {"supported"}
+    assert sorted(ledger.entitlements["cash_amount"]) == [6.0, 24.0]
+    assert set(ledger.entitlements["status"]) == {"supported"}
+    assert ledger.actions["action_id"].nunique() == 2
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        ["Interim Dividend - Rs 6 Per Share", "Interim Dividend Rs 6"],  # same kind twice
+        ["Final Dividend - Rs 7 Per Share", "Dividend"],  # one names no kind or amount
+        ["Final Dividend - Rs 7 Per Share", "Special Dividend - Rs 2/Final Dividend - Rs 7"],
+    ],
+    ids=["same_kind", "unnamed_kind", "overlapping_kinds"],
+)
+def test_same_day_dividends_that_could_be_one_dividend_stay_ambiguous(records):
+    ledger = ledger_from((DAY1, [record(r, "20-Jan-2025") for r in records], ()))
+    assert set(ledger.actions["record_status"]) == {"ambiguous"}
+    assert "same_key_assertions" in set(ledger.entitlements["status_reason"])
+
+
+def test_a_second_kind_served_later_does_not_make_the_first_dividend_ambiguous():
+    final = record("Final Dividend - Rs 24 Per Share", "20-Jan-2025")
+    special = record("Special Dividend - Rs 6 Per Share", "20-Jan-2025")
+    before = ledger_from((DAY1, [final], ())).actions.iloc[0]["action_id"]
+    after = ledger_from((DAY1, [final], ()), (DAY2, [final, special], ())).actions
+    assert set(after["record_status"]) == {"active"}
+    assert before in set(after["action_id"])
 
 
 def test_a_correction_is_a_new_revision_and_known_at_labels_what_it_cant_prove():

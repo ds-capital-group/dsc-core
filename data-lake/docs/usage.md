@@ -1355,7 +1355,7 @@ saw remain in today's ledger (`include_history=True`).
 | Column | Meaning |
 | --- | --- |
 | `action_id` | ID from provider, listing symbol, series, effective date and action family. If additional actions share the same key, each additional action's ID includes its first record hash. A symbol rename gives new IDs. Actions from reviewed facts get an ID from the fact. |
-| `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so), `ambiguous` (NSE served another record for the same symbol, date and family alongside it, and no reviewed fact settles which is right) or `contradicted` (an approved fact says this record is wrong). |
+| `revision`, `record_status` | Event revision (1, 2, ...) and `active`, `superseded`, `withdrawn`, `cancelled` (subject says so), `ambiguous` (NSE served another record for the same symbol, date and family alongside it, and no reviewed fact settles which is right; records naming different dividend kinds are not rivals) or `contradicted` (an approved fact says this record is wrong). |
 | `assertion_id`, `link_basis` | The assertion this revision is: `ast_<record hash>` for an NSE record, the fact ID for a reviewed fact. How it was linked to the revision before: `first`, `same_key_replacement`, `reappeared` or `manifest_fact`. |
 | `verification_status`, `fact_ids` | What approved reviewed evidence says: `unverified`, `verified`, `conflicting` (agrees on the event but not its terms; never adjusted), `contradicted` or `known_gap`. The facts involved (JSON list). |
 | `processing_status` | `supported`, `partially_supported`, `unresolved`, `not_adjusted` (meetings, buybacks) or `unrecognized`. |
@@ -1480,14 +1480,18 @@ diagnostics or pinned diagnostic inputs. Canonical observed equity prices suppor
 - **Share events:** price factor `old/new` (Bonus 1:1 gives 0.5), volume factor `new/old`.
 - **Cash dividends:** price factor `1 - D/P`, where `P` is the raw close of the last session
   before the ex-date, read from NSE's ex-date bhavcopy (`prev_close`, never adjusted by NSE).
-  Dividends on one ex-date are combined as `1 - sum(D)/P`. Volume is unchanged.
+  Dividends on one ex-date are combined as `1 - sum(D)/P`. Volume is unchanged. NSE sometimes
+  lists them as separate records (NESTLEIND's final and special dividends of 29-Apr-2021):
+  records that each name a different kind (interim, final, special) are separate dividends and
+  are added. Two records naming the same kind, or one naming none, may be a duplicate or a
+  correction, so both stay `ambiguous` until a reviewed fact settles them (DSC-73).
 - **Unresolved on purpose:** a dividend without a reference file, dividends whose total on one
   ex-date is at or above `P` (even if each is below it),
   a dividend and a share event on the same ex-date (the share base isn't stated), percent
   dividends, rights, demergers, mergers, capital reductions, delistings, bonuses of debentures
   or preference shares (`non_equity_bonus`, e.g. BRITANNIA 2019) and unrecognized subjects.
   Subjects are read with NSE's abbreviations and misspellings seen in real records ("Fv Splt
-  Frm Rs 10 To Re 1", "Divdend", "Dividned"); parser version `nse-subject-4`.
+  Frm Rs 10 To Re 1", "Divdend", "Dividned"); parser version `nse-subject-5`.
 - `extraordinary_threshold=0.25` additionally treats any dividend of at least 25% of `P` as
   special; the row says so in `dividend_class_basis`. By default only NSE's label counts.
 - **Reviewed terms.** Pass `ReviewedTerms(symbol, ex_date, entitlement_type, evidence_ref,

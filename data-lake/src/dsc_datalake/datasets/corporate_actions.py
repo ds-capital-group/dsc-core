@@ -46,7 +46,7 @@ CORPORATE_ACTION_OBSERVATIONS = "corporate_action_observations"
 CORPORATE_ACTION_NOTICES = "corporate_action_notices"
 CORPORATE_ACTION_OBSERVATION_LOG = "corporate_action_observation_log"
 GROUP = [CORPORATE_ACTION_OBSERVATIONS, CORPORATE_ACTION_NOTICES, CORPORATE_ACTION_OBSERVATION_LOG]
-PARSER_VERSION = "nse-subject-4"
+PARSER_VERSION = "nse-subject-5"
 """Version of the subject parser and ledger rules. Changing either changes derived rows only.
 2: assertion-first linking, reviewed facts, source availability separate from lake times.
 3: "Splt"/"Frm", dividend misspellings, bonus debentures and preference shares, cut-off meeting
@@ -1064,8 +1064,39 @@ def build_assertions(observations: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         )
         for row in rows.itertuples()
     ]
+    rows["dividend_labels"] = rows["record_sha256"].map(lambda sha: dividend_labels(parsed[sha]))
     rows["assertion_id"] = rows["record_sha256"].map(assertion_id)
     return rows, parsed
+
+
+def dividend_labels(components: list[Component]) -> tuple[str, ...] | None:
+    """The kinds a cash-dividend record names (interim, final, special), or None.
+
+    None unless every component is a cash dividend with a written kind, each kind once. Only
+    then can two records on one ex-date be told apart as different dividends (DSC-73).
+    """
+    if not components or any(c.entitlement_type != "cash_dividend" for c in components):
+        return None
+    labels = [c.dividend_label for c in components]
+    if None in labels or len(set(labels)) != len(labels):
+        return None
+    return tuple(sorted(labels))
+
+
+def _separate_dividends(present: pd.DataFrame, shas: list[str]) -> bool:
+    """Whether same-key records served together are different dividends, not rival versions.
+
+    True when each record names its dividend kinds and no kind appears in two records, such as
+    a final and a special dividend on one ex-date. A record with no kind, or two records naming
+    the same kind, could be a duplicate or a correction, so they stay co-present.
+    """
+    seen: list[str] = []
+    for sha in shas:
+        labels = present.loc[present["record_sha256"] == sha, "dividend_labels"].iloc[0]
+        if labels is None:
+            return False
+        seen.extend(labels)
+    return len(seen) == len(set(seen))
 
 
 def _new_revision(sha, when, present, together, basis) -> dict:
@@ -1090,6 +1121,8 @@ def link_assertions(assertions: pd.DataFrame, observed: Mapping[str, list]) -> l
     (`same_key_replacement`); a lone record after a lone withdrawal revives it. Anything else
     starts a new chain. A chain that was ever served next to another record of the same key
     is marked `co_present`: it stays ambiguous unless reviewed evidence corroborates it.
+    Records that each name different dividend kinds (a final and a special dividend on one
+    ex-date) are separate dividends served together, not co-present rivals.
     """
     chains = []
     for (symbol, key), group in assertions.groupby(["symbol", "key_id"], sort=False):
@@ -1097,7 +1130,7 @@ def link_assertions(assertions: pd.DataFrame, observed: Mapping[str, list]) -> l
         for when in observed[symbol]:
             present = group[group["observed_at"] == when]
             shas = sorted(set(present["record_sha256"]))
-            together = len(shas) > 1
+            together = len(shas) > 1 and not _separate_dividends(present, shas)
             live = [c for c in mine if c["withdrawn_at"] is None]
             continued = set()
             for chain in live:

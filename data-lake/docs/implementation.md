@@ -612,6 +612,14 @@ What goes wrong without each guard in `sources/nse_corporate_actions.py`:
   `PARSER_VERSION`). When version 3 shipped, no approved fact referred to an action ID and the
   Azure lake had no pins.
 
+- `nse-subject-5` (DSC-73) stops treating cash-dividend records that name different kinds
+  (interim, final, special) on one ex-date as rival versions of one action. DSC-73 listed 11
+  such pairs between 2016 and 2026, all `ambiguous` and blocking total return; those whose
+  records name different kinds now add up. Parsing and action IDs are unchanged (the extra
+  record already had its own ID), so no approved fact breaks; the bump makes adjusted-price
+  pins re-read, since their totals change. Two records naming the same kind, or one naming
+  none, stay `ambiguous`. A kind with no amount is a separate dividend that stays unresolved.
+
 Rows hold the original record text and hashes. `build_ledger` parses on read, so a parser fix
 (`PARSER_VERSION`) re-reads old observations, which NSE can never serve again. It runs in
 three stages so that nothing is merged before its identity is decided:
@@ -622,7 +630,8 @@ three stages so that nothing is merged before its identity is decided:
    continues its chain; one lost record plus one new record in the same observation is a
    correction (`same_key_replacement`); a key with no records withdraws its chains; anything
    else starts a new chain. Chains served alongside another record of the same key are
-   `co_present` from the first joint observation. The first chain keeps the key's action ID.
+   `co_present` from the first joint observation, unless each record names cash-dividend
+   kinds and no kind is in two of them (`dividend_labels`, a final and a special dividend). The first chain keeps the key's action ID.
    Additional chains add their first record hash. Reviving a withdrawn chain preserves the
    withdrawn state on its previous revision.
 3. `canonicalize`: builds revisions, applies approved facts (`corroborates` and
