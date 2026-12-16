@@ -175,10 +175,18 @@ CAS_REVIEW_2026 = _c(
     "efca3ac6aee4bfb755cb3a4c7fab7c9271ed614f5d04df93fcbbac6bf63840f8",
 )
 
-# Hashes pending: the 2026-12-16 review read these through the web, without a byte-exact copy.
-# Fill each sha256 from the archived file before merging (see the PR description).
-CM_CAS_REVIEW_LIVE = _c("NSE/CMTR/77754", "2026-12-03", "CMTR77754.pdf", None)
-FO_CAS_REVIEW_LIVE = _c("NSE/FAOP/77753", "2026-12-03", "FAOP77753.pdf", None)
+CM_CAS_REVIEW_LIVE = _c(
+    "NSE/CMTR/77754",
+    "2026-12-03",
+    "CMTR77754.pdf",
+    "16b68026f1561bcbab2fe69beb0a73a7f1150c3a1bdc6c438a75e75308b7a440",
+)
+FO_CAS_REVIEW_LIVE = _c(
+    "NSE/FAOP/77753",
+    "2026-12-03",
+    "FAOP77753.pdf",
+    "e8ab1df6f0abc90fc4a16f156563924a6e5b381dd01947ade29fa5a36edc9c97",
+)
 
 HOURS_RULES = (
     HoursRule(
@@ -638,7 +646,12 @@ SPECIAL_SESSIONS = (
         time(15, 35),
         None,
         _annual(2026, "CM"),
-        _c("NSE/CMTR/76941", "2026-10-19", "CMTR76941.pdf", None),  # hash pending
+        _c(
+            "NSE/CMTR/76941",
+            "2026-10-19",
+            "CMTR76941.pdf",
+            "ce94ee1c54d98eccdf3c30fa0673ae2b6a49ea4ed4a72fb83d826f4359f71d58",
+        ),
     ),
     SpecialSession(
         date(2026, 11, 8),
@@ -649,7 +662,12 @@ SPECIAL_SESSIONS = (
         time(15, 40),
         None,
         _annual(2026, "FO"),
-        _c("NSE/FAOP/76940", "2026-10-19", "FAOP76940.pdf", None),  # hash pending
+        _c(
+            "NSE/FAOP/76940",
+            "2026-10-19",
+            "FAOP76940.pdf",
+            "78d97b9c3632d78272a59dd38349ec1124fa6c34b40efe5a77061992cd7478ff",
+        ),
     ),
 )
 
