@@ -1,0 +1,1040 @@
+{
+  "stream": "index-membership",
+  "index_id": "NIFTY 50",
+  "generated_at": "2026-12-16T13:54:26+00:00",
+  "documents": [
+    {
+      "document_id": "ind_prs22022016_2",
+      "url": "https://niftyindices.com/Press_Release/ind_prs22022016_2.pdf",
+      "title": "Semi-annual Review of Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2016-02-22",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs12082016",
+      "url": "https://niftyindices.com/Press_Release/ind_prs12082016.pdf",
+      "title": "Replacements in Indices (no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2016-08-12",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs17102016",
+      "url": "https://niftyindices.com/Press_Release/ind_prs17102016.pdf",
+      "title": "Replacements in Indices (no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2016-10-17",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs03012017",
+      "url": "https://niftyindices.com/Press_Release/ind_prs03012017.pdf",
+      "title": "Press release (NIFTY Alpha 50 / High Beta 50 / Low Volatility 50 only; no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2017-01-03",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs16022017",
+      "url": "https://niftyindices.com/Press_Release/ind_prs16022017.pdf",
+      "title": "Replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2017-02-16",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "FAOP34202",
+      "url": "https://nsearchives.nseindia.com/content/circulars/FAOP34202.pdf",
+      "title": "NSE F&O circular 09/2017: Change in the Constituents of Indices",
+      "publisher": "National Stock Exchange of India Ltd.",
+      "published_on": "2017-02-16",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs27042017",
+      "url": "https://niftyindices.com/Press_Release/ind_prs27042017.pdf",
+      "title": "Replacements in indices and change in NIFTY100 Equal Weight index",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2017-04-27",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs28082017",
+      "url": "https://niftyindices.com/Press_Release/ind_prs28082017.pdf",
+      "title": "Replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2017-08-28",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs18122017",
+      "url": "https://niftyindices.com/Press_Release/ind_prs18122017.pdf",
+      "title": "Replacements in Indices (no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2017-12-18",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs21022018",
+      "url": "https://niftyindices.com/Press_Release/ind_prs21022018.pdf",
+      "title": "Replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2018-02-21",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs28082018",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs28082018.pdf",
+      "title": "Replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2018-08-28",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs25022019",
+      "url": "https://niftyindices.com/Press_Release/ind_prs25022019.pdf",
+      "title": "Replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2019-02-25",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs28082019",
+      "url": "https://niftyindices.com/Press_Release/ind_prs28082019.pdf",
+      "title": "Replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2019-08-28",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs18022020",
+      "url": "https://niftyindices.com/Press_Release/ind_prs18022020.pdf",
+      "title": "Revision in criteria and replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2020-02-18",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs16032020",
+      "url": "https://niftyindices.com/Press_Release/ind_prs16032020.pdf",
+      "title": "Replacement in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2020-03-16",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs02072020_1",
+      "url": "https://niftyindices.com/Press_Release/ind_prs02072020_1.pdf",
+      "title": "Replacement in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2020-07-02",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs20082020",
+      "url": "https://niftyindices.com/Press_Release/ind_prs20082020.pdf",
+      "title": "Revision in criteria and replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2020-08-20",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs23022021",
+      "url": "https://niftyindices.com/Press_Release/ind_prs23022021.pdf",
+      "title": "Replacements in Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2021-02-23",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs24022022_1",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs24022022_1.pdf",
+      "title": "Revision in criteria and replacements in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2022-02-24",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs01092022",
+      "url": "https://niftyindices.com/Press_Release/ind_prs01092022.pdf?v=1.02",
+      "title": "Replacements in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2022-09-01",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs17022023_1",
+      "url": "https://niftyindices.com/Press_Release/ind_prs17022023_1.pdf?v=1.02",
+      "title": "Replacements in indices (no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2023-02-17",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs04072023",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs04072023.pdf",
+      "title": "Replacement in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2023-07-04",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs17072023",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs17072023.pdf",
+      "title": "Corporate Adjustment for Reliance Industries Ltd. in Nifty indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2023-07-17",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs17082023",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs17082023.pdf",
+      "title": "Replacements in indices and revision in criteria (no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2023-08-17",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs05092023",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs05092023.pdf",
+      "title": "Exclusion of Jio Financial Services Limited from Nifty indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2023-09-05",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs28022024",
+      "url": "https://niftyindices.com/Press_Release/ind_prs28022024.pdf",
+      "title": "Replacements in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2024-02-28",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs23082024",
+      "url": "https://niftyindices.com/Press_Release/ind_prs23082024.pdf",
+      "title": "Replacements in indices and revision in criteria",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2024-08-23",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs30122024",
+      "url": "https://nsearchives.nseindia.com/web/sites/default/files/2024-12/ind_prs30122024.pdf",
+      "title": "Corporate Action Adjustment for ITC Ltd. in Nifty indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2024-12-30",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs06022025_1",
+      "url": "https://niftyindices.com/Press_Release/ind_prs06022025_1.pdf",
+      "title": "Exclusion of ITC Hotels Ltd. from Nifty indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2025-02-06",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs21022025",
+      "url": "https://nsearchives.nseindia.com/web/sites/default/files/2025-02/ind_prs21022025.pdf",
+      "title": "Replacements in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2025-02-21",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs22082025",
+      "url": "https://niftyindices.com/Press_Release/ind_prs22082025.pdf",
+      "title": "Replacements in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2025-08-22",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs07102025",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs07102025.pdf",
+      "title": "Corporate Action Adjustment for Tata Motors Ltd. in Nifty indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2025-10-07",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs13112025",
+      "url": "https://niftyindices.com/Press_Release/ind_prs13112025.pdf",
+      "title": "Exclusion of Tata Motors Ltd. (formerly known as TML Commercial Vehicles Ltd.) from Nifty indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2025-11-13",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs28112025",
+      "url": "https://niftyindices.com/Press_Release/ind_prs28112025.pdf",
+      "title": "Corporate Action Adjustment for Hindustan Unilever Ltd. in Nifty indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2025-11-28",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs11122025",
+      "url": "https://www.niftyindices.com/Press_Release/ind_prs11122025.pdf",
+      "title": "Replacements in indices (no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2025-12-11",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs20022026_1",
+      "url": "https://niftyindices.com/Press_Release/ind_prs20022026_1.pdf",
+      "title": "Exclusion of Kwality Wall's (India) Ltd. from Nifty Indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2026-02-20",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs23022026",
+      "url": "https://niftyindices.com/Press_Release/ind_prs23022026.pdf",
+      "title": "Replacements in indices (no NIFTY 50 change)",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2026-02-23",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_prs10082026",
+      "url": "https://niftyindices.com/Press_Release/ind_prs10082026.pdf",
+      "title": "Replacements in indices",
+      "publisher": "NSE Indices Ltd. (formerly India Index Services & Products Ltd., IISL)",
+      "published_on": "2026-08-10",
+      "content_type": "application/pdf"
+    },
+    {
+      "document_id": "ind_nifty50list_current",
+      "url": "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv",
+      "title": "NIFTY 50 current constituent list (CSV)",
+      "publisher": "NSE Indices Ltd. (hosted on nsearchives.nseindia.com)",
+      "published_on": null,
+      "content_type": "text/csv",
+      "retrieved_on": "2026-12-15"
+    }
+  ],
+  "baseline": {
+    "as_of": "2016-11-01",
+    "document_id": "ind_nifty50list_current",
+    "constituents": [
+      {
+        "symbol": "ACC",
+        "company": "ACC Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "ADANIPORTS",
+        "company": "Adani Ports and Special Economic Zone Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE742F01042"
+      },
+      {
+        "symbol": "AMBUJACEM",
+        "company": "Ambuja Cements Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "ASIANPAINT",
+        "company": "Asian Paints Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE021A01026"
+      },
+      {
+        "symbol": "AUROPHARMA",
+        "company": "Aurobindo Pharma Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "AXISBANK",
+        "company": "Axis Bank Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE238A01034"
+      },
+      {
+        "symbol": "BAJAJ-AUTO",
+        "company": "Bajaj Auto Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE917I01010"
+      },
+      {
+        "symbol": "BANKBARODA",
+        "company": "Bank of Baroda",
+        "isin": null
+      },
+      {
+        "symbol": "BHARTIARTL",
+        "company": "Bharti Airtel Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE397D01024"
+      },
+      {
+        "symbol": "BHEL",
+        "company": "Bharat Heavy Electricals Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "BOSCHLTD",
+        "company": "Bosch Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "BPCL",
+        "company": "Bharat Petroleum Corporation Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "CIPLA",
+        "company": "Cipla Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE059A01026"
+      },
+      {
+        "symbol": "COALINDIA",
+        "company": "Coal India Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE522F01014"
+      },
+      {
+        "symbol": "DRREDDY",
+        "company": "Dr. Reddy's Laboratories Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE089A01031"
+      },
+      {
+        "symbol": "EICHERMOT",
+        "company": "Eicher Motors Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE066A01021"
+      },
+      {
+        "symbol": "GAIL",
+        "company": "GAIL (India) Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "GRASIM",
+        "company": "Grasim Industries Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE047A01021"
+      },
+      {
+        "symbol": "HCLTECH",
+        "company": "HCL Technologies Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE860A01027"
+      },
+      {
+        "symbol": "HDFC",
+        "company": "Housing Development Finance Corporation Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "HDFCBANK",
+        "company": "HDFC Bank Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE040A01034"
+      },
+      {
+        "symbol": "HEROMOTOCO",
+        "company": "Hero MotoCorp Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "HINDALCO",
+        "company": "Hindalco Industries Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE038A01020"
+      },
+      {
+        "symbol": "HINDUNILVR",
+        "company": "Hindustan Unilever Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE030A01027"
+      },
+      {
+        "symbol": "ICICIBANK",
+        "company": "ICICI Bank Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE090A01021"
+      },
+      {
+        "symbol": "IDEA",
+        "company": "Idea Cellular Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "INDUSINDBK",
+        "company": "IndusInd Bank Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "INFRATEL",
+        "company": "Bharti Infratel Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "INFY",
+        "company": "Infosys Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE009A01021"
+      },
+      {
+        "symbol": "ITC",
+        "company": "ITC Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE154A01025"
+      },
+      {
+        "symbol": "KOTAKBANK",
+        "company": "Kotak Mahindra Bank Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE237A01036"
+      },
+      {
+        "symbol": "LT",
+        "company": "Larsen & Toubro Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE018A01030"
+      },
+      {
+        "symbol": "LUPIN",
+        "company": "Lupin Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "M&M",
+        "company": "Mahindra & Mahindra Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE101A01026"
+      },
+      {
+        "symbol": "MARUTI",
+        "company": "Maruti Suzuki India Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE585B01010"
+      },
+      {
+        "symbol": "NTPC",
+        "company": "NTPC Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE733E01010"
+      },
+      {
+        "symbol": "ONGC",
+        "company": "Oil & Natural Gas Corporation Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE213A01029"
+      },
+      {
+        "symbol": "POWERGRID",
+        "company": "Power Grid Corporation of India Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE752E01010"
+      },
+      {
+        "symbol": "RELIANCE",
+        "company": "Reliance Industries Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE002A01018"
+      },
+      {
+        "symbol": "SBIN",
+        "company": "State Bank of India",
+        "isin": null,
+        "isin_in_current_list": "INE062A01020"
+      },
+      {
+        "symbol": "SUNPHARMA",
+        "company": "Sun Pharmaceutical Industries Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE044A01036"
+      },
+      {
+        "symbol": "TATAMOTORS",
+        "company": "Tata Motors Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE155A01022",
+        "current_symbol": "TMPV"
+      },
+      {
+        "symbol": "TATAMTRDVR",
+        "company": "Tata Motors Ltd. (DVR)",
+        "isin": null
+      },
+      {
+        "symbol": "TATAPOWER",
+        "company": "Tata Power Co. Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "TATASTEEL",
+        "company": "Tata Steel Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE081A01020"
+      },
+      {
+        "symbol": "TCS",
+        "company": "Tata Consultancy Services Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE467B01029"
+      },
+      {
+        "symbol": "TECHM",
+        "company": "Tech Mahindra Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE669C01036"
+      },
+      {
+        "symbol": "ULTRACEMCO",
+        "company": "UltraTech Cement Ltd.",
+        "isin": null,
+        "isin_in_current_list": "INE481G01011"
+      },
+      {
+        "symbol": "WIPRO",
+        "company": "Wipro Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "YESBANK",
+        "company": "Yes Bank Ltd.",
+        "isin": null
+      },
+      {
+        "symbol": "ZEEL",
+        "company": "Zee Entertainment Enterprises Ltd.",
+        "isin": null
+      }
+    ],
+    "verification": "reconstructed",
+    "excerpt_or_locator": "No official full constituent list dated 2016 was retrievable (niftyindices/NSE publish only the current CSV; web.archive.org is blocked; the Nov-2016 IISL Index Dashboard and the Apr-2019 NIFTY50 whitepaper carry no constituent names). Baseline = current official CSV (nsearchives.nseindia.com/content/indices/ind_nifty50list.csv, 50 rows, retrieved 2026-12-15) with every official change notice in 'changes' undone in reverse order. Each reversal was consistent (every included symbol present, every excluded symbol absent). Independent anchor: ind_prs22022016_2 (effective April 1, 2016) - baseline contains its four inclusions (AUROPHARMA, INFRATEL, EICHERMOT, TATAMTRDVR), none of its three exclusions (CAIRN, PNB, VEDL), and has 51 securities as that notice states: 'On account of inclusion of Tata Motors Ltd. (DVR), the Nifty 50 index shall have 51 securities.' Notices ind_prs12082016 and ind_prs17102016 show no NIFTY 50 change between April 1 and November 1, 2016. Symbols are as traded in 2016 (TATAMOTORS now TMPV). isin is null because 2016 ISINs were not verified (several issuers changed ISIN after splits); isin_in_current_list is today's ISIN for names still in the index."
+  },
+  "changes": [
+    {
+      "announced_on": "2017-02-16",
+      "effective_from": "2017-03-31",
+      "excluded": [
+        "BHEL",
+        "IDEA"
+      ],
+      "included": [
+        "IBULHSGFIN",
+        "IOC"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs16022017",
+      "excerpt": "1) NIFTY 50 Index The following companies are being excluded: 1 Bharat Heavy Electricals Ltd. BHEL 2 Idea Cellular Ltd. IDEA The following companies are being included: 1 Indiabulls Housing Finance Ltd. IBULHSGFIN 2 Indian Oil Corporation Ltd. IOC ... These changes shall become effective from March 31, 2017 (close of March 30, 2017).",
+      "locator": "Section 1) NIFTY 50 Index; effective-date sentence"
+    },
+    {
+      "announced_on": "2017-04-27",
+      "effective_from": "2017-05-26",
+      "excluded": [
+        "GRASIM"
+      ],
+      "included": [
+        "VEDL"
+      ],
+      "reason": "merger",
+      "document_id": "ind_prs27042017",
+      "excerpt": "on account of scheme of arrangements in the following companies: ... Merger of Aditya Birla Nuvo Limited (ABNL) with Grasim Industries Ltd. ... Grasim Industries Ltd. GRASIM [excluded] ... Vedanta Ltd. VEDL [included] ... The changes shall become effective from May 26, 2017 (close of May 25, 2017).",
+      "locator": "NIFTY 50 Index section; effective-date sentence",
+      "note": "Excerpt assembled from fragments quoted by the fetch tool; bracketed words are ours."
+    },
+    {
+      "announced_on": "2017-08-28",
+      "effective_from": "2017-09-29",
+      "excluded": [
+        "ACC",
+        "BANKBARODA",
+        "TATAPOWER",
+        "TATAMTRDVR"
+      ],
+      "included": [
+        "BAJFINANCE",
+        "HINDPETRO",
+        "UPL"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs28082017",
+      "excerpt": "1) NIFTY 50 Index The following companies are being excluded: 1 ACC Ltd. ACC 2 Bank of Baroda BANKBARODA 3 Tata Power Co. Ltd. TATAPOWER 4 Tata Motors Ltd DVR TATAMTRDVR The following companies are being included: 1 Bajaj Finance Ltd. BAJFINANCE 2 Hindustan Petroleum Corporation Ltd. HINDPETRO 3 UPL Ltd. UPL ... These changes shall become effective from September 29, 2017 (close of September 28, 2017).",
+      "locator": "Section 1) NIFTY 50 Index; effective-date sentence",
+      "note": "4 out / 3 in: removes Tata Motors DVR, taking the index from 51 securities back to 50."
+    },
+    {
+      "announced_on": "2018-02-21",
+      "effective_from": "2018-04-02",
+      "excluded": [
+        "AMBUJACEM",
+        "AUROPHARMA",
+        "BOSCHLTD"
+      ],
+      "included": [
+        "BAJAJFINSV",
+        "GRASIM",
+        "TITAN"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs21022018",
+      "excerpt": "1) NIFTY 50 The following companies are being excluded: 1 Ambuja Cements Ltd. AMBUJACEM 2 Aurobindo Pharma Ltd. AUROPHARMA 3 Bosch Ltd. BOSCHLTD The following companies are being included: 1 Bajaj Finserv Ltd. BAJAJFINSV 2 Grasim Industries Ltd. GRASIM 3 Titan Company Ltd. TITAN ... These changes shall become effective from April 02, 2018 (close of March 28, 2018).",
+      "locator": "Section 1) NIFTY 50; effective-date sentence",
+      "note": "Last old-list close is March 28, 2018 (Mar 29-30 2018 were market holidays)."
+    },
+    {
+      "announced_on": "2018-08-28",
+      "effective_from": "2018-09-28",
+      "excluded": [
+        "LUPIN"
+      ],
+      "included": [
+        "JSWSTEEL"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs28082018",
+      "excerpt": "1) NIFTY 50 The following company is being excluded: 1 Lupin Ltd. LUPIN The following company is being included: 1 JSW Steel Ltd. JSWSTEEL ... These changes shall become effective from September 28, 2018 (close of September 27, 2018).",
+      "locator": "Section 1) NIFTY 50; effective-date sentence"
+    },
+    {
+      "announced_on": "2019-02-25",
+      "effective_from": "2019-03-29",
+      "excluded": [
+        "HINDPETRO"
+      ],
+      "included": [
+        "BRITANNIA"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs25022019",
+      "excerpt": "1) NIFTY 50 The following company is being excluded: 1 Hindustan Petroleum Corporation Ltd. HINDPETRO The following company is being included: 1 Britannia Industries Ltd. BRITANNIA ... These changes shall become effective from March 29, 2019 (close of March 28, 2019).",
+      "locator": "Section 1) NIFTY 50; effective-date sentence"
+    },
+    {
+      "announced_on": "2019-08-28",
+      "effective_from": "2019-09-27",
+      "excluded": [
+        "IBULHSGFIN"
+      ],
+      "included": [
+        "NESTLEIND"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs28082019",
+      "excerpt": "Indiabulls Housing Finance Ltd. IBULHSGFIN [excluded] ... Nestle India Ltd. NESTLEIND [included] ... These changes shall become effective from September 27, 2019 (close of September 26, 2019).",
+      "locator": "NIFTY 50 section; effective-date sentence",
+      "note": "Bracketed words are ours."
+    },
+    {
+      "announced_on": "2020-02-18",
+      "effective_from": "2020-03-27",
+      "excluded": [
+        "YESBANK"
+      ],
+      "included": [
+        "SHREECEM"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs18022020",
+      "excerpt": "1) NIFTY 50 The following company is being excluded: 1 Yes Bank Ltd. YESBANK The following company is being included: 1 Shree Cement Ltd. SHREECEM ... These changes shall become effective from March 27, 2020 (close of March 26, 2020).",
+      "locator": "Section 1) NIFTY 50; effective-date sentence",
+      "note": "SUPERSEDED: effective date brought forward to 2020-03-19 by ind_prs16032020 (next entry). Do not use 2020-03-27 for membership."
+    },
+    {
+      "announced_on": "2020-03-16",
+      "effective_from": "2020-03-19",
+      "excluded": [
+        "YESBANK"
+      ],
+      "included": [
+        "SHREECEM"
+      ],
+      "reason": "other",
+      "document_id": "ind_prs16032020",
+      "excerpt": "However, in light of the recent developments relating to Yes Bank and the Gazette notification dated March 13, 2020 on 'Yes Bank Limited Reconstruction Scheme, 2020' subsequent to above announcements on index rebalancing, the Index Maintenance Sub-Committee (IMSC) has decided to accelerate the removal of Yes Bank Limited from NIFTY 50 and NIFTY Bank ... The changes shall become effective from March 19, 2020 (close of March 18, 2020).",
+      "locator": "Body paragraph and Section 1) NIFTY 50; effective-date sentence",
+      "note": "Revises the 2020-02-18 announcement (reconstruction scheme). This is the effective change used for membership."
+    },
+    {
+      "announced_on": "2020-07-02",
+      "effective_from": "2020-07-31",
+      "excluded": [
+        "VEDL"
+      ],
+      "included": [
+        "HDFCLIFE"
+      ],
+      "reason": "other",
+      "document_id": "ind_prs02072020_1",
+      "excerpt": "on account of proposed voluntary delisting ... 1 Vedanta Ltd. VEDL [excluded] ... 1 HDFC Life Insurance Company Ltd. HDFCLIFE [included] ... The changes shall become effective from July 31, 2020 (close of July 30, 2020).",
+      "locator": "Section A reason; Section 1) NIFTY 50; effective-date sentence",
+      "note": "Reason: proposed voluntary delisting of Vedanta. Bracketed words are ours."
+    },
+    {
+      "announced_on": "2020-08-20",
+      "effective_from": "2020-09-25",
+      "excluded": [
+        "INFRATEL",
+        "ZEEL"
+      ],
+      "included": [
+        "DIVISLAB",
+        "SBILIFE"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs20082020",
+      "excerpt": "Bharti Infratel Ltd. INFRATEL; Zee Entertainment Enterprises Ltd. ZEEL [excluded] ... Divi's Laboratories Ltd. DIVISLAB; SBI Life Insurance Company Ltd. SBILIFE [included] ... These changes shall become effective from September 25, 2020 (close of September 24, 2020).",
+      "locator": "NIFTY 50 section; effective-date sentence",
+      "note": "Bracketed words are ours."
+    },
+    {
+      "announced_on": "2021-02-23",
+      "effective_from": "2021-03-31",
+      "excluded": [
+        "GAIL"
+      ],
+      "included": [
+        "TATACONSUM"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs23022021",
+      "excerpt": "1) NIFTY 50 The following company is being excluded: 1 GAIL (India) Ltd. GAIL The following company is being included: 1 Tata Consumer Products Ltd. TATACONSUM ... These changes shall become effective from March 31, 2021 (close of March 30, 2021).",
+      "locator": "Section 1) NIFTY 50; effective-date sentence"
+    },
+    {
+      "announced_on": "2022-02-24",
+      "effective_from": "2022-03-31",
+      "excluded": [
+        "IOC"
+      ],
+      "included": [
+        "APOLLOHOSP"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs24022022_1",
+      "excerpt": "The following company is being excluded: 1 Indian Oil Corporation Ltd. IOC The following company is being included: 1 Apollo Hospitals Enterprise Ltd. APOLLOHOSP ... These changes shall become effective from March 31, 2022 (close of March 30, 2022).",
+      "locator": "Section 1) NIFTY 50; effective-date sentence"
+    },
+    {
+      "announced_on": "2022-09-01",
+      "effective_from": "2022-09-30",
+      "excluded": [
+        "SHREECEM"
+      ],
+      "included": [
+        "ADANIENT"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs01092022",
+      "excerpt": "1) Nifty 50 The following company is being excluded: 1 Shree Cement Ltd. SHREECEM The following company is being included: 1 Adani Enterprises Ltd. ADANIENT ... These changes shall become effective from September 30, 2022 (close of September 29, 2022).",
+      "locator": "Section 1) Nifty 50; effective-date sentence"
+    },
+    {
+      "announced_on": "2023-07-04",
+      "effective_from": "2023-07-13",
+      "excluded": [
+        "HDFC"
+      ],
+      "included": [
+        "LTIM"
+      ],
+      "reason": "merger",
+      "document_id": "ind_prs04072023",
+      "excerpt": "on account of scheme of amalgamation of Housing Development Finance Corporation Ltd. with HDFC Bank Ltd. ... Housing Development Finance Corporation Ltd. HDFC [excluded] ... LTIMindtree Ltd. LTIM [included] ... These changes shall become effective from July 13, 2023 (close of July 12, 2023).",
+      "locator": "Reason paragraph; NIFTY 50 section; effective-date sentence",
+      "note": "Bracketed words are ours."
+    },
+    {
+      "announced_on": "2023-07-17",
+      "effective_from": "2023-07-20",
+      "excluded": [],
+      "included": [
+        "JIOFIN"
+      ],
+      "reason": "demerger",
+      "document_id": "ind_prs17072023",
+      "excerpt": "Reliance Strategic Investments Limited ('spun-off entity' to be renamed as Jio Financial Services Limited) ... spun off entity shall be included in following indices effective from July 20, 2023 (close of July 19, 2023). ... 1 Nifty 50",
+      "locator": "Body text; index table row 1",
+      "note": "Temporary inclusion of the spun-off entity (no symbol given in notice; later traded as JIOFIN). Index holds 51 securities until exclusion."
+    },
+    {
+      "announced_on": "2023-09-05",
+      "effective_from": "2023-09-07",
+      "excluded": [
+        "JIOFIN"
+      ],
+      "included": [],
+      "reason": "demerger",
+      "document_id": "ind_prs05092023",
+      "excerpt": "In accordance with the index methodology, as JIOFIN has not hit price band on two consecutive trading days on September 4, 2023 and September 5, 2023 at NSE, the Index Maintenance Sub-Committee (Equity) of NSE Indices Ltd. has decided to exclude JIOFIN from various indices as listed hereunder effective from September 7, 2023 (close of September 6, 2023).",
+      "locator": "Body text; index table row '1 Nifty 50'",
+      "note": "Earlier deferral notices (exclusion postponed while JIOFIN hit price bands, late Aug 2023) were not retrieved; this is the final notice."
+    },
+    {
+      "announced_on": "2024-02-28",
+      "effective_from": "2024-03-28",
+      "excluded": [
+        "UPL"
+      ],
+      "included": [
+        "SHRIRAMFIN"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs28022024",
+      "excerpt": "1 UPL Ltd. UPL [excluded] ... 1 Shriram Finance Ltd. SHRIRAMFIN [included] ... These changes shall become effective from March 28, 2024 (close of March 27, 2024).",
+      "locator": "Nifty 50 section; effective-date sentence",
+      "note": "Bracketed words are ours."
+    },
+    {
+      "announced_on": "2024-08-23",
+      "effective_from": "2024-09-30",
+      "excluded": [
+        "DIVISLAB",
+        "LTIM"
+      ],
+      "included": [
+        "BEL",
+        "TRENT"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs23082024",
+      "excerpt": "a) Nifty 50 The following companies are being excluded: 1 Divi's Laboratories Ltd. DIVISLAB 2 LTIMindtree Ltd. LTIM The following companies are being included: 1 Bharat Electronics Ltd. BEL 2 Trent Ltd. TRENT ... These changes shall become effective from September 30, 2024 (close of September 27, 2024).",
+      "locator": "Section a) Nifty 50; effective-date sentence"
+    },
+    {
+      "announced_on": "2024-12-30",
+      "effective_from": "2025-01-06",
+      "excluded": [],
+      "included": [
+        "DUMMYITC"
+      ],
+      "reason": "demerger",
+      "document_id": "ind_prs30122024",
+      "excerpt": "demerged entity ITC Hotels Ltd. (with a dummy Symbol “DUMMYITC”) shall be included at zero price without divisor adjustment ... effective from January 06, 2025 (close of January 03, 2025).",
+      "locator": "Body text; index table row '1 Nifty 50'",
+      "note": "Temporary inclusion; DUMMYITC later traded as ITCHOTELS. Index holds 51 securities until exclusion."
+    },
+    {
+      "announced_on": "2025-02-06",
+      "effective_from": "2025-02-10",
+      "excluded": [
+        "ITCHOTELS"
+      ],
+      "included": [],
+      "reason": "demerger",
+      "document_id": "ind_prs06022025_1",
+      "excerpt": "has decided to exclude ITC Hotels Ltd. (ITCHOTELS) from various indices as listed hereunder effective from February 10, 2025 (close of February 07, 2025)",
+      "locator": "Body text; index table row '1 Nifty 50'"
+    },
+    {
+      "announced_on": "2025-02-21",
+      "effective_from": "2025-03-28",
+      "excluded": [
+        "BPCL",
+        "BRITANNIA"
+      ],
+      "included": [
+        "JIOFIN",
+        "ZOMATO"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs21022025",
+      "excerpt": "1 Bharat Petroleum Corporation Ltd. BPCL 2 Britannia Industries Ltd. BRITANNIA [excluded] ... 1 Jio Financial Services Ltd. JIOFIN 2 Zomato Ltd. ZOMATO [included] ... These changes shall become effective from March 28, 2025 (close of March 27, 2025).",
+      "locator": "Nifty 50 section; effective-date sentence",
+      "note": "ZOMATO is now listed as ETERNAL (same ISIN INE758T01015 in current list). Rename notice not retrieved. Bracketed words are ours."
+    },
+    {
+      "announced_on": "2025-08-22",
+      "effective_from": "2025-09-30",
+      "excluded": [
+        "HEROMOTOCO",
+        "INDUSINDBK"
+      ],
+      "included": [
+        "INDIGO",
+        "MAXHEALTH"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs22082025",
+      "excerpt": "The following companies are being excluded: 1 Hero MotoCorp Ltd. HEROMOTOCO 2 IndusInd Bank Ltd. INDUSINDBK The following companies are being included: 1 InterGlobe Aviation Ltd. INDIGO 2 Max Healthcare Institute Ltd. MAXHEALTH ... These changes shall become effective from September 30, 2025 (close of September 29, 2025).",
+      "locator": "Section 1) Nifty 50; effective-date sentence"
+    },
+    {
+      "announced_on": "2025-10-07",
+      "effective_from": "2025-10-14",
+      "excluded": [],
+      "included": [
+        "DUMMYTATAM"
+      ],
+      "reason": "demerger",
+      "document_id": "ind_prs07102025",
+      "excerpt": "on account of demerger of company’s commercial vehicle business into TML Commercial Vehicles Ltd. ... demerged entity TML Commercial Vehicles Ltd. (with a dummy Symbol “DUMMYTATAM”) shall be included at zero price without divisor adjustment in following indices effective from October 14, 2025 (close of October 13, 2025)",
+      "locator": "Body text; index table row '1 Nifty 50'",
+      "note": "Temporary inclusion; DUMMYTATAM later traded as TMCV (renamed Tata Motors Ltd.). The pre-demerger Tata Motors (TATAMOTORS) stays in and now trades as TMPV (ISIN INE155A01022); symbol change not covered by a retrieved notice."
+    },
+    {
+      "announced_on": "2025-11-13",
+      "effective_from": "2025-11-17",
+      "excluded": [
+        "TMCV"
+      ],
+      "included": [],
+      "reason": "demerger",
+      "document_id": "ind_prs13112025",
+      "excerpt": "exclude TMCV from various indices as listed hereunder ... effective from November 17, 2025 (close of November 14, 2025).",
+      "locator": "Body text; index table row '1 Nifty 50'"
+    },
+    {
+      "announced_on": "2025-11-28",
+      "effective_from": "2025-12-05",
+      "excluded": [],
+      "included": [
+        "DUMMYHDLVR"
+      ],
+      "reason": "demerger",
+      "document_id": "ind_prs28112025",
+      "excerpt": "In accordance with the index methodology, demerged entity Kwality Wall’s (India) Ltd. (with a dummy Symbol “DUMMYHDLVR”) shall be included at zero price without divisor adjustment in following indices effective from December 05, 2025 (close of December 04, 2025).",
+      "locator": "Body text; index table row '1 Nifty 50'",
+      "note": "Temporary inclusion (Hindustan Unilever ice-cream demerger); later traded as KWIL. Index holds 51 securities until exclusion."
+    },
+    {
+      "announced_on": "2026-02-20",
+      "effective_from": "2026-02-24",
+      "excluded": [
+        "KWIL"
+      ],
+      "included": [],
+      "reason": "demerger",
+      "document_id": "ind_prs20022026_1",
+      "excerpt": "has decided to exclude Kwality Wall's (India) Ltd. (KWIL) from various indices as listed hereunder ... effective from February 24, 2026 (close of February 23, 2026).",
+      "locator": "Body text; index table row '1 Nifty 50'"
+    },
+    {
+      "announced_on": "2026-08-10",
+      "effective_from": "2026-09-30",
+      "excluded": [
+        "WIPRO"
+      ],
+      "included": [
+        "BSE"
+      ],
+      "reason": "semi_annual_review",
+      "document_id": "ind_prs10082026",
+      "excerpt": "1) Nifty 50 The following company is being excluded: 1 Wipro Ltd. WIPRO The following company is being included: 1 BSE Ltd. BSE ... These changes shall become effective from September 30, 2026 (close of September 29, 2026).",
+      "locator": "Section 1) Nifty 50; effective-date sentence"
+    }
+  ],
+  "gaps": [
+    "Baseline is reconstructed, not read from a dated official list. A missed pair of changes in the 2016-2026 notice set would go undetected by the count check. Cross-check against a dated holdings list (e.g., an index fund portfolio for Oct/Nov 2016) before marking it verified.",
+    "Count is not always 50: 51 securities from baseline to 2017-09-28 (Tata Motors DVR and ordinary share both included); 51 during the temporary demerger inclusions 2023-07-20 to 2023-09-06 (Jio Financial), 2025-01-06 to 2025-02-07 (ITC Hotels), 2025-10-14 to 2025-11-14 (TMCV), and 2025-12-05 to 2026-02-23 (Kwality Wall's). These counts match the notices; they are not errors. All other dates: 50.",
+    "Symbol changes without a retrieved notice: ZOMATO -> ETERNAL (same ISIN INE758T01015); TATAMOTORS -> TMPV after the Oct 2025 demerger (ISIN INE155A01022); dummy symbols DUMMYITC -> ITCHOTELS, DUMMYTATAM -> TMCV, DUMMYHDLVR -> KWIL; the Jul-2023 Jio notice gives no symbol (later JIOFIN). instrument_id mapping must treat these as the same instrument.",
+    "Yes Bank: the Mar 12, 2020 NSE Indices notice referenced in ind_prs16032020 was not retrieved. The Feb 18, 2020 entry is superseded; use effective 2020-03-19.",
+    "Intermediate deferral notices for the temporary demerger exclusions (Jio Financial Aug 2023, possibly ITC Hotels, TMCV and Kwality Wall's) were not retrieved; only the final exclusion notices are recorded.",
+    "Excerpts come from a fetch tool that returned quoted fragments. Line breaks and table layout were flattened, '...' marks omitted text, and [bracketed] words are ours. Re-read the PDFs to get byte-exact text before using excerpts as evidence strings.",
+    "The Feb 2017 NSE F&O circular FAOP34202 was read but its inclusion rows did not extract; the niftyindices notice ind_prs16022017 is used instead.",
+    "There is no NSE Indices press release for the Aug 2021 semi-annual review in the set read (ind_prs20082021, ind_prs26082021 and ind_prs30082021 are unrelated), so 'no NIFTY 50 change in Sep 2021' rests on the count reconciliation only. An explicit 'No changes are being made in Nifty 50' was confirmed for Feb 2023 (ind_prs17022023_1), Aug 2023 (ind_prs17082023) and Feb 2026 (ind_prs23022026). Aug 2016 (ind_prs12082016) has no NIFTY 50 section."
+  ],
+  "notes": "Effective_from is the first trading day the new list applies, as each notice states ('effective from X (close of Y)'). Y is the last close of the old list. announced_on is the date line of the notice. niftyindices.com PDFs could be read directly with WebFetch. Changes from 2016-11-01 to 2026-12-16: 28 change entries from 28 notices. 27 of them apply; the Feb 2020 Yes Bank entry is superseded by the Mar 2020 one. The 27 are 15 semi-annual reviews, 2 mergers (Grasim/ABNL 2017, HDFC 2023), 2 other (Yes Bank reconstruction Mar 2020, Vedanta delisting Jul 2020) and 8 temporary demerger inclusions or exclusions (4 pairs). The list matches the replacements table on en.wikipedia.org/wiki/NIFTY_50, except that Wikipedia omits the dummy demerger entries and dates Cairn->Aurobindo as 1 April 2016, which is before the baseline. Notices read and found to have no NIFTY 50 change: ind_prs12082016, ind_prs17102016, ind_prs03012017, ind_prs18122017, ind_prs22022019 (fixed income), ind_prs25022019_1 (methodology), ind_prs07092020, ind_prs18112022 (methodology), ind_prs23082023, ind_prs13032025, ind_prs11122025, ind_prs23042026, ind_prs10062026, ind_prs17062026, ind_prs19062026, ind_prs17072026 (both), ind_prs28072026_1, ind_prs26082026_1, ind_prs03092026, ind_prs15092026, ind_prs28102026, ind_prs04112026, ind_prs09112026, ind_prs11122026."
+}
