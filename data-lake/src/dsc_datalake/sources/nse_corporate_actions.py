@@ -46,8 +46,10 @@ from dsc_datalake.sources.source import (
     UnknownKeyError,
 )
 
-# Direct official API origin; keep redirects disabled in NseHttp.
-API = "https://betanseapi.nseindia.com/api"
+# Direct official API origin; keep redirects disabled in NseHttp. NSE retired
+# betanseapi.nseindia.com in late 2026 (it no longer resolves); www.nseindia.in serves the same
+# API, as it does the holiday master.
+API = "https://www.nseindia.in/api"
 ACTIONS_URL = API + "/corporates-corporateActions"
 ANNOUNCEMENTS_URL = API + "/corporate-announcements"
 INDIA = ZoneInfo("Asia/Kolkata")

@@ -372,3 +372,22 @@ def test_a_backtest_before_a_rename_never_follows_it(make, http):
             "OLDCO", "2024-07-03", "2024-07-05", adjust="split_adjusted",
             on_unverified_coverage="flag",
         )  # fmt: skip
+
+
+def test_rows_that_rename_a_symbol_to_itself_are_dropped_not_fatal():
+    from datetime import UTC, datetime
+
+    from dsc_datalake.datasets.symbol_lineage import parse_symbol_changes
+    from dsc_datalake.sources.nse_security_master import read_csv
+
+    raw = (
+        b"NAME OF THE COMPANY,OLD SYMBOL,NEW SYMBOL,EFFECTIVE DATE\n"
+        b"Mitsu Chem Plast Limited,MITSU,MITSU,20-Nov-2026\n"
+        b"Zomato Limited,ZOMATO,ETERNAL,24-Mar-2025\n"
+    )
+    frame = parse_symbol_changes(
+        read_csv(raw, "symbol_changes"), raw=raw, observed_at=datetime(2026, 12, 16, tzinfo=UTC)
+    )
+    assert list(zip(frame["old_symbol"], frame["new_symbol"], strict=True)) == [
+        ("ZOMATO", "ETERNAL")
+    ]

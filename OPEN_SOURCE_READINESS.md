@@ -25,5 +25,5 @@ live market-data service is necessary to try it.
 
 - [GitHub: licensing a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 - [GitHub: removing sensitive data](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
-- [NSE: data sharing and usage policy](https://betanseapi.nseindia.com/static/market-data/nse-data-policy)
+- [NSE: data sharing and usage policy](https://www.nseindia.com/static/market-data/nse-data-policy)
 - [Private evidence workflow and packaging rules](dsc-evidences/README.md)
