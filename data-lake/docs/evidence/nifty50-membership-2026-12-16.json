@@ -1,0 +1,1373 @@
+{
+ "index_id": "NIFTY50",
+ "generated_at": "2026-12-16",
+ "reviewed_by": "Claude (data-lake owner, delegated by Devesh Shah on 2026-12-14)",
+ "method": "Each change was checked against the stored NSE Indices press release (sha256 below; bytes in the private evidence store). For review notices: the NIFTY 50 section's heading, each excluded and included symbol as a row under the matching heading, and the effective-date sentence. For corporate-action notices (temporary inclusion of a demerged entity, and its later exclusion): the sentence that includes or excludes it with the effective date, and 'Nifty 50' as a row of the affected-index list. Excerpts are the stored file's text layer with whitespace collapsed.",
+ "changes_verified": 28,
+ "notes": [
+  "ind_prs17072023 calls the spun-off entity 'Reliance Strategic Investments Limited ... to be renamed as Jio Financial Services Limited' and names no symbol; JIOFIN is linked by the exclusion notice ind_prs05092023.",
+  "Temporary demerger inclusions use dummy symbols (DUMMYITC, DUMMYTATAM, DUMMYHDLVR) that never traded; map them to the listed company at its exclusion.",
+  "Effective dates are 'close of' the previous session, so a constituent excluded effective D is last a member on the session before D."
+ ],
+ "baseline": {
+  "state": "reconstructed, not verified",
+  "as_of": "2016-11-01",
+  "constituents": [
+   {
+    "symbol": "ACC",
+    "company": "ACC Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "ADANIPORTS",
+    "company": "Adani Ports and Special Economic Zone Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE742F01042"
+   },
+   {
+    "symbol": "AMBUJACEM",
+    "company": "Ambuja Cements Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "ASIANPAINT",
+    "company": "Asian Paints Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE021A01026"
+   },
+   {
+    "symbol": "AUROPHARMA",
+    "company": "Aurobindo Pharma Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "AXISBANK",
+    "company": "Axis Bank Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE238A01034"
+   },
+   {
+    "symbol": "BAJAJ-AUTO",
+    "company": "Bajaj Auto Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE917I01010"
+   },
+   {
+    "symbol": "BANKBARODA",
+    "company": "Bank of Baroda",
+    "isin": null
+   },
+   {
+    "symbol": "BHARTIARTL",
+    "company": "Bharti Airtel Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE397D01024"
+   },
+   {
+    "symbol": "BHEL",
+    "company": "Bharat Heavy Electricals Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "BOSCHLTD",
+    "company": "Bosch Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "BPCL",
+    "company": "Bharat Petroleum Corporation Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "CIPLA",
+    "company": "Cipla Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE059A01026"
+   },
+   {
+    "symbol": "COALINDIA",
+    "company": "Coal India Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE522F01014"
+   },
+   {
+    "symbol": "DRREDDY",
+    "company": "Dr. Reddy's Laboratories Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE089A01031"
+   },
+   {
+    "symbol": "EICHERMOT",
+    "company": "Eicher Motors Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE066A01021"
+   },
+   {
+    "symbol": "GAIL",
+    "company": "GAIL (India) Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "GRASIM",
+    "company": "Grasim Industries Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE047A01021"
+   },
+   {
+    "symbol": "HCLTECH",
+    "company": "HCL Technologies Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE860A01027"
+   },
+   {
+    "symbol": "HDFC",
+    "company": "Housing Development Finance Corporation Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "HDFCBANK",
+    "company": "HDFC Bank Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE040A01034"
+   },
+   {
+    "symbol": "HEROMOTOCO",
+    "company": "Hero MotoCorp Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "HINDALCO",
+    "company": "Hindalco Industries Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE038A01020"
+   },
+   {
+    "symbol": "HINDUNILVR",
+    "company": "Hindustan Unilever Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE030A01027"
+   },
+   {
+    "symbol": "ICICIBANK",
+    "company": "ICICI Bank Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE090A01021"
+   },
+   {
+    "symbol": "IDEA",
+    "company": "Idea Cellular Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "INDUSINDBK",
+    "company": "IndusInd Bank Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "INFRATEL",
+    "company": "Bharti Infratel Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "INFY",
+    "company": "Infosys Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE009A01021"
+   },
+   {
+    "symbol": "ITC",
+    "company": "ITC Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE154A01025"
+   },
+   {
+    "symbol": "KOTAKBANK",
+    "company": "Kotak Mahindra Bank Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE237A01036"
+   },
+   {
+    "symbol": "LT",
+    "company": "Larsen & Toubro Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE018A01030"
+   },
+   {
+    "symbol": "LUPIN",
+    "company": "Lupin Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "M&M",
+    "company": "Mahindra & Mahindra Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE101A01026"
+   },
+   {
+    "symbol": "MARUTI",
+    "company": "Maruti Suzuki India Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE585B01010"
+   },
+   {
+    "symbol": "NTPC",
+    "company": "NTPC Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE733E01010"
+   },
+   {
+    "symbol": "ONGC",
+    "company": "Oil & Natural Gas Corporation Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE213A01029"
+   },
+   {
+    "symbol": "POWERGRID",
+    "company": "Power Grid Corporation of India Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE752E01010"
+   },
+   {
+    "symbol": "RELIANCE",
+    "company": "Reliance Industries Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE002A01018"
+   },
+   {
+    "symbol": "SBIN",
+    "company": "State Bank of India",
+    "isin": null,
+    "isin_in_current_list": "INE062A01020"
+   },
+   {
+    "symbol": "SUNPHARMA",
+    "company": "Sun Pharmaceutical Industries Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE044A01036"
+   },
+   {
+    "symbol": "TATAMOTORS",
+    "company": "Tata Motors Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE155A01022",
+    "current_symbol": "TMPV"
+   },
+   {
+    "symbol": "TATAMTRDVR",
+    "company": "Tata Motors Ltd. (DVR)",
+    "isin": null
+   },
+   {
+    "symbol": "TATAPOWER",
+    "company": "Tata Power Co. Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "TATASTEEL",
+    "company": "Tata Steel Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE081A01020"
+   },
+   {
+    "symbol": "TCS",
+    "company": "Tata Consultancy Services Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE467B01029"
+   },
+   {
+    "symbol": "TECHM",
+    "company": "Tech Mahindra Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE669C01036"
+   },
+   {
+    "symbol": "ULTRACEMCO",
+    "company": "UltraTech Cement Ltd.",
+    "isin": null,
+    "isin_in_current_list": "INE481G01011"
+   },
+   {
+    "symbol": "WIPRO",
+    "company": "Wipro Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "YESBANK",
+    "company": "Yes Bank Ltd.",
+    "isin": null
+   },
+   {
+    "symbol": "ZEEL",
+    "company": "Zee Entertainment Enterprises Ltd.",
+    "isin": null
+   }
+  ],
+  "why_not_verified": "Reconstructed by undoing the changes from a recent list, not read from a dated official list; a missed pair of changes would go undetected. Needs NSE's archived constituent file for a date near 2016-11-01."
+ },
+ "gaps": [
+  "Baseline is reconstructed, not read from a dated official list. A missed pair of changes in the 2016-2026 notice set would go undetected by the count check. Cross-check against a dated holdings list (e.g., an index fund portfolio for Oct/Nov 2016) before marking it verified.",
+  "Count is not always 50: 51 securities from baseline to 2017-09-28 (Tata Motors DVR and ordinary share both included); 51 during the temporary demerger inclusions 2023-07-20 to 2023-09-06 (Jio Financial), 2025-01-06 to 2025-02-07 (ITC Hotels), 2025-10-14 to 2025-11-14 (TMCV), and 2025-12-05 to 2026-02-23 (Kwality Wall's). These counts match the notices; they are not errors. All other dates: 50.",
+  "Symbol changes without a retrieved notice: ZOMATO -> ETERNAL (same ISIN INE758T01015); TATAMOTORS -> TMPV after the Oct 2025 demerger (ISIN INE155A01022); dummy symbols DUMMYITC -> ITCHOTELS, DUMMYTATAM -> TMCV, DUMMYHDLVR -> KWIL; the Jul-2023 Jio notice gives no symbol (later JIOFIN). instrument_id mapping must treat these as the same instrument.",
+  "Yes Bank: the Mar 12, 2020 NSE Indices notice referenced in ind_prs16032020 was not retrieved. The Feb 18, 2020 entry is superseded; use effective 2020-03-19.",
+  "Intermediate deferral notices for the temporary demerger exclusions (Jio Financial Aug 2023, possibly ITC Hotels, TMCV and Kwality Wall's) were not retrieved; only the final exclusion notices are recorded.",
+  "Excerpts come from a fetch tool that returned quoted fragments. Line breaks and table layout were flattened, '...' marks omitted text, and [bracketed] words are ours. Re-read the PDFs to get byte-exact text before using excerpts as evidence strings.",
+  "The Feb 2017 NSE F&O circular FAOP34202 was read but its inclusion rows did not extract; the niftyindices notice ind_prs16022017 is used instead.",
+  "There is no NSE Indices press release for the Aug 2021 semi-annual review in the set read (ind_prs20082021, ind_prs26082021 and ind_prs30082021 are unrelated), so 'no NIFTY 50 change in Sep 2021' rests on the count reconciliation only. An explicit 'No changes are being made in Nifty 50' was confirmed for Feb 2023 (ind_prs17022023_1), Aug 2023 (ind_prs17082023) and Feb 2026 (ind_prs23022026). Aug 2016 (ind_prs12082016) has no NIFTY 50 section."
+ ],
+ "changes": [
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2017-02-16",
+   "effective_from": "2017-03-31",
+   "excluded": [
+    "BHEL",
+    "IDEA"
+   ],
+   "included": [
+    "IBULHSGFIN",
+    "IOC"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs16022017",
+   "document_sha256": "f5809306fbefc99ab58960276c780b28e6bcf52f9a30e17cae552512a1c79348",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50 Index",
+     "excerpt_sha256": "4f0e688d25e7705e732fc498ffae1039555f6ad738f35da04eb21b5770d2829a"
+    },
+    {
+     "what": "excluded BHEL",
+     "excerpt": "1 Bharat Heavy Electricals Ltd. BHEL",
+     "excerpt_sha256": "d9cd9a8e4d62bc043ee264e1c548e5a90726a23f9f4f7c6df27287335c558dd8"
+    },
+    {
+     "what": "excluded IDEA",
+     "excerpt": "2 Idea Cellular Ltd. IDEA",
+     "excerpt_sha256": "93c5d1a786ec6e3953b4da52df3dbfea4178c59467858f0402f2aca3b6aa6992"
+    },
+    {
+     "what": "included IBULHSGFIN",
+     "excerpt": "1 Indiabulls Housing Finance Ltd. IBULHSGFIN",
+     "excerpt_sha256": "98a807423a860a786120d59e34e6b35c2aa0cc39b8b11aa5dacc844b078131b5"
+    },
+    {
+     "what": "included IOC",
+     "excerpt": "2 Indian Oil Corporation Ltd. IOC",
+     "excerpt_sha256": "115ee9e41cf8f6f9196c9b51eae1e8ba98b86b1166428cb52c69e9abdb77e19c"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from March 31, 2017 (close of March 30, 2017).",
+     "excerpt_sha256": "81a8bcbb723e65ac04c08954445e93ca6fe8b13a73778a3ad21afb6f1a441294"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2017-04-27",
+   "effective_from": "2017-05-26",
+   "excluded": [
+    "GRASIM"
+   ],
+   "included": [
+    "VEDL"
+   ],
+   "reason": "merger",
+   "document_id": "ind_prs27042017",
+   "document_sha256": "a72ac75b320579a3bf981b43466d9569caf2dfce94d00b584d750498e110347b",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50 Index",
+     "excerpt_sha256": "4f0e688d25e7705e732fc498ffae1039555f6ad738f35da04eb21b5770d2829a"
+    },
+    {
+     "what": "excluded GRASIM",
+     "excerpt": "1 Grasim Industries Ltd. GRASIM",
+     "excerpt_sha256": "b18a552afde41c769abad7e39b77d026efcb3343bc61516f7e75d1b9977fe83a"
+    },
+    {
+     "what": "included VEDL",
+     "excerpt": "1 Vedanta Ltd. VEDL",
+     "excerpt_sha256": "ad132bb4c2a37a88187096ad1ee5b1ec7017937888b8f16ab0a2acbf8efe17b1"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "The changes shall become effective from May 26, 2017 (close of May 25, 2017).",
+     "excerpt_sha256": "2947e30c61a884c152ddf1fff8cec3d981c3d00cd26da389d1be799c7df944f8"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2017-08-28",
+   "effective_from": "2017-09-29",
+   "excluded": [
+    "ACC",
+    "BANKBARODA",
+    "TATAPOWER",
+    "TATAMTRDVR"
+   ],
+   "included": [
+    "BAJFINANCE",
+    "HINDPETRO",
+    "UPL"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs28082017",
+   "document_sha256": "25aa0b2027aaced424c4ca73e6bf86fd3dea3efa74db2aecf8ada6a3196fb5a8",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50 Index",
+     "excerpt_sha256": "4f0e688d25e7705e732fc498ffae1039555f6ad738f35da04eb21b5770d2829a"
+    },
+    {
+     "what": "excluded ACC",
+     "excerpt": "1 ACC Ltd. ACC",
+     "excerpt_sha256": "38bef52a079c6f1a479fa342bd0d868ab747a95882ca06cf33a19c4746e96c52"
+    },
+    {
+     "what": "excluded BANKBARODA",
+     "excerpt": "2 Bank of Baroda BANKBARODA",
+     "excerpt_sha256": "edfd2f578bf20c655cb084c7d3f8098936c3d5dc5a4ab82b8231536b3d5c11f7"
+    },
+    {
+     "what": "excluded TATAPOWER",
+     "excerpt": "3 Tata Power Co. Ltd. TATAPOWER",
+     "excerpt_sha256": "51da065a41fc57cef627fbd6a2fff6ebaa45b2a37c78d0eb698a16fdbe4e4587"
+    },
+    {
+     "what": "excluded TATAMTRDVR",
+     "excerpt": "4 Tata Motors Ltd DVR TATAMTRDVR",
+     "excerpt_sha256": "ca633bb7c97deb93419d321d2a22e66fe942540cfac17806f23b93de66a2368f"
+    },
+    {
+     "what": "included BAJFINANCE",
+     "excerpt": "1 Bajaj Finance Ltd. BAJFINANCE",
+     "excerpt_sha256": "6f56c757cf3a553211434b5b92955fac1347d6a68ffa508f78d824c459ab630b"
+    },
+    {
+     "what": "included HINDPETRO",
+     "excerpt": "2 Hindustan Petroleum Corporation Ltd. HINDPETRO",
+     "excerpt_sha256": "8d47ba085afe60257d9a0a01228167e6e94290682f8d219bcd0ea5669fb01387"
+    },
+    {
+     "what": "included UPL",
+     "excerpt": "3 UPL Ltd. UPL",
+     "excerpt_sha256": "f8da19a00706095e2ab4054d9bc0b0223858a10b89cd36e479f4e66bc2b2a5f2"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 29, 2017 (close of September 28, 2017).",
+     "excerpt_sha256": "4d9e86e5eba10c0c6a7bcdb9c4471f8b54a47b94064cd3688776aaee9eb019ad"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2018-02-21",
+   "effective_from": "2018-04-02",
+   "excluded": [
+    "AMBUJACEM",
+    "AUROPHARMA",
+    "BOSCHLTD"
+   ],
+   "included": [
+    "BAJAJFINSV",
+    "GRASIM",
+    "TITAN"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs21022018",
+   "document_sha256": "a31019896822ef7a28f2229ba5e1552c835f51952ee033d02a5f79c9c7914b3d",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded AMBUJACEM",
+     "excerpt": "1 Ambuja Cements Ltd. AMBUJACEM",
+     "excerpt_sha256": "3ba4676665e6316bd7ea54b0abb566d0e6319487f5e089e1d331c8d74c826cd1"
+    },
+    {
+     "what": "excluded AUROPHARMA",
+     "excerpt": "2 Aurobindo Pharma Ltd. AUROPHARMA",
+     "excerpt_sha256": "8b4fea1887ffd4e1025b96e018b18eddf4a348021e00f5e57e14b8469d186f0e"
+    },
+    {
+     "what": "excluded BOSCHLTD",
+     "excerpt": "3 Bosch Ltd. BOSCHLTD",
+     "excerpt_sha256": "ceea2944a956870c7c0507ec44dd5111dfae7fba12fa67874592f82e2d4da3ac"
+    },
+    {
+     "what": "included BAJAJFINSV",
+     "excerpt": "1 Bajaj Finserv Ltd. BAJAJFINSV",
+     "excerpt_sha256": "611ce61078c26ce33d50329a6654e454c8a56b5a27392fe3bb01347556c5d0cc"
+    },
+    {
+     "what": "included GRASIM",
+     "excerpt": "2 Grasim Industries Ltd. GRASIM",
+     "excerpt_sha256": "d0e5637bbc15b5be2c48dc9f43ee6723542b485f2fd45820b77111995bec115d"
+    },
+    {
+     "what": "included TITAN",
+     "excerpt": "3 Titan Company Ltd. TITAN",
+     "excerpt_sha256": "e9eb6c9bc8d6c0be88d69bd5f6eb146d89306e3d07d4a3f58bd453dd669df84e"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from April 02, 2018 (close of March 28, 2018).",
+     "excerpt_sha256": "a834e5c2c67fa4aad094bb457613ad7d23f6a71e149fff569f5d1718b7fcba58"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2018-08-28",
+   "effective_from": "2018-09-28",
+   "excluded": [
+    "LUPIN"
+   ],
+   "included": [
+    "JSWSTEEL"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs28082018",
+   "document_sha256": "5fadad6119356497ef78ce7d062e18e1104eebad707c5850fade491fe47398be",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded LUPIN",
+     "excerpt": "1 Lupin Ltd. LUPIN",
+     "excerpt_sha256": "8caf71d08117924847a11d3b027624bfa1a7d67b12b3163cbf030f405165f3a3"
+    },
+    {
+     "what": "included JSWSTEEL",
+     "excerpt": "1 JSW Steel Ltd. JSWSTEEL",
+     "excerpt_sha256": "6538b39708bd621e64662eb9521e0feea54db6bfd00a4d9cd4c355e5e2c8d995"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 28, 2018 (close of September 27, 2018).",
+     "excerpt_sha256": "ad7a2f6fb3b46a8fc91386f2c7e597a2b69aa1814ef25861fedc0264e5414380"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2019-02-25",
+   "effective_from": "2019-03-29",
+   "excluded": [
+    "HINDPETRO"
+   ],
+   "included": [
+    "BRITANNIA"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs25022019",
+   "document_sha256": "bb0224baa0a399eb0d2bd86a6b2c06514a1ae68ef3ad2bf5628a4d93423e59ea",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded HINDPETRO",
+     "excerpt": "1 Hindustan Petroleum Corporation Ltd. HINDPETRO",
+     "excerpt_sha256": "fd597b76a90dc3a0f9f149b1f550ef8ac72d787089e66243d72eb56f3a36206b"
+    },
+    {
+     "what": "included BRITANNIA",
+     "excerpt": "1 Britannia Industries Ltd. BRITANNIA",
+     "excerpt_sha256": "d9b32cb56d5d08c093d9fd10a7a8801bfe5cde6db44ed6c1c10b3215b6fc95a9"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from March 29, 2019 (close of March 28, 2019).",
+     "excerpt_sha256": "3e5d06984f9c8908467dcfb9c4a82cfad2ab75d93a77704d67cd377251250342"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2019-08-28",
+   "effective_from": "2019-09-27",
+   "excluded": [
+    "IBULHSGFIN"
+   ],
+   "included": [
+    "NESTLEIND"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs28082019",
+   "document_sha256": "f722969a26b18dfe12256669ff35e8b19d14ae03de5715e0e6b148dd61955e50",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded IBULHSGFIN",
+     "excerpt": "1 Indiabulls Housing Finance Ltd. IBULHSGFIN",
+     "excerpt_sha256": "98a807423a860a786120d59e34e6b35c2aa0cc39b8b11aa5dacc844b078131b5"
+    },
+    {
+     "what": "included NESTLEIND",
+     "excerpt": "1 Nestle India Ltd. NESTLEIND",
+     "excerpt_sha256": "7f7b41aea1117aa7ba4c94bada2c451e739876bd7975000f0a9e56a007a934f0"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 27, 2019 (close of September 26, 2019).",
+     "excerpt_sha256": "d5d7255eca9139367c676ecd14d5c9945ff929a57d7a1d1f0b4549723c7d7ddc"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2020-02-18",
+   "effective_from": "2020-03-27",
+   "excluded": [
+    "YESBANK"
+   ],
+   "included": [
+    "SHREECEM"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs18022020",
+   "document_sha256": "1943215214a0b967333ae4ec9c6aeaec9c5012fb03558c769ad895b7d1081f9e",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded YESBANK",
+     "excerpt": "1 Yes Bank Ltd. YESBANK",
+     "excerpt_sha256": "450677818b4089314e8b61eaeb11b43bf7da201514cbd64c9a95dac3b561f357"
+    },
+    {
+     "what": "included SHREECEM",
+     "excerpt": "1 Shree Cement Ltd. SHREECEM",
+     "excerpt_sha256": "98612a31fca9c003cc7b87056b3f59398e66d75e6dae5f9f6bbf3e60c5d08ef9"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from March 27, 2020 (close of March 26, 2020).",
+     "excerpt_sha256": "ea3dc3b81aa2adc0284b239ef23f89f6c44585b9208c6013b755c18ccb7e110b"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2020-03-16",
+   "effective_from": "2020-03-19",
+   "excluded": [
+    "YESBANK"
+   ],
+   "included": [
+    "SHREECEM"
+   ],
+   "reason": "other",
+   "document_id": "ind_prs16032020",
+   "document_sha256": "4e7726fa8bfe5dc12f2b42121f69fd29bc7ec1da01c2c26dae84f2f3fe8e9f37",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded YESBANK",
+     "excerpt": "1 Yes Bank Ltd. YESBANK",
+     "excerpt_sha256": "450677818b4089314e8b61eaeb11b43bf7da201514cbd64c9a95dac3b561f357"
+    },
+    {
+     "what": "included SHREECEM",
+     "excerpt": "1 Shree Cement Ltd. SHREECEM",
+     "excerpt_sha256": "98612a31fca9c003cc7b87056b3f59398e66d75e6dae5f9f6bbf3e60c5d08ef9"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "The changes shall become effective from March 19, 2020 (close of March 18, 2020).",
+     "excerpt_sha256": "b5f664f2c8838f9a90cb587f43bf888a71214e0331ce9d19d41a959194382e92"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2020-07-02",
+   "effective_from": "2020-07-31",
+   "excluded": [
+    "VEDL"
+   ],
+   "included": [
+    "HDFCLIFE"
+   ],
+   "reason": "other",
+   "document_id": "ind_prs02072020_1",
+   "document_sha256": "a1941f2afac0e2d9608dbf96607ed0f3101f7347c105c2b96068717a563f1218",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded VEDL",
+     "excerpt": "1 Vedanta Ltd. VEDL",
+     "excerpt_sha256": "ad132bb4c2a37a88187096ad1ee5b1ec7017937888b8f16ab0a2acbf8efe17b1"
+    },
+    {
+     "what": "included HDFCLIFE",
+     "excerpt": "1 HDFC Life Insurance Company Ltd. HDFCLIFE",
+     "excerpt_sha256": "a136f9440551855e9c7932570a1a749a90396c777af0fcf577c5111137ccacb1"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "The changes shall become effective from July 31, 2020 (close of July 30, 2020).",
+     "excerpt_sha256": "e252da06b63602979b86f7e1e9e30234a2d0a7f04063385a0e0892193ec61eb6"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2020-08-20",
+   "effective_from": "2020-09-25",
+   "excluded": [
+    "INFRATEL",
+    "ZEEL"
+   ],
+   "included": [
+    "DIVISLAB",
+    "SBILIFE"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs20082020",
+   "document_sha256": "46c98f2c6cc53f925bed74bface526afc752a39706828836be23ab38d1fa898c",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "NIFTY 50",
+     "excerpt_sha256": "c1f5add1698ef014d853e0a60fe672834182c4d12cde4e185d27faaf904666ff"
+    },
+    {
+     "what": "excluded INFRATEL",
+     "excerpt": "1 Bharti Infratel Ltd. INFRATEL",
+     "excerpt_sha256": "5a60eca5b9bb5080c3d2cee1a1aff27b51d1d5523a3c0984bfa378c7e8b9a4be"
+    },
+    {
+     "what": "excluded ZEEL",
+     "excerpt": "2 Zee Entertainment Enterprises Ltd. ZEEL",
+     "excerpt_sha256": "b03f9123f36e43a6f83da5e734e4be92f61fa13a4de76dd0cbbfebd6152b8b4a"
+    },
+    {
+     "what": "included DIVISLAB",
+     "excerpt": "1 Divi's Laboratories Ltd. DIVISLAB",
+     "excerpt_sha256": "4d364cd1b0e5830a0ace88fa49eefb32df6b59c00656e3ea202f272144b3e149"
+    },
+    {
+     "what": "included SBILIFE",
+     "excerpt": "2 SBI Life Insurance Company Ltd. SBILIFE",
+     "excerpt_sha256": "0b5953b1f2966ed2cb09751f6edb89a48e9c6d4596328986b8b4aefb806a320a"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 25, 2020 (close of September 24, 2020).",
+     "excerpt_sha256": "4e853b0b9c00014e8875a91e2bc3b1c4744f6bf3b7c068c2606569150f23878c"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2021-02-23",
+   "effective_from": "2021-03-31",
+   "excluded": [
+    "GAIL"
+   ],
+   "included": [
+    "TATACONSUM"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs23022021",
+   "document_sha256": "74b5e33ef8c7b140caf6799926a91df424cf309855d6870b31d77c1f2c925360",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded GAIL",
+     "excerpt": "1 GAIL (India) Ltd. GAIL",
+     "excerpt_sha256": "8a728d8d8c81ff80f98c565a5eb8401c6661d60650f31abf309816ae9c491d66"
+    },
+    {
+     "what": "included TATACONSUM",
+     "excerpt": "1 Tata Consumer Products Ltd. TATACONSUM",
+     "excerpt_sha256": "e0c1746bda7af0304ecce6be463c99c3c522c7cb331e3424abec882b7248676f"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from March 31, 2021 (close of March 30, 2021).",
+     "excerpt_sha256": "e973fb7a71010dc17c65a3171928e6b51fa2522d45fb5fe2cb4d4409f0ba04d8"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2022-02-24",
+   "effective_from": "2022-03-31",
+   "excluded": [
+    "IOC"
+   ],
+   "included": [
+    "APOLLOHOSP"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs24022022_1",
+   "document_sha256": "3091cf1c10b57bbae3b81645f5d91916a1af2bb7284902060f4640f7fb9fcd56",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) NIFTY 50",
+     "excerpt_sha256": "04bb18bcdd086026fca733ad9155c01e2a26d00e8faa464536d88f9cac0b65e2"
+    },
+    {
+     "what": "excluded IOC",
+     "excerpt": "1 Indian Oil Corporation Ltd. IOC",
+     "excerpt_sha256": "7b4e9f22622dcec56324161f8f5570e81eb05d6bced33b4ced0aeffd799b2318"
+    },
+    {
+     "what": "included APOLLOHOSP",
+     "excerpt": "1 Apollo Hospitals Enterprise Ltd. APOLLOHOSP",
+     "excerpt_sha256": "5ceec8685b79112931c2ceea5f325183462bdd79e24c85f9a84abf6e280666e9"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from March 31, 2022 (close of March 30, 2022).",
+     "excerpt_sha256": "5764c8d008298b0fa44b4f38bb2a7fe5801ce8fd40e7fa1295ed40318b5f671a"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2022-09-01",
+   "effective_from": "2022-09-30",
+   "excluded": [
+    "SHREECEM"
+   ],
+   "included": [
+    "ADANIENT"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs01092022",
+   "document_sha256": "16166ac483166d47c9b0aef2293f86e0c82a619999bd71902ee97803de89a0e1",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) Nifty 50",
+     "excerpt_sha256": "5e5a7b7900a8a561953feaf08afff86c9190ff64cb316482b69b42579ecb5792"
+    },
+    {
+     "what": "excluded SHREECEM",
+     "excerpt": "1 Shree Cement Ltd. SHREECEM",
+     "excerpt_sha256": "98612a31fca9c003cc7b87056b3f59398e66d75e6dae5f9f6bbf3e60c5d08ef9"
+    },
+    {
+     "what": "included ADANIENT",
+     "excerpt": "1 Adani Enterprises Ltd. ADANIENT",
+     "excerpt_sha256": "b5fcca38df9c5915c988f5bec52e0d1143b4fc376623c668df95bb63dacd68c6"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 30, 2022 (close of September 29, 2022).",
+     "excerpt_sha256": "6e859854610db2f2c26e922db70138b89c2fd129d0a1f2ad41eec4a6683826af"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2023-07-04",
+   "effective_from": "2023-07-13",
+   "excluded": [
+    "HDFC"
+   ],
+   "included": [
+    "LTIM"
+   ],
+   "reason": "merger",
+   "document_id": "ind_prs04072023",
+   "document_sha256": "dbc48cbd8b127ca35df4fbac956964dc0922d282baab25956025beb20ba65cb0",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) Nifty 50",
+     "excerpt_sha256": "5e5a7b7900a8a561953feaf08afff86c9190ff64cb316482b69b42579ecb5792"
+    },
+    {
+     "what": "excluded HDFC",
+     "excerpt": "1 Housing Development Finance Corporation Ltd. HDFC",
+     "excerpt_sha256": "90f24cf39f78ff88a95c24f8a1b58738efa37333faa35cb1dbb7ed06105da924"
+    },
+    {
+     "what": "included LTIM",
+     "excerpt": "1 LTIMindtree Ltd. LTIM",
+     "excerpt_sha256": "75e24b7451b8d3c63f191a183bd0946381586c80270c5604e56fe7ae9e2345ce"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from July 13, 2023 (close of July 12, 2023).",
+     "excerpt_sha256": "994f4381bf75bcb40b9c2b904e74950e8c40ca05afe5599b8bc7cc44731eb259"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2023-07-17",
+   "effective_from": "2023-07-20",
+   "excluded": [],
+   "included": [
+    "JIOFIN"
+   ],
+   "reason": "demerger",
+   "document_id": "ind_prs17072023",
+   "document_sha256": "dc666369d2d960fc7045f0e5b44e8f606e33b97617b962444ab3e500e7c80702",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "included, effective date",
+     "excerpt": "In accordance with the index methodology, spun off entity shall be included in following indices effective from July 20, 2023 (close of July 19, 2023).",
+     "excerpt_sha256": "0153068baad0ac23a82d59906f38e0713053f3e70d4cbbcb38fd7a76ef236f34"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2023-09-05",
+   "effective_from": "2023-09-07",
+   "excluded": [
+    "JIOFIN"
+   ],
+   "included": [],
+   "reason": "demerger",
+   "document_id": "ind_prs05092023",
+   "document_sha256": "b8b7f5638efcc5e40c7dd04856b5aac5ec82fa8f43c7a6f285f6f3bd2aeae3f4",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "excluded, effective date",
+     "excerpt": "In accordance with the index methodology, as JIOFIN has not hit price band on two consecutive trading days on September 4, 2023 and September 5, 2023 at NSE , the Index Maintenance Sub - Committee (Equity) of NSE Indices Ltd. has decided to exclude JIOFIN from various indices as listed hereunder effective from September 7, 2023 (close of September 6, 2023).",
+     "excerpt_sha256": "322971f1ed45c17c807898f705f93cb76d34253202e7527e88eb6e6b946a8f5f"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2024-02-28",
+   "effective_from": "2024-03-28",
+   "excluded": [
+    "UPL"
+   ],
+   "included": [
+    "SHRIRAMFIN"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs28022024",
+   "document_sha256": "5c70d043edde682a31fc5fa043a3b829a380fc9896de904bcb76d64b8319f698",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) Nifty 50",
+     "excerpt_sha256": "5e5a7b7900a8a561953feaf08afff86c9190ff64cb316482b69b42579ecb5792"
+    },
+    {
+     "what": "excluded UPL",
+     "excerpt": "1 UPL Ltd. UPL",
+     "excerpt_sha256": "831fc0fdb3327b60eab134b46588a113708c6bc58d2b0eebbee85d34135ec58e"
+    },
+    {
+     "what": "included SHRIRAMFIN",
+     "excerpt": "1 Shriram Finance Ltd. SHRIRAMFIN",
+     "excerpt_sha256": "332bb19b489d8ca52100ae9c1ce998552d8e781bfd368ec40887f5b0338a1e87"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from March 28, 2024 (close of March 27, 2024).",
+     "excerpt_sha256": "fd70542a7aa1d301d1aa9d44684960562c05d1ef9254a2bb51dbc1892370c948"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2024-08-23",
+   "effective_from": "2024-09-30",
+   "excluded": [
+    "DIVISLAB",
+    "LTIM"
+   ],
+   "included": [
+    "BEL",
+    "TRENT"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs23082024",
+   "document_sha256": "efc8eab5d129eaa2219e10b57ab9a5c3ce2d0cd7b8c5ebd2c7b6bc244a38b2b8",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "Nifty 50",
+     "excerpt_sha256": "7b6c2edc09e97df082beb514cbd9fb5575e5ca84c88f98e0124c8d6692454b01"
+    },
+    {
+     "what": "excluded DIVISLAB",
+     "excerpt": "1 Divi's Laboratories Ltd. DIVISLAB",
+     "excerpt_sha256": "4d364cd1b0e5830a0ace88fa49eefb32df6b59c00656e3ea202f272144b3e149"
+    },
+    {
+     "what": "excluded LTIM",
+     "excerpt": "2 LTIMindtree Ltd. LTIM",
+     "excerpt_sha256": "bb8a35c11aa524aa473dc5f11023f666177b6b71468949c661587c43859f7383"
+    },
+    {
+     "what": "included BEL",
+     "excerpt": "1 Bharat Electronics Ltd. BEL",
+     "excerpt_sha256": "b5784d9bbffe1d62bab03d8a7b081689617ff3ee0e0c3c44950fb6627df6371a"
+    },
+    {
+     "what": "included TRENT",
+     "excerpt": "2 Trent Ltd. TRENT",
+     "excerpt_sha256": "146e9b18daa58610157a603cf87a127275ada403367a0d01c11e17bd3f3f08e6"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 30, 2024 (close of September 27, 2024).",
+     "excerpt_sha256": "019ce6bf88eebfb06c7312db44e23b57943bf6c3a1cbed6085307fa2b55b1900"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2024-12-30",
+   "effective_from": "2025-01-06",
+   "excluded": [],
+   "included": [
+    "DUMMYITC"
+   ],
+   "reason": "demerger",
+   "document_id": "ind_prs30122024",
+   "document_sha256": "ed408284ea6d56b1e21bf1c0a20166b56546440587670b21f56cf57439322229",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "included, effective date",
+     "excerpt": "In accordance with the index methodology, demerged entity ITC Hotels Ltd. (with a dummy Symbol “DUMMYITC”) shall be included at zero price without divisor adjustment in following indices effective from January 06, 2025 (close of January 03, 2025).",
+     "excerpt_sha256": "1c80ac88f9322b629943582d7b14814fef49fd7a542cd94afe1fcbec12f2bce6"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2025-02-06",
+   "effective_from": "2025-02-10",
+   "excluded": [
+    "ITCHOTELS"
+   ],
+   "included": [],
+   "reason": "demerger",
+   "document_id": "ind_prs06022025_1",
+   "document_sha256": "60f61a6f41b2aa2f9f769d8fc42c4c090f03ae84b44af62827ea46ccd4d88878",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "excluded, effective date",
+     "excerpt": "In accordance with the index methodology, as ITC Hotels Ltd. (ITCHOTELS) has not hit price band on two consecutive trading days on February 0 5, 202 5 and February 0 6, 202 5 at NSE, the Index Maintenance Sub-Committee (Equity) of NSE Indices Ltd. has decided to exclude ITC Hotels Ltd. (ITCHOTELS) from various indices as listed hereunder effective from February 10, 2025 (close of February 07, 2025).",
+     "excerpt_sha256": "5f0d53455bec18681791dbd54e096ef1bec5b3d033ef4b550b7203b6edff8560"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2025-02-21",
+   "effective_from": "2025-03-28",
+   "excluded": [
+    "BPCL",
+    "BRITANNIA"
+   ],
+   "included": [
+    "JIOFIN",
+    "ZOMATO"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs21022025",
+   "document_sha256": "1b3a52abf5954f4b213f5b555ee8776ff596f0adde0612cfdd5409b109195370",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "Nifty 50",
+     "excerpt_sha256": "7b6c2edc09e97df082beb514cbd9fb5575e5ca84c88f98e0124c8d6692454b01"
+    },
+    {
+     "what": "excluded BPCL",
+     "excerpt": "1 Bharat Petroleum Corporation Ltd. BPCL",
+     "excerpt_sha256": "197a34fd69726c4ef412497b5fff959af42c00478385ef4622099f2771c12de0"
+    },
+    {
+     "what": "excluded BRITANNIA",
+     "excerpt": "2 Britannia Industries Ltd. BRITANNIA",
+     "excerpt_sha256": "9daffbe35fc9dc983f6f834590e84c45df5a99058d0d6143fb882e58c71ca956"
+    },
+    {
+     "what": "included JIOFIN",
+     "excerpt": "1 Jio Financial Services Ltd. JIOFIN",
+     "excerpt_sha256": "91c26794eb4927adc5a56723d289dfd82f670ce166b4c4791756cbdc7924f977"
+    },
+    {
+     "what": "included ZOMATO",
+     "excerpt": "2 Zomato Ltd. ZOMATO",
+     "excerpt_sha256": "796c98d797f6e6e842fcb259d83c63225a357f43203a1c6f753098099f0f6a59"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from March 28, 2025 (close of March 27, 2025).",
+     "excerpt_sha256": "d387dc876da28a60c6cd3ba16fcb7de219ed78c864b7712865b0de2890411fa8"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2025-08-22",
+   "effective_from": "2025-09-30",
+   "excluded": [
+    "HEROMOTOCO",
+    "INDUSINDBK"
+   ],
+   "included": [
+    "INDIGO",
+    "MAXHEALTH"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs22082025",
+   "document_sha256": "731113af85aad6b54cce359d5465d84e6062b28b03c21cd9922a20a3f44d2de1",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) Nifty 50",
+     "excerpt_sha256": "5e5a7b7900a8a561953feaf08afff86c9190ff64cb316482b69b42579ecb5792"
+    },
+    {
+     "what": "excluded HEROMOTOCO",
+     "excerpt": "1 Hero MotoCorp Ltd. HEROMOTOCO",
+     "excerpt_sha256": "0d096acd65b2ca645e65d272ae57e0a20c152953be0144c03efc279c0679b5df"
+    },
+    {
+     "what": "excluded INDUSINDBK",
+     "excerpt": "2 IndusInd Bank Ltd. INDUSINDBK",
+     "excerpt_sha256": "f43d82f69014d17621ddf5f3c51e291867d557f91d4c4f8012714b7dee0ab43b"
+    },
+    {
+     "what": "included INDIGO",
+     "excerpt": "1 InterGlobe Aviation Ltd. INDIGO",
+     "excerpt_sha256": "0392285661e9cadd12996abd1204bdb072ebfea069cfe35950aebb288634347e"
+    },
+    {
+     "what": "included MAXHEALTH",
+     "excerpt": "2 Max Healthcare Institute Ltd. MAXHEALTH",
+     "excerpt_sha256": "382b072e4b61319fadb792777e694603a0e2f950d9d1ab46e6cd46be2d63841d"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 30, 2025 (close of September 29, 2025).",
+     "excerpt_sha256": "a9db1e0725578861faea336154e9dcfd5e872377eb1f22a7dd667f4103027739"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2025-10-07",
+   "effective_from": "2025-10-14",
+   "excluded": [],
+   "included": [
+    "DUMMYTATAM"
+   ],
+   "reason": "demerger",
+   "document_id": "ind_prs07102025",
+   "document_sha256": "58bafe38fcb153c8ee2794589497b452484b53f3a8c77247d7434368967b2459",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "included, effective date",
+     "excerpt": "In accordance with the index methodology, demerged entity TML Commercial Vehicles Ltd. (with a dummy Symbol “ DUMMYTATAM”) shall be included at zero price without divisor adjustment in following indices effective from October 14, 2025 (close of October 13, 2025).",
+     "excerpt_sha256": "21595ac125d573eee1301e04bc42eeb74f1b09740a27ca868aae59a46dfb97ca"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2025-11-13",
+   "effective_from": "2025-11-17",
+   "excluded": [
+    "TMCV"
+   ],
+   "included": [],
+   "reason": "demerger",
+   "document_id": "ind_prs13112025",
+   "document_sha256": "57dd346835e402f5f5384672f7f7beb71ddf4d67e1af604251fa2ce27b286ea4",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "excluded, effective date",
+     "excerpt": "In accordance with the index methodology, as TMCV has not hit the price band on two consecutive trading days on November 12 , 202 5 and November 13 , 202 5 at NSE, the Index Maintenance Sub - Committee (Equity) of NSE Indices Ltd. has decided to exclude TMCV from various indices as listed hereunder effective from November 17, 2025 (close of November 14, 2025).",
+     "excerpt_sha256": "004fbd9a766ef1b85c8ea3db4635e95702c6069e1af94665b23ef8a05e193462"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2025-11-28",
+   "effective_from": "2025-12-05",
+   "excluded": [],
+   "included": [
+    "DUMMYHDLVR"
+   ],
+   "reason": "demerger",
+   "document_id": "ind_prs28112025",
+   "document_sha256": "078792ab1f1b61cdcb62c19c8f144143be3c7e7a5fc5ebe5f6834dbee9954200",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "included, effective date",
+     "excerpt": "In accordance with the index methodology, demerged entity Kwality Wall’s (India) Ltd. (with a dummy Symbol “DUMMYHDLVR”) shall be included at zero price without divisor adjustment in following indices effective from December 05, 2025 (close of December 04, 2025).",
+     "excerpt_sha256": "6e593972ba4339c76932015b130b3400743f75a1baf8417c83722f03a7015412"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2026-02-20",
+   "effective_from": "2026-02-24",
+   "excluded": [
+    "KWIL"
+   ],
+   "included": [],
+   "reason": "demerger",
+   "document_id": "ind_prs20022026_1",
+   "document_sha256": "5782871a33c28f33ee64e6ce056d3ee863bc7805b38e42b8c262d92336abf46e",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "excluded, effective date",
+     "excerpt": "In accordance with the index methodology, as Kwality Wall's (India) Ltd. (KWIL) has not hit the lower price band on two consecutive trading days on February 19, 2026 and February 20, 2026 at NSE, the Index Maintenance Sub-Committee (Equity) of NSE Indices Ltd. has decided to exclude Kwality Wall's (India) Ltd. (KWIL) from various indices as listed hereunder effective from February 24, 2026 (close of February 23, 2026).",
+     "excerpt_sha256": "c5c78645e9a225a0f462fc689015199708cb34b9a74037a1de6e7e7397e3572a"
+    },
+    {
+     "what": "Nifty 50 in the index list",
+     "excerpt": "1 Nifty 50",
+     "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
+    }
+   ]
+  },
+  {
+   "index_id": "NIFTY50",
+   "announced_on": "2026-08-10",
+   "effective_from": "2026-09-30",
+   "excluded": [
+    "WIPRO"
+   ],
+   "included": [
+    "BSE"
+   ],
+   "reason": "semi_annual_review",
+   "document_id": "ind_prs10082026",
+   "document_sha256": "56a3d162e4aabd8767686010afb01eb8dd21dc089d5cf8995a8a34091eef9bff",
+   "document_published_basis": "stated_on_document",
+   "citations": [
+    {
+     "what": "section heading",
+     "excerpt": "1) Nifty 50",
+     "excerpt_sha256": "5e5a7b7900a8a561953feaf08afff86c9190ff64cb316482b69b42579ecb5792"
+    },
+    {
+     "what": "excluded WIPRO",
+     "excerpt": "1 Wipro Ltd. WIPRO",
+     "excerpt_sha256": "40d2155023a12783616ac9c0980d6b3caad82d7bbc279c3b841c3801478b47b4"
+    },
+    {
+     "what": "included BSE",
+     "excerpt": "1 BSE Ltd. BSE",
+     "excerpt_sha256": "fc83564095cd9869500a5d861080cda346e6a49779eaa96bfc8cce353fa1f288"
+    },
+    {
+     "what": "effective date",
+     "excerpt": "These changes shall become effective from September 30, 2026 (close of September 29, 2026).",
+     "excerpt_sha256": "159737f56a2661aef46b21815203e1087453d911fbc89d268e6c6bffa034cf2f"
+    }
+   ]
+  }
+ ]
+}
