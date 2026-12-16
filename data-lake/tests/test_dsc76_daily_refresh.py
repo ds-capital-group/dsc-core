@@ -43,7 +43,7 @@ from nse_equity_fixtures import (
 )
 from quant_readiness_fixtures import ReadOnlyStorage
 
-from dsc_datalake import HistoryUnavailableError, SourceError, TemporarySourceError
+from dsc_datalake import DataLake, HistoryUnavailableError, SourceError, TemporarySourceError
 from dsc_datalake.datasets.corporate_actions import CAPITAL_EVENTS, SHARE_EVENTS
 from dsc_datalake.datasets.symbol_lineage import nse_symbol_changes
 from dsc_datalake.sources.nse_corporate_actions import ACTIONS_URL, ANNOUNCEMENTS_URL
@@ -764,3 +764,22 @@ def test_dates_after_the_calendar_review_can_be_ready(make_lake, clock, reviewed
         job.lake(), SYMBOLS, start="2026-12-11", alert=job.alerts.append, retry_wait_seconds=0
     )
     assert status.ready, status.problems
+
+
+def test_only_a_stock_whose_history_falls_short_is_read_again_alone(job, monkeypatch):
+    """Reading one by one re-reads every session file per stock: keep it to the short ones."""
+    job.at(TUE)
+    reads = []
+    original = DataLake.get_equity_prices
+
+    def counted(self, identifiers, *args, **kwargs):
+        out = original(self, identifiers, *args, **kwargs)
+        reads.append((sorted(identifiers), out.attrs.get("incomplete_queries")))
+        return out
+
+    monkeypatch.setattr(DataLake, "get_equity_prices", counted)
+    status = refresh(job, [*SYMBOLS, "DELISTED"], max_excluded=1)  # DELISTED never trades
+    assert reads[0] == (sorted([*SYMBOLS, "DELISTED"]), ["DELISTED"])  # named by the joint read
+    assert reads[1] == (["DELISTED"], ["DELISTED"])  # and only it is read again
+    assert all(names != ["ACME"] and names != ["BETA"] for names, _ in reads[1:2])
+    assert list(status.excluded) == ["DELISTED"] and status.usable_symbols == SYMBOLS

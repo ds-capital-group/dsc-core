@@ -1326,11 +1326,13 @@ class DataLake:
         if on_unresolved == "raise":
             check_identity(bars, run["by"], table, unresolved_option="on_unresolved='flag'")
         rename_context: dict = {}
+        short: set[str] = set()
         incomplete = self._missing_rows(
             run,
             cache="offline" if snapshot_id else cache,
             as_of=moment if observed else None,
             context=rename_context,
+            queries=short,
         )
         bars = select_series(bars, priority)
         bars = bridge_lineages(add_identity_columns(bars, table), table)
@@ -1387,7 +1389,7 @@ class DataLake:
                 else bars.reindex(columns=[*bars.columns, *ADJUSTED_COLUMNS])
             )
             if cache == "offline" and snapshot_id is None:
-                incomplete += self._stale_actions(bars, lineage_rows)
+                incomplete += self._stale_actions(bars, lineage_rows, queries=short)
             for ids in bars["coverage_fact_ids"].dropna():
                 used.update(i for i in ids.split(";") if i)
             enforce_coverage(bars, on_unverified_coverage, names="query")
@@ -1399,6 +1401,7 @@ class DataLake:
         bars.attrs.update(
             dsc_frame=EQUITY_PRICES,
             incomplete=incomplete,
+            incomplete_queries=sorted(short),
             replay=replay if moment is not None else None,
             price_basis="raw" if adjust == "none" else "lake_adjusted",
             adjust=adjust,
@@ -1411,8 +1414,12 @@ class DataLake:
         )
         return _nse_price_quality(bars, sessions, price_quality)
 
-    def _missing_rows(self, run: dict, *, cache: str, as_of, context: dict) -> list[str]:
+    def _missing_rows(
+        self, run: dict, *, cache: str, as_of, context: dict, queries: set | None = None
+    ) -> list[str]:
         """A message per query with no rows, or whose other rows are under another symbol.
+
+        Each query with a message is added to `queries`.
 
         The rename list is read only when a query falls short, and a rename is checked against
         stored session files only, so this adds at most that one list to what is fetched. A
@@ -1443,10 +1450,12 @@ class DataLake:
                 except Exception as error:
                     _log_warning_check(query, error)
                     checked = False
-            messages.append(
-                missing_rows_message(query, span, days, run["by"], renames, checked=checked)
-            )
-        return [m for m in messages if m]
+            message = missing_rows_message(query, span, days, run["by"], renames, checked=checked)
+            if message:
+                messages.append(message)
+                if queries is not None:
+                    queries.add(query)
+        return messages
 
     def _rename_list(self, *, cache: str, as_of, context: dict) -> tuple[pd.DataFrame, bool]:
         """(NSE's rename list for a warning, whether it is the one this read should use).
@@ -1470,8 +1479,12 @@ class DataLake:
                 _log_warning_check(NSE_SYMBOL_CHANGES, error)
         return pd.DataFrame(), False
 
-    def _stale_actions(self, bars: pd.DataFrame, ledger_symbols: dict) -> list[str]:
-        """A message per query whose rows or anchor are later than its last action observation."""
+    def _stale_actions(
+        self, bars: pd.DataFrame, ledger_symbols: dict, queries: set | None = None
+    ) -> list[str]:
+        """A message per query whose rows or anchor are later than its last action observation.
+
+        Each query with a message is added to `queries`."""
         messages = []
         dataset, source = self._find(CORPORATE_ACTION_OBSERVATIONS)
         group = self._group(dataset, source)
@@ -1488,6 +1501,8 @@ class DataLake:
             through = max(rows["date"].max(), rows["anchor_date"].max()).date()
             if through > observed:
                 messages.append(stale_actions_message(query, symbol, observed, through))
+                if queries is not None:
+                    queries.add(query)
         return messages
 
     def _adjust_equity_query(

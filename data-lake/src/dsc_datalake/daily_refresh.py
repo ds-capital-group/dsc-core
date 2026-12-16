@@ -383,16 +383,25 @@ def _check_prices(
         )
 
     def read_all() -> dict[str, pd.DataFrame]:
-        """One read for all. If it fails or falls short, one per stock, so each is named."""
+        """One read for all. Stocks it names as falling short are read again one by one, so
+        each gets its own message; if it fails, or falls short without naming whom, all are.
+        Reading one by one re-reads every session file per stock, so it is kept to the few."""
         names = [ticker for ticker in tickers if ticker not in bad]
+        retry = names
         try:
             joint = read(names)
+            short = set(joint.attrs.get("incomplete_queries", ()))
             if not joint.attrs["incomplete"]:
                 return dict.fromkeys(names, joint)
+            if short:
+                # Every incomplete message names its stock: keep the joint read for the rest.
+                retry = [ticker for ticker in names if ticker in short]
         except Exception:
-            pass
-        frames = {}
-        for ticker in names:
+            joint = None
+        frames = (
+            {} if retry is names else dict.fromkeys([t for t in names if t not in retry], joint)
+        )
+        for ticker in retry:
             try:
                 frame = read([ticker])
             except Exception as error:
