@@ -6,8 +6,9 @@ What is signed off for production is in [`validated.md`](../validated.md).
 **Live since 2026-12-16.** Devesh lifted the pause on NSE collection on 2026-12-15. The question of NSE's usage rights (DSC-75) stays open but no longer blocks collection. The refresh runs on the Azure VM `dsc-data-lake` (resource group `DSC`, Central US):
 
 - **Code:** a detached checkout of `main` at `~/dsc-lake-prod`; deploy by checking out the new `main` and running `uv sync`.
-- **Settings:** `~/dsc-lake-ops/job.json` lists the 349 stocks, checking history from 2025-12-01. Older history is covered by the separate sign-off rescan.
-- **Command:** `~/dsc-lake-ops/refresh.sh`.
+- **Settings:** `~/dsc-lake-ops/job.json` lists 323 stocks, checking history from 2025-12-01. These are the 349 stocks of the sign-off rescan minus 26 that no longer trade (merged, delisted or renamed before the window). Older history is covered by the separate sign-off rescan.
+- **Command:** `~/dsc-lake-ops/refresh.sh`, run by the VM's crontab: `*/30 13-23,0-2 * * * $HOME/dsc-lake-ops/refresh.sh >> $HOME/dsc-lake-ops/cron.log 2>&1`. A run that finds the day already done exits at once, and a second run waits out the first under a lock.
+- **First run:** 2026-12-16, for the 2026-12-15 session, took 3 h 40 min, mostly refreshing every stock's corporate-action list from NSE for the first time. 316 stocks were ready. Seven were left out: CCAVENUE, GUJENERGY, ICICILIFE and LTM because they changed symbol inside the window, and HCC, HINDUNILVR and VEDL because each has a corporate action whose factor isn't resolved yet.
 - **State:** `~/dsc-lake-ops/state`.
 - **Not set up yet:** the watch (it needs a second machine and the read-only credential, DSC-71) and the Slack webhook. Until then, alerts go to stderr and `state/alerts.log` only.
 - **NSE hosts:** NSE blocks automated clients on `www.nseindia.com` and retired `betanseapi.nseindia.com`. The lake reads NSE's API from `www.nseindia.in` and its files from `nsearchives.nseindia.com`.
