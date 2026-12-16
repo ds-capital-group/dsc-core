@@ -23,7 +23,7 @@ MOVE = 0.10
 
 
 def files_fingerprint(paths):
-    """sha256 of the sorted '<sha256>  <relative path>' lines, like `sha256sum | sort`."""
+    """sha256 of the sorted '<sha256>  ./<relative path>' lines, joined by newlines."""
     root, files = paths
     lines = sorted(
         f"{hashlib.sha256(f.read_bytes()).hexdigest()}  ./{f.relative_to(root)}" for f in files
@@ -156,6 +156,10 @@ def lake_folders():
     from dsc_datalake import DataLake
 
     storage = DataLake().storage
+    # DataLake() falls back to local storage when Azure isn't configured; that listing would
+    # say nothing about the lake.
+    if type(storage).__name__ != "AzureBlobStorage":
+        raise SystemExit(f"--lake needs the Azure lake configured, not {type(storage).__name__}")
     top = storage.list_folders("")
     return {
         "storage": type(storage).__name__,
