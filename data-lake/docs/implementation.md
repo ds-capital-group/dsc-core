@@ -1881,9 +1881,11 @@ you make a choice a future reader might otherwise undo.
     listed in `RefreshStatus.isins` and also pinned in `isin_snapshot_id`, because a pin
     doesn't record how it was read; `snapshot_id` still holds every stock by symbol, so it is
     never missing. `read_ready_prices` reads both. A storage or connection failure of the ISIN
-    read blocks the run like any other. Run records ignore fields added by newer code. Known
-    gap, already on main: when a rename's ISIN change is approved, the symbol read isn't
-    flagged short, so the stock is ready from the rename only, with a "first row" warning.
+    read blocks the run like any other. Run records ignore fields added by newer code; deploy
+    a watch machine before or with the job, since older code refuses the new fields. Known
+    gap, already on main: when the stored files show a rename changed the ISIN and no link is
+    approved, `other_symbols` treats the new ISIN as a new security, so the symbol read isn't
+    flagged short and the stock is ready from the rename only, with a "first row" warning.
 
 ## Pilot preflight
 

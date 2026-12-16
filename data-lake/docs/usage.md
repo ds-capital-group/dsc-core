@@ -2421,7 +2421,10 @@ session), the calendar and each stock's action list. It isn't ready, and alerts,
   without an approved link, or has an unresolved corporate action;
 - part of a stock's history since `start` is missing. A stock renamed since `start` is checked
   by its ISIN instead, and is ready only if that ISIN's rows begin on the first session and still
-  end under the stock's symbol. A rename that came with an ISIN change is left out.
+  end under the stock's symbol, so a rename that came with an ISIN change isn't completed this
+  way. Where the stored files show that the ISIN changed and no link is approved, the lake treats
+  the new ISIN as a new security: the stock is ready from the change on, with a "first row"
+  warning in `run.warnings`. A rename whose ISIN the files can't check yet is left out.
 
 **One bad stock among many.** With `max_excluded=5`, up to five stocks with a problem of their own
 are left out instead of blocking the rest. Each is alerted and listed with its reason in
