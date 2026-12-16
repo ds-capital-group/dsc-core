@@ -35,7 +35,7 @@ Targets, to be measured from the first scheduled run:
 
 | You want to | You do | You get |
 |---|---|---|
-| Use data | `require_ready(...)`, then `get_equity_prices(...)` with its snapshot | Checked data, or an error that says why not |
+| Use data | `require_ready(...)`, then `read_ready_prices(lake, run)` | Checked data, or an error that says why not |
 | Ask for something | One plain sentence, such as "I need Nifty 50 futures since 2018" | What you'll get, its limits and a date. Work starts unless you object |
 | Report bad data | Stock, date and what looks wrong | The stock is blocked first, then investigated |
 | Know the state | Nothing | A message when something is wrong, and a short weekly summary |

@@ -2407,7 +2407,8 @@ prices = read_ready_prices(lake, run)  # run.usable_symbols, run.start to run.se
 rows begin under an earlier symbol) was checked by its ISIN, which a rename doesn't change; it is in
 `run.isins` and pinned in `run.isin_snapshot_id`. Its `query` stays the current symbol, and its
 `symbol` column shows the old one on the old rows. Reading `run.usable_symbols` yourself with
-`get_equity_prices(..., snapshot_id=run.snapshot_id)` would leave those stocks short.
+`get_equity_prices(..., snapshot_id=run.snapshot_id)` would leave those stocks short (with an
+`IncompletePricesWarning`): `snapshot_id` holds every stock, but by symbol.
 
 `alert` is any function that takes one line of text. A run fetches every missing session file
 from `start` to the latest session whose file is final (18:30 India time, later after a late
@@ -2418,8 +2419,9 @@ session), the calendar and each stock's action list. It isn't ready, and alerts,
   (`row_count_range` changes this; the limits are a starting point, not measured);
 - a stock has no row on the latest session (renamed, suspended or untraded), changed ISIN
   without an approved link, or has an unresolved corporate action;
-- part of a stock's history since `start` is missing, or is under an earlier symbol whose ISIN
-  isn't the stock's current one (a rename with an ISIN change needs an approved link first).
+- part of a stock's history since `start` is missing. A stock renamed since `start` is checked
+  by its ISIN instead, and is ready only if that ISIN's rows begin on the first session and still
+  end under the stock's symbol. A rename that came with an ISIN change is left out.
 
 **One bad stock among many.** With `max_excluded=5`, up to five stocks with a problem of their own
 are left out instead of blocking the rest. Each is alerted and listed with its reason in

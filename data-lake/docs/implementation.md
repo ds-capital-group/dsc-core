@@ -1875,11 +1875,15 @@ you make a choice a future reader might otherwise undo.
     renamed inside the window (INFIBEAM to CCAVENUE, GUJGASLTD to GUJENERGY, ICICIPRULI to
     ICICILIFE, LTIM to LTM): read by symbol, their history began at the rename. A stock whose
     symbol read falls short is read again by the ISIN of its newest row. If that history is
-    complete and still ends under the stock's symbol, the stock is ready. It is then listed in
-    `RefreshStatus.isins` and pinned separately in `isin_snapshot_id`, because a pin doesn't
-    record how it was read. `read_ready_prices` reads both pins. A stock renamed away (the
-    ISIN's newest row is under another symbol) and an ISIN change without an approved link
-    (CCAVENUE) still block.
+    begins on the first session and still ends under the stock's symbol, the stock is ready.
+    A read by ISIN doesn't flag an ISIN change or a late start, so the first-session test is
+    what keeps a rename with an ISIN change (CCAVENUE) out, linked or not. A ready stock is
+    listed in `RefreshStatus.isins` and also pinned in `isin_snapshot_id`, because a pin
+    doesn't record how it was read; `snapshot_id` still holds every stock by symbol, so it is
+    never missing. `read_ready_prices` reads both. A storage or connection failure of the ISIN
+    read blocks the run like any other. Run records ignore fields added by newer code. Known
+    gap, already on main: when a rename's ISIN change is approved, the symbol read isn't
+    flagged short, so the stock is ready from the rename only, with a "first row" warning.
 
 ## Pilot preflight
 

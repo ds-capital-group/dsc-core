@@ -618,6 +618,74 @@ def test_a_stock_read_by_isin_is_pinned_like_the_others(job):
     pd.testing.assert_frame_equal(read_ready_prices_of(job, status), before)
 
 
+OLD_ACME = make_isin("INE777Z0101")
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["unlinked", "linked"])
+def test_a_rename_with_an_isin_change_is_still_left_out(make_lake, clock, linked):
+    """OLDACME (its own ISIN) became ACME on Tue. A read by ACME's ISIN starts on Tue, so it
+    doesn't complete ACME's history, whether or not the ISIN change is approved."""
+    job = Job(make_lake, clock)
+    facts = [*verified("acme", ACME), *verified("beta", BETA), *verified("old", OLD_ACME)]
+    if linked:
+        link = {
+            "pre_isin": OLD_ACME,
+            "post_isin": ACME,
+            "effective_at": TUE,
+            "relationship": "isin_change",
+        }
+        facts.append(fact("acme_link", "security_lineage", link))
+    job.lake = lambda: equity_lake(
+        make_lake,
+        clock,
+        job.http,
+        CalendarFiles(),
+        listing=job.listing,
+        equity_evidence=evidence(*facts),
+    )
+    renamed_from_oldacme(job)
+    for day in (FRI, MON):
+        serve(job.http, day, acme=("OLDACME", OLD_ACME))
+    status = job.run(TUE)
+    assert not status.ready and status.isins == {}
+    assert any("ACME" in p and "incomplete" in p for p in status.problems), status.problems
+
+
+def test_a_failed_read_by_isin_blocks_the_whole_run(job, monkeypatch):
+    renamed_from_oldacme(job)
+    job.at(TUE)
+    real = DataLake.get_equity_prices
+
+    def failing(self, identifiers, *args, **kwargs):
+        if kwargs.get("by") == "isin":
+            raise TemporarySourceError("storage timed out")
+        return real(self, identifiers, *args, **kwargs)
+
+    monkeypatch.setattr(DataLake, "get_equity_prices", failing)
+    status = refresh(job, SYMBOLS, max_excluded=1)
+    assert not status.ready and status.excluded == {}
+    assert any("ACME" in p and "not this stock's fault" in p for p in status.problems), status.problems
+
+
+def test_a_run_with_stocks_read_by_isin_still_has_a_pin_for_every_stock(job):
+    renamed_from_oldacme(job)
+    job.at(TUE)
+    status = refresh(job, ["ACME"])
+    assert status.ready and status.isins == {"ACME": ACME}
+    assert status.snapshot_id and status.isin_snapshot_id
+
+
+def test_a_run_recorded_by_newer_code_still_loads(job):
+    from dsc_datalake.daily_refresh import RUNS_FOLDER
+
+    job.run(TUE)
+    storage = job.lake()._cache.storage
+    (name,) = storage.list_files(RUNS_FOLDER)
+    path = f"{RUNS_FOLDER}/{name}"
+    storage.write_json(path, {**storage.read_json(path), "added_later": 1})
+    assert not job.blocked()
+
+
 def read_ready_prices_of(job, status):
     from dsc_datalake.daily_refresh import read_ready_prices
 
