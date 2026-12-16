@@ -1864,6 +1864,13 @@ you make a choice a future reader might otherwise undo.
 135. **One bad stock is excluded by name only when allowed.** `max_excluded` defaults to 0 and
     `require_ready` refuses a run that left out a requested stock, so no caller loses a stock
     without asking. The limit also stops a systemic fault from passing as many bad stocks.
+136. **The daily price check flags; it doesn't raise (#35).** With `on_unresolved="raise"`,
+    one stock (CCAVENUE's unlinked ISIN change) failed the joint read for all, and the check
+    fell back to a read per stock: about 4.5 minutes each, a day for 323. Flagged stocks are
+    caught by `continuity_break` or a blocking `coverage_reason`. A read that still fails is
+    halved down to the failing stocks. An unresolved event with no ex-date could put any row
+    on the wrong basis, so it breaks every row (`unresolved_factor:unknown_ex_date`);
+    `factors-5` and `coverage-4` invalidate older adjusted pins.
 
 ## Pilot preflight
 

@@ -42,7 +42,7 @@ from dsc_datalake.datasets.nse_equity_prices import (
 from dsc_datalake.datasets.price_jumps import UNEXPLAINED_PRICE_JUMP
 from dsc_datalake.temporal import latest
 
-COVERAGE_VERSION = "coverage-3"
+COVERAGE_VERSION = "coverage-4"
 """Version of the coverage rules. Pins record it."""
 
 ACTION_LIST_UNAVAILABLE = "action_list_unavailable"
@@ -220,6 +220,8 @@ def row_coverage(
         | (factors["status_reason"] == "identity_mismatch")
     ]
     break_days = sorted(pd.Timestamp(d) for d in blocking["ex_date"].dropna())
+    # An unresolved event with no ex-date could fall in any row's horizon.
+    undated = bool(blocking["ex_date"].isna().any())
     jumps = set(
         pd.to_datetime(blocking.loc[blocking["status_reason"] == UNEXPLAINED_PRICE_JUMP, "ex_date"])
     )
@@ -245,6 +247,8 @@ def row_coverage(
         status, reason, ids = "unverified", None, ()
         if not actions_read:
             reason = ACTION_LIST_UNAVAILABLE
+        elif undated:
+            reason = "unresolved_factor:unknown_ex_date"
         elif broken is not None:
             kind = "unresolved_factor" if broken not in jumps else UNEXPLAINED_PRICE_JUMP
             reason = f"{kind}:{broken.date()}"

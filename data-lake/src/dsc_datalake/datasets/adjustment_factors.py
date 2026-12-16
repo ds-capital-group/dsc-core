@@ -54,7 +54,7 @@ from dsc_datalake.datasets.equity_identity import lineage_of
 from dsc_datalake.datasets.security_master import clean_isin, listing_id, security_id
 from dsc_datalake.temporal import SourceAvailabilityUnknownError, known_by, latest
 
-FACTOR_VERSION = "factors-4"
+FACTOR_VERSION = "factors-5"
 """Version of the factor methodology. Independent of PARSER_VERSION and dataset versions.
 4: require a finite positive reference; observed factors also bind references to each action."""
 
@@ -727,7 +727,11 @@ def adjust_prices(
         rows["price_factor"] = price_factor
         rows["volume_factor"] = volume_factor
         rows["continuity_break"] = False
-        for ex in breaks.loc[breaks["symbol"] == symbol, "ex_date"].dropna().unique():
+        mine = breaks.loc[breaks["symbol"] == symbol, "ex_date"]
+        if mine.isna().any():
+            # An unresolved event with no ex-date could put any row on the wrong basis.
+            rows["continuity_break"] = True
+        for ex in mine.dropna().unique():
             after = dates >= ex
             if after.any() and dates.min() < ex:
                 rows.loc[after.idxmax(), "continuity_break"] = True
