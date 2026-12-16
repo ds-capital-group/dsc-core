@@ -102,10 +102,13 @@ from dsc_datalake.storage import (
     verify_lake,
 )
 from dsc_datalake.temporal import SessionEvidenceConflictError, SourceAvailabilityUnknownError
+from dsc_datalake.warning_summary import WarningSummary, collect_data_warnings
 
 __version__ = "0.5.0"
 
 __all__ = [
+    "WarningSummary",
+    "collect_data_warnings",
     "PointInTimeLake",
     "NotPointInTimeError",
     "kalshi_id",

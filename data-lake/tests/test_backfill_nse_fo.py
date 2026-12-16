@@ -6,6 +6,7 @@ nse_fo_fixtures), on a local lake; the rename and corporate-action steps use a s
 
 import importlib.util
 import json
+import logging
 import sys
 from datetime import date
 from pathlib import Path
@@ -323,3 +324,58 @@ def test_actions_are_fetched_once_per_ledger_symbol_and_failures_name_the_rename
     assert list(failed) == ["TATAMOTORS"]
     assert failed["TATAMOTORS"].startswith("[isin_changed] UnknownKeyError: TATAMOTORS is not")
     assert "Corporate actions: 2/2 (TATAMOTORS: failed)" in capsys.readouterr().out
+
+
+# ----- DSC-50: data warnings summarised at the end -----
+
+
+def test_data_warnings_are_summarised_by_dataset_warning_and_day(
+    make_lake, clock, http, tmp_path, capsys
+):
+    for day in WEEK:
+        serve_fo_session(http, day, [NIFTY, RELIANCE])
+        serve_master(http, day, [NIFTY, RELIANCE])
+        odd = day == WEEK[2]  # a close above the day's high is kept, with a warning
+        serve_cm(
+            http,
+            day,
+            [
+                bar(
+                    "RELIANCE",
+                    2700.0,
+                    isin=ACME,
+                    **({"high": 2650.0, "low": 2600.0} if odd else {}),
+                )
+            ],
+        )
+    lake = fo_lake(make_lake, clock, http)
+    quiet = backfill.QuietEvents()
+    library = logging.getLogger("dsc_datalake")
+    library.addFilter(quiet)
+    try:
+        assert run(lake, options(tmp_path)) == 0
+    finally:
+        library.removeFilter(quiet)
+    assert quiet.counts["data_warning"] == 1
+    backfill.write_warning_summary(tmp_path / "out", quiet.warnings)
+    summary = read_json(tmp_path / "out" / "fo_warning_summary.json")
+    assert summary["messages"] == 1 and summary["rows"] == 1
+    assert summary["by_day"] == {WEEK[2]: 1}
+    assert summary["by_warning"] == [
+        {
+            "dataset": "nse_cm_bhavcopy",
+            "warning": "open or close outside the day's high-low range",
+            "messages": 1,
+            "rows": 1,
+            "days": 1,
+        }
+    ]
+    printed = capsys.readouterr().out
+    assert "Data warnings: 1 message(s), 1 row(s)" in printed
+    assert f"Worst days: {WEEK[2]} (1)" in printed
+
+
+def test_a_run_without_data_warnings_says_so(tmp_path, capsys):
+    backfill.write_warning_summary(tmp_path / "out", backfill.QuietEvents().warnings)
+    assert read_json(tmp_path / "out" / "fo_warning_summary.json")["messages"] == 0
+    assert "Data warnings: none" in capsys.readouterr().out

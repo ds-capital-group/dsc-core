@@ -824,6 +824,9 @@ class Cache:
                     key,
                     source,
                     f"{problem.message} ({_describe_rows(problem, dataset)})",
+                    warning=problem.message,
+                    rows=len(problem.bad_rows),
+                    rows_by_day=_rows_by_day(problem, dataset),
                 )
         errors = [problem for problem in problems if problem.is_error]
         if errors:
@@ -1148,6 +1151,14 @@ def _describe_rows(problem: Problem, dataset: Dataset) -> str:
         return f"{count} rows"
     examples = ", ".join(str(day.date()) for day in problem.bad_rows[dataset.date_column].head(3))
     return f"{count} rows, e.g. {examples}"
+
+
+def _rows_by_day(problem: Problem, dataset: Dataset) -> dict[str, int]:
+    """Bad rows per day, for counting warnings by day; empty when rows carry no date."""
+    if dataset.date_column is None or problem.bad_rows.empty:
+        return {}
+    days = pd.to_datetime(problem.bad_rows[dataset.date_column], errors="coerce").dropna()
+    return {str(day.date()): int(n) for day, n in days.value_counts().sort_index().items()}
 
 
 def _log(

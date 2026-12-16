@@ -309,7 +309,10 @@ hours.
 - **Run files** go to `--out` (`backfill-output/`): `fo_sessions_seen.json` (indices and stock
   F&O turnover per session), `fo_universe.json` (each stock's first and last F&O session,
   session count, turnover, and `ledger_symbol`/`rename_status` from the rename lookup) and
-  `fo_backfill_failures.json` (what failed, by dataset and key; removed when nothing did).
+  `fo_backfill_failures.json` (what failed, by dataset and key; removed when nothing did) and
+  `fo_warning_summary.json` (the run's `data_warning` events by dataset, warning and day, the
+  worst days and unusual days; see [Counting data warnings](#counting-data-warnings)). Its top
+  lines are printed at the end.
 - **Exit status** is 0 when every session file is stored, 1 when any failed, 130 after Ctrl+C.
   A day named by an approved `source_file_gap` fact (`provider_gap_reviewed`) is reported but
   is not a failure. Corporate-action failures (delisted stocks, renames that couldn't be
@@ -2561,6 +2564,9 @@ rows, or NSE holiday-list changes nobody has reviewed. See
 [Ownership and permitted use](catalogue.md#ownership-and-permitted-use) for what they mean and
 how to resolve them.
 
+`data_warning` records also carry `warning` (the check's message), `rows` and `rows_by_day`
+(bad rows per date, empty when the rows have no date column).
+
 `data_warning` means the data was kept but looks odd: zero volume, an open or close outside the
 day's high-low range, or a close that moved more than 40% in a day. It's worth a look for small
 companies, where Yahoo's data can be patchy. For NSE bhavcopy files it also fires for a zero or
@@ -2596,6 +2602,28 @@ INFO logs are turned down to WARNING unless you set the level of
 lake's calendar doesn't have yet; they can change once those days are stored.
 `fo_fractional_contracts` (from `get_continuous_futures`) lists sessions where the constant
 `units` exposure isn't a whole number of contracts, so the position is theoretical there.
+
+### Counting data warnings
+
+A long call or a backfill can log thousands of `data_warning` lines. To see which day or check
+stands out, count them:
+
+```python
+from dsc_datalake import collect_data_warnings
+
+with collect_data_warnings() as warnings:
+    lake.get_equity_prices("TCS", "2016-11-01", "2026-11-06")
+print("\n".join(warnings.lines()))
+summary = warnings.summary()  # a dict, ready for json.dumps
+```
+
+`summary()` holds `messages` (log records) and `rows` (bad rows), `by_dataset`, `by_warning`
+(each with its messages, rows and days), `by_day`, `worst_days` (the `top` days with the most
+rows, 10 by default) and `unusual_days`. A day is unusual for one warning when its rows are at
+least `factor` (5) times that warning's median per day and at least `min_rows` (20); a warning
+seen on fewer than three days has no usual level and flags nothing. A changed file layout tends
+to show up here before it causes a rejection. Warnings are still logged as usual, and nothing
+stored changes. The library's logger must let WARNING through (the default).
 
 ## Where the data lives
 

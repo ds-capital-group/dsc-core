@@ -61,7 +61,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from dsc_datalake import DataLake, FetchFailedError, LocalStorage
+from dsc_datalake import DataLake, FetchFailedError, LocalStorage, WarningSummary
 from dsc_datalake.datasets import NSE_CM_BHAVCOPY, NSE_FO_CONTRACT_MASTER, NSE_FO_SESSION_CONTRACTS
 from dsc_datalake.sources.nse_bhavcopy import ArchiveMissingError
 from dsc_datalake.sources.nse_fo_contracts import MASTER_ARCHIVE_FROM
@@ -75,6 +75,7 @@ REVISIONS = "_revisions"
 SESSIONS_FILE = "fo_sessions_seen.json"
 UNIVERSE_FILE = "fo_universe.json"
 FAILURES_FILE = "fo_backfill_failures.json"
+WARNING_SUMMARY_FILE = "fo_warning_summary.json"
 QUIET_EVENTS = frozenset({"governance_unverified", "data_warning", "calendar_unverified"})
 """Library warnings logged once per file or per process; counted and summarised at the end."""
 
@@ -537,13 +538,22 @@ class QuietEvents(logging.Filter):
     def __init__(self):
         super().__init__()
         self.counts: Counter[str] = Counter()
+        self.warnings = WarningSummary()  # data_warning by dataset, warning and day (DSC-50)
 
     def filter(self, record: logging.LogRecord) -> bool:
         event = getattr(record, "event", "")
         if event in QUIET_EVENTS:
             self.counts[event] += 1
+            self.warnings.add(record)
             return False
         return True
+
+
+def write_warning_summary(out: Path, warnings: WarningSummary) -> None:
+    """Write the run's data warnings next to its other files and print the top lines."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / WARNING_SUMMARY_FILE).write_text(json.dumps(warnings.summary(), indent=2) + "\n")
+    print("\n".join(warnings.lines()), flush=True)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -676,6 +686,7 @@ def main(argv: list[str] | None = None) -> int:
     status = run(DataLake(root=args.root), args, today=datetime.now(INDIA).date())
     if quiet.counts:
         print("Suppressed library warnings:", dict(quiet.counts))
+    write_warning_summary(Path(args.out), quiet.warnings)
     return status
 
 

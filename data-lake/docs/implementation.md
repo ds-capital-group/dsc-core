@@ -49,6 +49,7 @@ flowchart TD
 | `point_in_time.py` | `DataLake.at(moment)`: the read-only view of the lake at a past moment, and which reads it allows. |
 | `daily_job.py` | What a scheduler runs: `refresh` (retries quietly until 07:30, alerts once per line) and `watch` (from another machine, read-only). See `docs/operations.md`. |
 | `validation.py` | Checks of stored sessions against each other; `scripts/validate_lake.py` runs them over the lake. |
+| `warning_summary.py` | Counts `data_warning` log records by dataset, warning and day (`collect_data_warnings`); the backfill writes the result to `fo_warning_summary.json`. |
 | `daily_refresh.py` | The production refresh: fills missing sessions, checks them, keeps a ready run's inputs, records runs, and gates forecasts. Schedules nothing. |
 | `cache_entry.py` | `CacheEntry` and `StoredRange`: the JSON record of what's stored, and the provisional/final day logic. |
 | `date_ranges.py` | `DateRange` (both ends included) and the set operations on lists of them. |
@@ -1276,6 +1277,11 @@ adds no caching rules of its own. What is easy to break:
   finds no historical rename. Stocks are grouped by that day, so one lookup reads the
   security master and rename list once for the whole group; a failed lookup keeps the
   published symbols.
+- **Data warnings are counted, not printed.** `QuietEvents` drops the library's per-file
+  notices so progress stays readable, and feeds each `data_warning` to a `WarningSummary`, which
+  `main` writes to `fo_warning_summary.json`. The day comes from the record's `rows_by_day`
+  (set in `Cache._check`), else from the key when it is a date. Before DSC-50 the 10-year run
+  printed only a count (1,490), so no day or check could stand out.
 - **A reviewed provider gap is requested again on every run** (NSE may publish the file
   later), but its failure is reported apart and doesn't set the exit status. A bad or cut-off
   file on that day is still a failure, as in `fo_price_coverage`.
