@@ -7,8 +7,15 @@ What is signed off for production is in [`validated.md`](../validated.md).
 
 - **Code:** a detached checkout of `main` at `~/dsc-lake-prod`; deploy by checking out the new `main` and running `uv sync`.
 - **Settings:** `~/dsc-lake-ops/job.json` lists 323 stocks, checking history from 2025-12-01. These are the 349 stocks of the sign-off rescan minus 26 that no longer trade (merged, delisted or renamed before the window). Older history is covered by the separate sign-off rescan.
-- **Command:** `~/dsc-lake-ops/refresh.sh`, run by the VM's crontab: `*/30 13-23,0-2 * * * $HOME/dsc-lake-ops/refresh.sh >> $HOME/dsc-lake-ops/cron.log 2>&1`. A run that finds the day already done exits at once, and a second run waits out the first under a lock.
-- **First run:** 2026-12-16, for the 2026-12-15 session, took 3 h 40 min, mostly refreshing every stock's corporate-action list from NSE for the first time. 316 stocks were ready. Seven were left out: CCAVENUE, GUJENERGY, ICICILIFE and LTM because they changed symbol inside the window, and HCC, HINDUNILVR and VEDL because each has a corporate action whose factor isn't resolved yet.
+- **Command:** `~/dsc-lake-ops/refresh.sh`, run by the VM's crontab. The VM's clock is UTC, so 18:30–07:30 India time is 13:00–02:00 UTC:
+
+  ```text
+  */30 13-23,0-1 * * *  $HOME/dsc-lake-ops/refresh.sh >> $HOME/dsc-lake-ops/cron.log 2>&1
+  0 2 * * *             $HOME/dsc-lake-ops/refresh.sh >> $HOME/dsc-lake-ops/cron.log 2>&1
+  ```
+
+  A run that finds the day already done exits at once. So does a run that starts while another is still going (a non-waiting lock on `state/refresh.lock`).
+- **First run:** started by hand, 2026-12-16 07:30–11:09 UTC, for the 2026-12-15 session. It took 3 h 40 min, mostly refreshing every stock's corporate-action list from NSE for the first time. 316 stocks were ready. Seven were left out: CCAVENUE, GUJENERGY, ICICILIFE and LTM because they traded under another symbol for part of the window, so their history is incomplete, and HCC, HINDUNILVR and VEDL because each has a corporate action whose factor isn't resolved yet.
 - **State:** `~/dsc-lake-ops/state`.
 - **Not set up yet:** the watch (it needs a second machine and the read-only credential, DSC-71) and the Slack webhook. Until then, alerts go to stderr and `state/alerts.log` only.
 - **NSE hosts:** NSE blocks automated clients on `www.nseindia.com` and retired `betanseapi.nseindia.com`. The lake reads NSE's API from `www.nseindia.in` and its files from `nsearchives.nseindia.com`.
@@ -34,14 +41,14 @@ Both read one settings file, for example `job.json`:
 - `convention` defaults to `split_adjusted`.
 - Unknown settings are refused, so a typo can't be silently ignored.
 
-The VM runs on UTC, so its crontab shifts India time by 5:30 (18:30–07:30 India time is 13:00–02:00 UTC). Example crontab on a machine set to India time (any scheduler works):
+Example crontab on a machine set to India time (any scheduler works; the VM's UTC crontab is above):
 
 ```text
 */30 18-23,0-7 * * *  cd /srv/dsc && uv run python -m dsc_datalake.daily_job refresh --config job.json --state state
 30 8 * * *            cd /srv/dsc && uv run python -m dsc_datalake.daily_job watch --config job.json --state watch-state
 ```
 
-In the crontab, the refresh line also starts at 18:00 and runs until 07:59. That is harmless: before the session's file is final the job holds quietly, and once a session is ready each rerun returns at once.
+In this example crontab, the refresh line also starts at 18:00 and runs until 07:59. That is harmless: before the session's file is final the job holds quietly, and once a session is ready each rerun returns at once.
 
 - **Overlapping runs:** if one run is still going when the next starts, the new run exits at once.
 - **Why the watch runs at 08:30:** it leaves the 07:30 attempt time to finish.
