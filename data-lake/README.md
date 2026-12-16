@@ -196,7 +196,7 @@ One row per segment (`CM` equities, `FO` futures and options) and India date: `o
 `closed` or `unknown`, local and UTC open/close, settlement holidays, NSE publication times and
 the evidence used. Whole years are fetched once from NSE's holiday lists and reused by every
 instrument. Weekend, Budget-day and Muhurat sessions and changed hours come from hand-reviewed
-circulars for 2019-01-01 to 2026-10-19; outside that window weekends and Muhurat days are
+circulars for 2019-01-01 to 2026-12-16; outside that window weekends and Muhurat days are
 `unknown`, never assumed closed. `daily_completeness` separates closed days, sessions not yet
 published and missing bars, without inferring suspensions. Daily NSE prices wait for the
 session close, and `lake.expiry_session("MIDCPNIFTY", "2024-01-22")` returns where a holiday
@@ -681,7 +681,7 @@ The overlay is optional and cannot replace a conflicting retained row. Supply
 - **Data quality.** Data for small companies can be patchy. The warning checks point it out but
   can't fix it.
 - **Calendar coverage.** NSE CM/FO only, from 2011. Special sessions and hour changes are reviewed
-  for 2019-01-01 to 2026-10-19; unplanned outages without circulars aren't captured, and late
+  for 2019-01-01 to 2026-12-16; unplanned outages without circulars aren't captured, and late
   sessions outside that window fall back to the fixed price cutoff.
 
 ## What's next
