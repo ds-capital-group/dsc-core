@@ -3,7 +3,14 @@
 This is the runbook for whoever operates the lake. The lake's owner is Claude ([ownership plan](ownership-plan.md)).
 What is signed off for production is in [`validated.md`](../validated.md).
 
-**Not scheduled yet.** NSE's terms restrict automated collection. Nothing below runs on a schedule until the NSE usage rights are settled (DSC-75).
+**Live since 2026-12-16.** Devesh lifted the pause on NSE collection on 2026-12-15. The question of NSE's usage rights (DSC-75) stays open but no longer blocks collection. The refresh runs on the Azure VM `dsc-data-lake` (resource group `DSC`, Central US):
+
+- **Code:** a detached checkout of `main` at `~/dsc-lake-prod`; deploy by checking out the new `main` and running `uv sync`.
+- **Settings:** `~/dsc-lake-ops/job.json` lists the 349 stocks, checking history from 2025-12-01. Older history is covered by the separate sign-off rescan.
+- **Command:** `~/dsc-lake-ops/refresh.sh`.
+- **State:** `~/dsc-lake-ops/state`.
+- **Not set up yet:** the watch (it needs a second machine and the read-only credential, DSC-71) and the Slack webhook. Until then, alerts go to stderr and `state/alerts.log` only.
+- **NSE hosts:** NSE blocks automated clients on `www.nseindia.com` and retired `betanseapi.nseindia.com`. The lake reads NSE's API from `www.nseindia.in` and its files from `nsearchives.nseindia.com`.
 
 ## The daily job
 
@@ -26,7 +33,7 @@ Both read one settings file, for example `job.json`:
 - `convention` defaults to `split_adjusted`.
 - Unknown settings are refused, so a typo can't be silently ignored.
 
-Example crontab on a machine set to India time (any scheduler works):
+The VM runs on UTC, so its crontab shifts India time by 5:30 (18:30–07:30 India time is 13:00–02:00 UTC). Example crontab on a machine set to India time (any scheduler works):
 
 ```text
 */30 18-23,0-7 * * *  cd /srv/dsc && uv run python -m dsc_datalake.daily_job refresh --config job.json --state state
