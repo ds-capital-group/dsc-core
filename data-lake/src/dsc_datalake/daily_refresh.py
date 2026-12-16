@@ -19,7 +19,7 @@ import logging
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -89,7 +89,8 @@ class RefreshStatus:
     stock didn't trade, and stocks whose rows begin after the first session. Those on the latest session are alerted too."""
     snapshot_id: str | None
     """Pin of the inputs of a ready run, for `get_equity_prices(..., snapshot_id=...)` with
-    `adjust=convention`. Unlike other pins, its data is kept after newer versions arrive."""
+    `adjust=convention`. Unlike other pins, its data is kept after newer versions arrive. Read
+    a run with `read_ready_prices`: by symbol, stocks in `isins` come back short."""
     symbols: list[str]
     unreviewed_symbols: list[str]
     """Stocks whose corporate actions rest on NSE's list alone (no approved coverage)."""
@@ -99,11 +100,54 @@ class RefreshStatus:
     finished_at: str
     excluded: dict[str, str] = field(default_factory=dict)
     """Stocks left out of a ready run, and why. The snapshot doesn't hold them."""
+    isins: dict[str, str] = field(default_factory=dict)
+    """Stocks whose history since `start` is partly under an earlier symbol, so were checked by
+    their ISIN, which stays the same through a rename: {stock: ISIN}. Read them with
+    `by="isin"` and `isin_snapshot_id`; `read_ready_prices` does both."""
+    isin_snapshot_id: str | None = None
+    """Pin of the inputs of the stocks in `isins`, read by ISIN."""
 
     @property
     def usable_symbols(self) -> list[str]:
-        """The stocks `snapshot_id` holds: what a forecast may use."""
+        """The stocks a forecast may use: those `snapshot_id` holds, and those in `isins`, which
+        `isin_snapshot_id` holds."""
         return [s for s in self.symbols if s not in self.excluded]
+
+
+def read_ready_prices(
+    lake: DataLake, run: RefreshStatus, *, on_unverified_coverage: str = "flag"
+) -> pd.DataFrame:
+    """The adjusted prices of `run.usable_symbols` from `run.start` to `run.session`, as pinned.
+
+    Stocks in `run.isins` are read by ISIN, so their rows under an earlier symbol are included;
+    their `query` is still the stock's current symbol.
+    """
+    by_symbol = [s for s in run.usable_symbols if s not in run.isins]
+    by_isin = [s for s in run.usable_symbols if s in run.isins]
+    frames = []
+    for names, by, pin in (
+        (by_symbol, "symbol", run.snapshot_id),
+        (by_isin, "isin", run.isin_snapshot_id),
+    ):
+        if not names:
+            continue
+        ids = names if by == "symbol" else [run.isins[s] for s in names]
+        frame = lake.get_equity_prices(
+            ids,
+            run.start,
+            run.session,
+            adjust=run.convention,
+            by=by,
+            snapshot_id=pin,
+            on_unverified_coverage=on_unverified_coverage,
+        )
+        if by == "isin":
+            frame["query"] = frame["query"].map({run.isins[s]: s for s in names})
+        frames.append(frame)
+    if not frames:
+        raise ValueError("The run has no usable stocks")
+    out = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
+    return out.sort_values(["query", "date"], kind="stable").reset_index(drop=True)
 
 
 def refresh_daily(
@@ -132,8 +176,9 @@ def refresh_daily(
     try:
         with storage.lock(RUNS_FOLDER):
             started = lake._clock().isoformat()
-            session, problems, notes, unreviewed, pin = None, [], [], [], None
+            session, problems, notes, unreviewed, pin, isin_pin = None, [], [], [], None, None
             excluded: dict[str, str] = {}
+            isins: dict[str, str] = {}
             try:
                 sessions = _finished_sessions(lake, first, cache="normal")
                 if not sessions:
@@ -145,7 +190,9 @@ def refresh_daily(
                 problems += _fill_sessions(lake, sessions, retry_wait_seconds)
                 problems += _unusual_row_counts(lake, sessions, row_count_range)
                 if not problems:
-                    bad, notes, unreviewed = _check_prices(lake, tickers, sessions, convention)
+                    bad, notes, unreviewed, isins = _check_prices(
+                        lake, tickers, sessions, convention
+                    )
                     systemic = any(why.startswith(SYSTEMIC) for why in bad.values())
                     if not systemic and len(bad) <= max_excluded and len(bad) < len(tickers):
                         excluded = bad
@@ -153,8 +200,15 @@ def refresh_daily(
                         problems += [f"{ticker}: {why}" for ticker, why in bad.items()]
                 if not problems:
                     usable = [ticker for ticker in tickers if ticker not in excluded]
+                    isins = {t: isins[t] for t in usable if t in isins}
                     try:
+                        # Every stock, so the pin is never missing; read the renamed ones from
+                        # `isin_snapshot_id`, as `read_ready_prices` does.
                         pin = _keep_inputs(lake, usable, first, session, convention)
+                        if isins:
+                            isin_pin = _keep_inputs(
+                                lake, list(isins.values()), first, session, convention, by="isin"
+                            )
                     except Exception as error:
                         problems.append(f"{session}: inputs couldn't be kept: {_line(error)}")
             status = RefreshStatus(
@@ -170,6 +224,8 @@ def refresh_daily(
                 started_at=started,
                 finished_at=lake._clock().isoformat(),
                 excluded=excluded if not problems else {},
+                isins=isins if not problems else {},
+                isin_snapshot_id=isin_pin,
             )
             number = max(_run_numbers(storage), default=0) + 1
             storage.write_json(_run_path(number), asdict(status))
@@ -372,12 +428,14 @@ def _reason(error: Exception) -> str:
 
 def _check_prices(
     lake: DataLake, tickers: list[str], sessions: list[date], convention: str
-) -> tuple[dict[str, str], list[str], list[str]]:
-    """({stock: problem}, warnings, stocks with unreviewed coverage), observing each action list."""
+) -> tuple[dict[str, str], list[str], list[str], dict[str, str]]:
+    """({stock: problem}, warnings, stocks with unreviewed coverage, {stock: ISIN} for stocks
+    checked by ISIN), observing each action list."""
     first, session = sessions[0], sessions[-1]
     bad: dict[str, str] = {}
+    isins: dict[str, str] = {}
 
-    def read(names):
+    def read(names, by="symbol"):
         # Flag, not raise: one stock's unresolved event or identity would fail the read for
         # all. Flagged rows carry a blocking coverage_reason or continuity_break, checked below.
         return lake.get_equity_prices(
@@ -385,9 +443,42 @@ def _check_prices(
             first,
             session,
             adjust=convention,
+            by=by,
             on_unverified_coverage="flag",
             on_unresolved="flag",
         )
+
+    def read_stock(ticker):
+        if ticker in isins:
+            return read([isins[ticker]], by="isin").assign(query=ticker)
+        return read([ticker])
+
+    def by_isin(ticker: str, short: pd.DataFrame) -> pd.DataFrame | None:
+        """`ticker`'s rows by its current ISIN, when they make its history complete.
+
+        A rename leaves the earlier rows under the old symbol; the ISIN stays the same. The
+        ISIN's rows must begin on the first session (a read by ISIN doesn't flag an ISIN change
+        or a late start), and its newest row must still be under `ticker`, or the stock was
+        renamed away. A systemic failure of the read is recorded against the stock as such.
+        """
+        mine = short[short["query"] == ticker].sort_values("date")
+        known = mine["isin"].dropna() if "isin" in mine else pd.Series(dtype=object)
+        if known.empty:
+            return None
+        isin = str(known.iloc[-1])
+        try:
+            frame = read([isin], by="isin")
+        except Exception as error:
+            reason = _reason(error)
+            if reason.startswith(SYSTEMIC):
+                bad[ticker] = reason
+            return None
+        if frame.attrs["incomplete"] or frame.empty or frame["date"].min().date() != first:
+            return None
+        if frame.sort_values("date")["symbol"].iloc[-1] != ticker:
+            return None
+        isins[ticker] = isin
+        return frame.assign(query=ticker)
 
     def read_all() -> dict[str, pd.DataFrame]:
         """Read every stock not yet bad, naming each one that fails or falls short.
@@ -415,12 +506,14 @@ def _check_prices(
                 return
             incomplete = joint.attrs["incomplete"]
             if len(group) == 1:
-                if incomplete:
+                if not incomplete:
+                    frames[group[0]] = joint
+                elif (renamed := by_isin(group[0], joint)) is not None:
+                    frames[group[0]] = renamed
+                elif group[0] not in bad:
                     # Missing history isn't an error for a price read, but a forecast would
                     # train on the rest.
                     bad[group[0]] = f"history is incomplete: {'; '.join(incomplete)}"
-                else:
-                    frames[group[0]] = joint
                 return
             short = set(joint.attrs.get("incomplete_queries", ()))
             if incomplete and not short:  # can't tell whose: split
@@ -455,11 +548,12 @@ def _check_prices(
                     else f"action list can't be read again: {reason}"
                 )
         bad.clear()
+        isins.clear()
         frames = read_all()
         if stale:
             # A list can belong to a stock's earlier symbol, so ask which lists each one uses.
             for ticker in list(frames):
-                used = {ticker, *read([ticker]).attrs["ledger_symbols"]} & set(stale)
+                used = {ticker, *read_stock(ticker).attrs["ledger_symbols"]} & set(stale)
                 if used:
                     bad[ticker] = "; ".join(stale[symbol] for symbol in sorted(used))
     notes, unreviewed = [], []
@@ -485,7 +579,10 @@ def _check_prices(
         for flag, text in NOTED_FLAGS.items():
             days = mine.loc[[flag in f for f in flags], "date"]
             notes += [f"{ticker} on {day.date()}: {text}" for day in days]
-    return bad, notes, unreviewed
+    for ticker in list(isins):
+        if ticker in bad:
+            del isins[ticker]
+    return bad, notes, unreviewed, isins
 
 
 def _lists_read_too_early(lake: DataLake, symbols: list[str], session: date) -> list[str]:
@@ -511,10 +608,18 @@ def _lists_read_too_early(lake: DataLake, symbols: list[str], session: date) -> 
 
 
 def _keep_inputs(
-    lake: DataLake, tickers: list[str], first: date, session: date, convention: str
+    lake: DataLake,
+    tickers: list[str],
+    first: date,
+    session: date,
+    convention: str,
+    *,
+    by: str = "symbol",
 ) -> str:
     """Pin what the run used and copy it out of reach of `prune`."""
-    pin = lake.snapshot_adjusted_equity_prices(tickers, first, session, convention=convention)
+    pin = lake.snapshot_adjusted_equity_prices(
+        tickers, first, session, convention=convention, by=by
+    )
     parts, waiting = {}, [pin]
     while waiting:
         document = lake._cache.snapshot_info(waiting.pop())
@@ -547,7 +652,7 @@ def _newest_run(
     later one for some of them that wasn't ready."""
     storage = lake._cache.storage
     for number in reversed(_run_numbers(storage)):
-        run = RefreshStatus(**storage.read_json(_run_path(number)))
+        run = _load_run(storage.read_json(_run_path(number)))
         if run.session is None:
             continue
         if run.session < str(session):
@@ -560,6 +665,12 @@ def _newest_run(
         if shared == set(tickers) or (partial_failures and shared and (not run.ready or left_out)):
             return run
     return None
+
+
+def _load_run(record: dict) -> RefreshStatus:
+    """A recorded run, ignoring fields a newer version of this code added."""
+    known = {f.name for f in fields(RefreshStatus)}
+    return RefreshStatus(**{k: v for k, v in record.items() if k in known})
 
 
 def _review_warning(lake: DataLake) -> list[str]:

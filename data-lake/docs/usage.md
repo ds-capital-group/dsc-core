@@ -2388,22 +2388,27 @@ alert fires.
 
 ```python
 from dsc_datalake import DataLake
-from dsc_datalake.daily_refresh import check_refresh_ran, refresh_daily, require_ready
+from dsc_datalake.daily_refresh import (
+    check_refresh_ran,
+    read_ready_prices,
+    refresh_daily,
+    require_ready,
+)
 
 lake = DataLake()
 refresh_daily(lake, ["TCS", "INFY"], start="2024-01-01", alert=send_message)  # the job
 check_refresh_ran(lake, ["TCS", "INFY"], alert=send_message)  # a separate check, later
 
 run = require_ready(lake, ["TCS", "INFY"])  # first line of a forecast; raises NotReadyError
-prices = lake.get_equity_prices(
-    run.usable_symbols,
-    run.start,
-    run.session,
-    adjust=run.convention,
-    snapshot_id=run.snapshot_id,
-    on_unverified_coverage="flag",
-)
+prices = read_ready_prices(lake, run)  # run.usable_symbols, run.start to run.session, as pinned
 ```
+
+`read_ready_prices` reads each stock as the run checked it. A stock renamed since `start` (its
+rows begin under an earlier symbol) was checked by its ISIN, which a rename doesn't change; it is in
+`run.isins` and pinned in `run.isin_snapshot_id`. Its `query` stays the current symbol, and its
+`symbol` column shows the old one on the old rows. Reading `run.usable_symbols` yourself with
+`get_equity_prices(..., snapshot_id=run.snapshot_id)` would leave those stocks short (with an
+`IncompletePricesWarning`): `snapshot_id` holds every stock, but by symbol.
 
 `alert` is any function that takes one line of text. A run fetches every missing session file
 from `start` to the latest session whose file is final (18:30 India time, later after a late
@@ -2414,7 +2419,12 @@ session), the calendar and each stock's action list. It isn't ready, and alerts,
   (`row_count_range` changes this; the limits are a starting point, not measured);
 - a stock has no row on the latest session (renamed, suspended or untraded), changed ISIN
   without an approved link, or has an unresolved corporate action;
-- part of a stock's history since `start` is under an earlier symbol, or that can't be checked.
+- part of a stock's history since `start` is missing. A stock renamed since `start` is checked
+  by its ISIN instead, and is ready only if that ISIN's rows begin on the first session and still
+  end under the stock's symbol, so a rename that came with an ISIN change isn't completed this
+  way. Where the stored files show that the ISIN changed and no link is approved, the lake treats
+  the new ISIN as a new security: the stock is ready from the change on, with a "first row"
+  warning in `run.warnings`. A rename whose ISIN the files can't check yet is left out.
 
 **One bad stock among many.** With `max_excluded=5`, up to five stocks with a problem of their own
 are left out instead of blocking the rest. Each is alerted and listed with its reason in

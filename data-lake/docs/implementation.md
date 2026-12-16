@@ -1871,6 +1871,21 @@ you make a choice a future reader might otherwise undo.
     halved down to the failing stocks. An unresolved event with no ex-date could put any row
     on the wrong basis, so it breaks every row (`unresolved_factor:unknown_ex_date`);
     `factors-5` and `coverage-4` invalidate older adjusted pins.
+137. **A renamed stock is checked by its ISIN.** The first live run left out four stocks
+    renamed inside the window (INFIBEAM to CCAVENUE, GUJGASLTD to GUJENERGY, ICICIPRULI to
+    ICICILIFE, LTIM to LTM): read by symbol, their history began at the rename. A stock whose
+    symbol read falls short is read again by the ISIN of its newest row. If that history is
+    begins on the first session and still ends under the stock's symbol, the stock is ready.
+    A read by ISIN doesn't flag an ISIN change or a late start, so the first-session test is
+    what keeps a rename with an ISIN change (CCAVENUE) out, linked or not. A ready stock is
+    listed in `RefreshStatus.isins` and also pinned in `isin_snapshot_id`, because a pin
+    doesn't record how it was read; `snapshot_id` still holds every stock by symbol, so it is
+    never missing. `read_ready_prices` reads both. A storage or connection failure of the ISIN
+    read blocks the run like any other. Run records ignore fields added by newer code; deploy
+    a watch machine before or with the job, since older code refuses the new fields. Known
+    gap, already on main: when the stored files show a rename changed the ISIN and no link is
+    approved, `other_symbols` treats the new ISIN as a new security, so the symbol read isn't
+    flagged short and the stock is ready from the rename only, with a "first row" warning.
 
 ## Pilot preflight
 
