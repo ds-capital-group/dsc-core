@@ -87,6 +87,7 @@ from dsc_datalake.datasets.equity_prices import (
     select_series,
     terms_digest,
 )
+from dsc_datalake.datasets.equity_returns import RETURN_COLUMNS, cash_total_returns
 from dsc_datalake.datasets.equity_warnings import (
     missing_rows_message,
     other_symbols,
@@ -1626,6 +1627,75 @@ class DataLake:
             "identity": IDENTITY_VERSION,
             "lineage": LINEAGE_VERSION,
         }
+
+    def get_equity_returns(
+        self,
+        identifiers: str | Iterable[str],
+        start: str | date,
+        end: str | date,
+        *,
+        by: str = "symbol",
+        series_priority: Iterable[str] = SERIES_PRIORITY,
+        known_at: str | datetime | None = None,
+        replay: str = "observed",
+        reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
+        on_unresolved: str = "raise",
+        on_unverified_coverage: str = "warn",
+        cache: str = "normal",
+        on_error: str = "raise",
+    ) -> pd.DataFrame:
+        """Daily total returns by cash accounting: one row per (query, date) in [start, end].
+
+        `total_return = price_return + dividend_yield`, the return a holder at the previous
+        close earned: the price move on the pre-event share basis (splits, bonuses, rights and
+        reviewed demergers taken into account) plus the cash dividends going ex that day, as a
+        fraction of the price they were set against. This is CRSP's convention; see
+        `datasets/equity_returns.py` for the formulas and how they relate to
+        `get_equity_prices(adjust="total_return")`.
+
+        Each return depends only on its own session's events, so it never changes when later
+        events arrive, and `known_at` replays it exactly as the lake knew it then. The first row
+        of each query has no return (widen `start` by a session to get one), and so does a row
+        across a `continuity_break` (an unresolved event or an unlinked ISIN change).
+        The other options work as in `get_equity_prices`.
+        """
+        options = dict(
+            by=by,
+            series_priority=series_priority,
+            known_at=known_at,
+            replay=replay,
+            reviewed_terms=tuple(reviewed_terms),
+            on_unresolved=on_unresolved,
+            on_unverified_coverage=on_unverified_coverage,
+            cache=cache,
+            on_error=on_error,
+        )
+        total = self.get_equity_prices(identifiers, start, end, adjust="total_return", **options)
+        split = self.get_equity_prices(identifiers, start, end, adjust="split_adjusted", **options)
+        if not total[["query", "date"]].equals(split[["query", "date"]]):
+            raise RuntimeError("the two adjusted reads returned different bars; retry the read")
+        out = cash_total_returns(total, split, by="query")
+        keep = [
+            c
+            for c in [
+                "query",
+                "symbol",
+                "isin",
+                "lineage_id",
+                "date",
+                "close",
+                *RETURN_COLUMNS,
+                "continuity_break",
+                "action_coverage",
+                "coverage_reason",
+                "quality_flags",
+                "factor_available_at",
+            ]
+            if c in out.columns
+        ]
+        result = out[keep].reset_index(drop=True)
+        result.attrs.update(total.attrs)
+        return result
 
     def snapshot_adjusted_equity_prices(
         self,

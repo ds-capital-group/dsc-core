@@ -204,6 +204,22 @@ prices = lake.get_equity_prices(["RELIANCE", "TCS"], start="2020-01-01", end="20
 tr = lake.get_equity_prices(["TCS"], "2020-01-01", "2024-12-31", adjust="total_return")
 ```
 
+### `lake.get_equity_returns(identifiers, start, end, ...)`
+
+The lake's official daily returns: what a holder at the previous close earned. Use these for return calculations instead of `adj_close.pct_change()`.
+
+```python
+r = lake.get_equity_returns(["TCS", "ITC"], "2020-01-01", "2024-12-31")
+r.pivot(index="date", columns="query", values="total_return")
+```
+
+- `total_return = price_return + dividend_yield`.
+- `price_return` is the price move on the pre-event share basis: splits, bonuses, rights and reviewed demergers are taken into account, so a 1:5 split day isn't −80%.
+- `dividend_yield` is the cash going ex that day over the close it was set against: (P_t + D) / P_{t−1} − 1 on a dividend day, CRSP's convention. `adjust="total_return"` prices instead reinvest the dividend at P − D, which differs by about `dividend_yield × return` on dividend days only.
+- **No lookahead:** a return depends only on its own session's events, so later events never change it. `known_at` replays the read as the lake knew it then.
+- **Missing returns:** the first row of each query has none (widen `start` by one session), and nor does a row across a `continuity_break`.
+- **Flags:** `action_coverage`, `coverage_reason` and `quality_flags` work as in `get_equity_prices`. The other options are the same too.
+
 ### Migrating to `get_equity_prices`
 
 From version 0.2.0 `get_stock_prices` is a deprecated alias. It warns with
