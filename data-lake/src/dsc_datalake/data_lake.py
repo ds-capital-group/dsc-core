@@ -1682,7 +1682,8 @@ class DataLake:
         past moment is `known_at`'s job, as in `get_equity_prices` (adjusted reads replay with
         `replay="assume_original"`). The first row of each query has no return (widen `start`
         by a session to get one), and nor does a row on a `continuity_break` (an unresolved
-        event or an unlinked ISIN change). `action_coverage` and `coverage_reason` describe the
+        event or an unlinked ISIN change), nor where the stock's action list couldn't be read
+        (`action_list_unavailable`). `action_coverage` and `coverage_reason` describe the
         read's whole span, as in `get_equity_prices`. The other options work as there.
         """
         total = self.get_equity_prices(
@@ -1709,6 +1710,9 @@ class DataLake:
             continuity_break=total["split_continuity_break"],
         )
         out = cash_total_returns(total, split, by="query")
+        # A return the lake couldn't check for corporate actions could hide a split as a crash.
+        unchecked = out["coverage_reason"].fillna("").str.contains("action_list_unavailable")
+        out.loc[unchecked, RETURN_COLUMNS] = float("nan")
         keep = [
             c
             for c in [
@@ -1728,7 +1732,11 @@ class DataLake:
         ]
         result = out[keep].reset_index(drop=True)
         result.attrs.update(
-            {k: v for k, v in total.attrs.items() if k not in ("dsc_frame", "adjust")},
+            {
+                k: v
+                for k, v in total.attrs.items()
+                if k not in ("dsc_frame", "adjust", "price_basis")
+            },
             dsc_frame="equity_returns",
         )
         return result
