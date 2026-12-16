@@ -87,6 +87,7 @@ from dsc_datalake.datasets.equity_prices import (
     select_series,
     terms_digest,
 )
+from dsc_datalake.datasets.equity_returns import RETURN_COLUMNS, cash_total_returns
 from dsc_datalake.datasets.equity_warnings import (
     missing_rows_message,
     other_symbols,
@@ -1239,6 +1240,7 @@ class DataLake:
         cache: str = "normal",
         on_error: str = "raise",
         snapshot_id: str | None = None,
+        _split_factors: bool = False,
     ) -> pd.DataFrame:
         """Canonical NSE daily equity prices: one row per (query, date), optionally adjusted.
 
@@ -1373,6 +1375,7 @@ class DataLake:
                     renames=pinned_renames,
                     lineage_rows=lineage_rows,
                     rename_context=rename_context,
+                    split_factors=_split_factors,
                 )
                 parts.append(adjusted)
                 used |= ids
@@ -1508,6 +1511,7 @@ class DataLake:
         renames=None,
         lineage_rows=None,
         rename_context=None,
+        split_factors=False,
     ) -> tuple[pd.DataFrame, str | None, set[str]]:
         """Adjust one query's bars and label each row's coverage. Returns (rows, symbol, facts).
 
@@ -1601,6 +1605,26 @@ class DataLake:
             anchor_date=anchor_day,
             convention=adjust,
         )
+        if split_factors:
+            # The same factor table without its dividends: the split-adjusted convention,
+            # from the same ledger read, for get_equity_returns.
+            no_cash = factors.assign(
+                convention="split_adjusted",
+                in_convention=factors["in_convention"]
+                & ~factors["entitlement_type"].eq("cash_dividend"),
+            )
+            split = adjust_prices(
+                prices,
+                no_cash,
+                price_basis="raw",
+                convention="split_adjusted",
+                anchor=anchor_day,
+                on_unresolved=on_unresolved,
+            )
+            out["split_price_factor"] = split["price_factor"].to_numpy()
+            out["split_continuity_break"] = split["continuity_break"].to_numpy()
+            if unidentified.any():
+                out.loc[unidentified, "split_price_factor"] = float("nan")
         if unidentified.any():
             out.loc[unidentified, ADJUSTED_COLUMNS[:5]] = float("nan")
             out.loc[unidentified, "continuity_break"] = True
@@ -1626,6 +1650,96 @@ class DataLake:
             "identity": IDENTITY_VERSION,
             "lineage": LINEAGE_VERSION,
         }
+
+    def get_equity_returns(
+        self,
+        identifiers: str | Iterable[str],
+        start: str | date,
+        end: str | date,
+        *,
+        by: str = "symbol",
+        series_priority: Iterable[str] = SERIES_PRIORITY,
+        known_at: str | datetime | None = None,
+        replay: str = "observed",
+        reviewed_terms: Iterable[ReviewedTerms | PriceAdjustmentTerms] = (),
+        on_unresolved: str = "raise",
+        on_unverified_coverage: str = "warn",
+        cache: str = "normal",
+        on_error: str = "raise",
+    ) -> pd.DataFrame:
+        """Daily total returns by cash accounting: one row per (query, date) in [start, end].
+
+        `total_return = price_return + dividend_yield`, the return a holder at the previous
+        close earned: the price move on the pre-event share basis (splits, bonuses, rights and
+        reviewed demergers taken into account) plus the cash dividends going ex that day, as a
+        fraction of the price they were set against. This is CRSP's convention; see
+        `datasets/equity_returns.py` for the formulas and how they relate to
+        `get_equity_prices(adjust="total_return")`.
+
+        Both conventions come from one read of each stock's actions and one factor table, so
+        they can't disagree. A return uses only the factors of events going ex between the
+        previous row and its own; later events never change it. Which factors were known at a
+        past moment is `known_at`'s job, as in `get_equity_prices` (adjusted reads replay with
+        `replay="assume_original"`). The first row of each query has no return (widen `start`
+        by a session to get one), and nor does a row on a `continuity_break` (an unresolved
+        event or an unlinked ISIN change), nor where the stock's action list couldn't be read
+        (`action_list_unavailable`). `action_coverage` and `coverage_reason` describe the
+        read's whole span, as in `get_equity_prices`. The other options work as there.
+        """
+        total = self.get_equity_prices(
+            identifiers,
+            start,
+            end,
+            adjust="total_return",
+            by=by,
+            series_priority=series_priority,
+            known_at=known_at,
+            replay=replay,
+            reviewed_terms=reviewed_terms,
+            on_unresolved=on_unresolved,
+            on_unverified_coverage=on_unverified_coverage,
+            cache=cache,
+            on_error=on_error,
+            _split_factors=True,
+        )
+        if "split_price_factor" not in total.columns:  # no adjusted rows at all
+            total = total.assign(split_price_factor=float("nan"), split_continuity_break=True)
+        split = total.assign(
+            price_factor=total["split_price_factor"],
+            adj_close=total["close"] * total["split_price_factor"],
+            continuity_break=total["split_continuity_break"],
+        )
+        out = cash_total_returns(total, split, by="query")
+        # A return the lake couldn't check for corporate actions could hide a split as a crash.
+        unchecked = out["coverage_reason"].fillna("").str.contains("action_list_unavailable")
+        out.loc[unchecked, RETURN_COLUMNS] = float("nan")
+        keep = [
+            c
+            for c in [
+                "query",
+                "symbol",
+                "isin",
+                "lineage_id",
+                "date",
+                "close",
+                *RETURN_COLUMNS,
+                "continuity_break",
+                "action_coverage",
+                "coverage_reason",
+                "quality_flags",
+            ]
+            if c in out.columns
+        ]
+        result = out[keep].reset_index(drop=True)
+        result.attrs.update(
+            {
+                k: v
+                for k, v in total.attrs.items()
+                if k not in ("dsc_frame", "adjust", "price_basis")
+            },
+            dsc_frame="equity_returns",
+        )
+        return result
 
     def snapshot_adjusted_equity_prices(
         self,

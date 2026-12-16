@@ -7,6 +7,7 @@ facts are made up (see evidence_fixtures.py).
 import json
 from datetime import UTC, date, datetime
 
+import numpy as np
 import pandas as pd
 import pytest
 from corporate_action_fixtures import FakeHttp, record
@@ -644,3 +645,60 @@ def test_known_at_cannot_invent_a_pre_capture_archive(make, http):
     cutoff = "2024-07-04T12:00:00Z"
     with pytest.raises(HistoryUnavailableError):
         lake.get_equity_prices("ACME", day, day, known_at=cutoff)
+
+
+def test_cash_accounting_returns_through_the_lake(make, http):
+    """A Rs 2 dividend on 5 Jul and a 1:1 bonus on 8 Jul, read as returns a holder earned."""
+    http.payloads[f"{ACTIONS_URL}?index=equities&symbol=ACME&"] = json.dumps(
+        [
+            record("Dividend - Rs 2 Per Share", "05-Jul-2024", isin=ACME),
+            record("Bonus 1:1", "08-Jul-2024", isin=ACME),
+        ]
+    ).encode()
+    http.payloads[f"{ANNOUNCEMENTS_URL}?index=equities&symbol=ACME&"] = b"[]"
+    closes = dict(zip(WEEK, [200.0, 204.0, 200.0, 101.0, 102.0], strict=True))
+    previous = dict(zip(WEEK, [200.0, 200.0, 204.0, 200.0, 101.0], strict=True))
+    for day in WEEK:
+        serve_session(http, day, [bar("ACME", closes[day], prev=previous[day])])
+    lake = make()
+    out = lake.get_equity_returns("ACME", WEEK[0], WEEK[-1], on_unverified_coverage="flag")
+    assert out["date"].dt.strftime("%Y-%m-%d").tolist() == WEEK
+    assert np.isnan(out["total_return"].iloc[0])
+    assert out["total_return"].iloc[1:].tolist() == pytest.approx(
+        [204 / 200 - 1, (200 + 2) / 204 - 1, 2 * 101 / 200 - 1, 102 / 101 - 1]
+    )
+    assert out["dividend_yield"].iloc[1:].tolist() == pytest.approx([0, 2 / 204, 0, 0])
+    assert {"continuity_break", "action_coverage", "coverage_reason"} <= set(out.columns)
+
+
+def test_cash_accounting_returns_take_both_conventions_from_one_read(make, http, monkeypatch):
+    serve_bonus_week(http)
+    lake = make(publication_rule())
+    calls = []
+    original = type(lake).get_equity_prices
+
+    def counted(self, *args, **kwargs):
+        calls.append(kwargs.get("adjust"))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(lake), "get_equity_prices", counted)
+    out = lake.get_equity_returns("ACME", WEEK[0], WEEK[-1], on_unverified_coverage="flag")
+    assert calls == ["total_return"]  # one ledger read, so a split can't become a dividend
+    assert out["total_return"].iloc[1:].tolist() == pytest.approx([0, 0, 0, 0])
+    assert out.attrs["dsc_frame"] == "equity_returns"
+    assert not {"split_price_factor", "split_continuity_break", "factor_available_at"} & set(
+        out.columns
+    )
+    replay = lake.get_equity_returns(
+        "ACME",
+        WEEK[0],
+        WEEK[-1],
+        known_at="2024-07-12T00:00:00Z",
+        replay="assume_original",
+        on_unresolved="flag",
+        on_unverified_coverage="flag",
+    )
+    # The fixture can't prove when the bonus became public, so under known_at it is a break:
+    # no return on its ex-date rather than a guessed one.
+    got = replay["total_return"].tolist()
+    assert got[1:3] == pytest.approx([0, 0]) and np.isnan(got[3]) and got[4] == pytest.approx(0)
