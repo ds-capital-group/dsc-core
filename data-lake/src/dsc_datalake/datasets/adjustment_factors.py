@@ -727,7 +727,11 @@ def adjust_prices(
         rows["price_factor"] = price_factor
         rows["volume_factor"] = volume_factor
         rows["continuity_break"] = False
-        for ex in breaks.loc[breaks["symbol"] == symbol, "ex_date"].dropna().unique():
+        mine = breaks.loc[breaks["symbol"] == symbol, "ex_date"]
+        if mine.isna().any():
+            # An unresolved event with no ex-date could put any row on the wrong basis.
+            rows["continuity_break"] = True
+        for ex in mine.dropna().unique():
             after = dates >= ex
             if after.any() and dates.min() < ex:
                 rows.loc[after.idxmax(), "continuity_break"] = True

@@ -806,5 +806,13 @@ def test_a_stock_whose_read_fails_is_found_by_halving_not_one_by_one(job, monkey
     monkeypatch.setattr(DataLake, "get_equity_prices", failing)
     status = refresh(job, many, max_excluded=len(many))
     assert list(status.excluded) == ["BETA"] and "BETA can't be read" in status.excluded["BETA"]
-    price_checks = [names for names in reads if len(names) > 1 or names == ["BETA"]]
-    assert len(price_checks) <= 1 + 2 * 4  # halving 16 stocks; one per stock would be 17
+    singles = [names for names in reads if len(names) == 1]
+    assert singles == [["ACME"], ["BETA"]]  # only the last split; one by one would be 16
+
+
+def test_an_unresolved_action_without_an_ex_date_blocks_the_stock(job):
+    """NSE can list an action with a record date but no ex-date: its basis is unknown."""
+    serve_actions(job.http, "ACME", record("Bonus 1:1", "-", "24-Feb-2025", isin=ACME))
+    status = job.run(TUE)
+    assert not status.ready
+    assert any("ACME" in p and "unknown_ex_date" in p for p in status.problems), status.problems

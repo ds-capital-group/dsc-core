@@ -568,3 +568,14 @@ def test_a_hand_built_non_positive_day_factor_is_refused():
     factors.loc[0, "price_factor"] = -0.2
     with pytest.raises(ValueError, match="positive"):
         adjusted(prices("NSE:ACME", DIVIDEND_PRICES), factors)
+
+
+def test_an_unresolved_event_without_an_ex_date_breaks_every_row_when_flagged():
+    """It could put any row on the wrong basis, so no row may pass as continuous."""
+    factors = factors_for([record("Bonus 1:1", "-", "07-Jan-2025")], convention="split_adjusted")
+    assert factors["ex_date"].isna().all() and set(factors["status"]) == {"unresolved"}
+    raw = prices("NSE:ACME", [("2025-01-06", 200.0, 1), ("2025-01-08", 100.0, 2)])
+    out = adjusted(raw, factors, "split_adjusted", on_unresolved="flag")
+    assert out["continuity_break"].all()
+    with pytest.raises(UnresolvedAdjustmentError):
+        adjusted(raw, factors, "split_adjusted")
