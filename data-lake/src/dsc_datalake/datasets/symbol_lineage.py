@@ -102,7 +102,8 @@ def parse_symbol_changes(rows: pd.DataFrame, *, raw: bytes, observed_at: datetim
     """Typed rows of one `symbolchange.csv` (already read by `read_csv`).
 
     Exact repeats collapse. A row whose date doesn't parse raises ValueError: a partly
-    readable rename list would silently drop renames.
+    readable rename list would silently drop renames. Rows whose old and new symbol are the
+    same rename nothing (NSE lists some since late 2026) and are dropped.
     """
     observed_day = pd.Timestamp(observed_at).tz_convert("Asia/Kolkata").date()
     frame = pd.DataFrame(
@@ -119,6 +120,7 @@ def parse_symbol_changes(rows: pd.DataFrame, *, raw: bytes, observed_at: datetim
             "evidence_sha256": hashlib.sha256(raw).hexdigest(),
         }
     )
+    frame = frame[frame["old_symbol"] != frame["new_symbol"]]
     key = ["old_symbol", "new_symbol", "effective_date"]
     return frame.drop_duplicates(key).loc[:, nse_symbol_changes.columns.names]
 
