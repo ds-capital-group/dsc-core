@@ -781,5 +781,5 @@ def test_only_a_stock_whose_history_falls_short_is_read_again_alone(job, monkeyp
     status = refresh(job, [*SYMBOLS, "DELISTED"], max_excluded=1)  # DELISTED never trades
     assert reads[0] == (sorted([*SYMBOLS, "DELISTED"]), ["DELISTED"])  # named by the joint read
     assert reads[1] == (["DELISTED"], ["DELISTED"])  # and only it is read again
-    assert all(names != ["ACME"] and names != ["BETA"] for names, _ in reads[1:2])
+    assert all(names not in (["ACME"], ["BETA"]) for names, _ in reads[1:])
     assert list(status.excluded) == ["DELISTED"] and status.usable_symbols == SYMBOLS
