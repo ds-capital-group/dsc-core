@@ -664,7 +664,9 @@ def test_a_failed_read_by_isin_blocks_the_whole_run(job, monkeypatch):
     monkeypatch.setattr(DataLake, "get_equity_prices", failing)
     status = refresh(job, SYMBOLS, max_excluded=1)
     assert not status.ready and status.excluded == {}
-    assert any("ACME" in p and "not this stock's fault" in p for p in status.problems), status.problems
+    assert any("ACME" in p and "not this stock's fault" in p for p in status.problems), (
+        status.problems
+    )
 
 
 def test_a_run_with_stocks_read_by_isin_still_has_a_pin_for_every_stock(job):
