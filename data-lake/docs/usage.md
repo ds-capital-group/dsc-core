@@ -600,7 +600,9 @@ files described in the next section, and adds:
     normal read fetches only when a symbol falls short. "ISIN not checked" means the files
     around the rename aren't stored. A rename that also changed the ISIN isn't reported;
   - a symbol falls short and the rename list can't be read, so renames can't be ruled out. A
-    new listing gets this too, until the list is stored;
+    new listing gets this too, until the list is stored. When an older stored list names a
+    rename, the warning names it and still says today's list couldn't be read, since a later
+    rename may cover the rest;
   - with `cache="offline"` and `adjust`, the prices or the anchor run past the day the stock's
     corporate-action list was last fetched, so later events are missing.
 
@@ -2465,7 +2467,7 @@ coverage versions refuses the pin, so keep the version that made it.
 | NSE is down or the file is late | Forecasts stay blocked. Rerun once the file is out; missed sessions are filled in the same run. Don't bypass `require_ready`. |
 | A run was missed | The next run fills the gap. If `check_refresh_ran` alerted, find out why the job didn't start. |
 | A file looks wrong (row count) | Compare it with NSE's site. If NSE has corrected it, call `lake.refresh("nse_cm_bhavcopy", "<date>")` and rerun. If it is right, rerun with a wider `row_count_range`. |
-| Renamed stock or changed ISIN | Use the new symbol with a `start` on or after the rename. `start` applies to every stock in a run, so refresh renamed stocks in a run of their own to keep the others' history. For a changed ISIN, get the ISIN link reviewed and approved. |
+| Renamed stock or changed ISIN | Use the new symbol with a `start` on or after the rename. `start` applies to every stock in a run, so refresh renamed stocks in a run of their own to keep the others' history, and call `require_ready` and `check_refresh_ran` once per run group with that run's stocks: a call over both groups finds no run that had them all, so it never passes. For a changed ISIN, get the ISIN link reviewed and approved. |
 | Unresolved corporate action | It needs reviewed terms. Until then `max_excluded` leaves the stock out, or run without it. |
 | "calendar review covers ... only through" | The calendar owner must review newer NSE circulars. This alerts but doesn't block. |
 

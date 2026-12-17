@@ -278,6 +278,7 @@ def test_an_older_rename_list_is_not_taken_as_current(lake, clock):
     assert found.error is None and found.mentioning("FRESH", "couldn't be read")
     renamed = signals_of(lambda: lake.get_equity_prices("NEWCO", START, END))
     assert renamed.mentioning("NEWCO", "OLDCO")  # what the older list has is still said
+    assert renamed.mentioning("NEWCO", "couldn't be read")  # and that it may not be all
 
 
 def test_a_rename_check_that_fails_is_said(lake, monkeypatch):
