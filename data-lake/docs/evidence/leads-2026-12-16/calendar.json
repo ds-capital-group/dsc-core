@@ -1,0 +1,17 @@
+{
+  "stream": "calendar",
+  "generated_at": "2026-12-16T15:00:00+00:00",
+  "window": ["2026-10-19", "2026-12-16"],
+  "code_change": "PR #38 (branch calendar-review-2026-12-16)",
+  "documents_to_hash": [
+    {"ref": "NSE/CMTR/76941", "published_on": "2026-10-19", "url": "https://nsearchives.nseindia.com/content/circulars/CMTR76941.pdf", "used_for": "2026-11-08 CM Muhurat timings"},
+    {"ref": "NSE/FAOP/76940", "published_on": "2026-10-19", "url": "https://nsearchives.nseindia.com/content/circulars/FAOP76940.pdf", "used_for": "2026-11-08 FO Muhurat timings"},
+    {"ref": "NSE/CMTR/77754", "published_on": "2026-12-03", "url": "https://nsearchives.nseindia.com/content/circulars/CMTR77754.pdf", "used_for": "CM closing-auction hours live from 2026-12-07"},
+    {"ref": "NSE/FAOP/77753", "published_on": "2026-12-03", "url": "https://nsearchives.nseindia.com/content/circulars/FAOP77753.pdf", "used_for": "FO hours live from 2026-12-07"}
+  ],
+  "not_opened": [
+    {"ref": "NSE/CMTR/77355", "published_on": "2026-11-06", "file": "CMTR77355.zip", "why": "Operating guideline for the revised closing auction; a zip the web reader could not open"},
+    {"ref": "NSE/FAOP/77356", "published_on": "2026-11-06", "file": "FAOP77356.zip", "why": "FO counterpart of the same; zip"}
+  ],
+  "notes": "Every CM and FO circular subject from 2026-09-16 to 2026-12-16 was read on the NSE circulars page. Only the four above change a session. Saturdays in the window were mock trading only. No 2027 holiday list was published by 2026-12-16; add it to ANNUAL_LISTS when it comes (usually mid-December)."
+}
