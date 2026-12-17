@@ -206,6 +206,43 @@ def test_two_dividends_on_one_ex_date_are_subtracted_together_not_compounded():
     )  # 100 * (1 - 10/100), not 100 * 0.95 * 0.95
 
 
+def test_a_final_and_a_special_dividend_in_two_records_on_one_ex_date_add_up():
+    # DSC-73: NSE lists NESTLEIND's 29-Apr-2021 final and special dividends as two records.
+    records = [
+        record("Final Dividend - Rs 6 Per Share", "08-Jan-2025"),
+        record("Special Dividend - Rs 4 Per Share", "08-Jan-2025"),
+    ]
+    refs = [("2025-01-08", [("ACME", 100.0, 90.0, None)])]
+    factors = factors_for(records, references=refs)
+    assert set(factors["status"]) == {"applied"}
+    out = adjusted(
+        prices("NSE:ACME", [("2025-01-07", 100.0, 1), ("2025-01-08", 90.0, 1)]),
+        factors,
+    )
+    assert out["adj_close"].iloc[0] == pytest.approx(90.0)  # 100 * (1 - 10/100)
+
+
+@pytest.mark.parametrize(
+    "second",
+    ["Final Dividend Rs 6", "Dividend - Rs 4 Per Share", "Special Dividend"],
+    ids=["same_kind", "no_kind", "no_amount"],
+)
+def test_same_day_dividends_that_are_unclear_still_block_total_return(second):
+    records = [
+        record("Final Dividend - Rs 6 Per Share", "08-Jan-2025"),
+        record(second, "08-Jan-2025"),
+    ]
+    refs = [("2025-01-08", [("ACME", 100.0, 90.0, None)])]
+    factors = factors_for(records, references=refs)
+    # A special with no amount is a separate dividend, but its amount still blocks the read.
+    assert "unresolved" in set(factors["status"])
+    with pytest.raises(UnresolvedAdjustmentError):
+        adjusted(
+            prices("NSE:ACME", [("2025-01-07", 100.0, 1), ("2025-01-08", 90.0, 1)]),
+            factors,
+        )
+
+
 def test_a_dividend_without_a_reference_close_is_unresolved_and_blocks_total_return():
     factors = factors_for(DIVIDEND)
     assert (factors.iloc[0]["status"], factors.iloc[0]["status_reason"]) == (
