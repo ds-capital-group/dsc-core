@@ -236,7 +236,11 @@ def render(lake, measured, *, today, adjusted=None, backup=None) -> str:
         "refresh isn't running until NSE rights are settled. |",
         "| Security master, ticker renames, index membership | History is a single recent "
         "download or absent. |",
-        "| Yahoo, crypto, Kalshi data | Not validated. |",
+        "| Crypto | None is in the lake. The only captures are pilot stores on the VM (Binance "
+        "spot, Deribit options); they pass the checks except option prints, which can't be "
+        "screened. No second source and no availability rule. See "
+        "[crypto QA](docs/evidence/crypto-qa-2026-12-16.md). |",
+        "| Yahoo, Kalshi data | Not validated. |",
         "",
     ]
     lines += adjusted_section(adjusted)
