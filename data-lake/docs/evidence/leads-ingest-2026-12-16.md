@@ -31,7 +31,8 @@ owner (delegated by Devesh Shah on 2026-12-14), on the VM.
   identical ones as one and refuses ones that differ.
 - **Excerpts.** Every excerpt was re-extracted from the stored file's text layer, with
   whitespace collapsed. Of the 81 citations, 71 matched: 59 exactly and 12 after ignoring
-  spacing, case or a soft hyphen (the HCC advert's "SEVENTY\u00ad SEVEN" keeps its soft hyphen).
+  spacing, case or a soft hyphen (the HCC advert's SEVENTY-SEVEN is printed with a soft hyphen,
+  which the excerpt keeps).
 - **Citations dropped.** 10 cite documents that weren't fetched and were left out. Where a fact
   lost citations, its `review_method` lists them.
 - **Values without a stored source.** Where a payload value came only from a document that
