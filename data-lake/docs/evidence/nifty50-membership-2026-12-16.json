@@ -5,9 +5,11 @@
  "method": "Each change was checked against the stored NSE Indices press release (sha256 below; bytes in the private evidence store). For review notices: the NIFTY 50 section's heading, each excluded and included symbol as a row under the matching heading, and the effective-date sentence. For corporate-action notices (temporary inclusion of a demerged entity, and its later exclusion): the sentence that includes or excludes it with the effective date, and 'Nifty 50' as a row of the affected-index list. Excerpts are the stored file's text layer with whitespace collapsed.",
  "changes_verified": 28,
  "notes": [
-  "ind_prs17072023 calls the spun-off entity 'Reliance Strategic Investments Limited ... to be renamed as Jio Financial Services Limited' and names no symbol; JIOFIN is linked by the exclusion notice ind_prs05092023.",
-  "Temporary demerger inclusions use dummy symbols (DUMMYITC, DUMMYTATAM, DUMMYHDLVR) that never traded; map them to the listed company at its exclusion.",
-  "Effective dates are 'close of' the previous session, so a constituent excluded effective D is last a member on the session before D."
+  "Use only changes with applies=true. ind_prs18022020 (YESBANK out, SHREECEM in, effective 2020-03-27) was superseded by ind_prs16032020, which brought YESBANK's exclusion forward to 2020-03-19.",
+  "Temporary demerger inclusions use dummy symbols that never traded; included_listed_as maps each to the symbol it later listed and was excluded under. Apply that mapping when replaying, or the count ends above 50.",
+  "ind_prs17072023 names no symbol for the spun-off entity; JIOFIN comes from the exclusion notice ind_prs05092023.",
+  "Effective dates are 'close of' the previous session: a constituent excluded effective D is last a member on the session before D.",
+  "lead_note is the lead's own note, kept for context; it was not checked beyond what the citations show."
  ],
  "baseline": {
   "state": "reconstructed, not verified",
@@ -362,7 +364,9 @@
      "excerpt": "These changes shall become effective from March 31, 2017 (close of March 30, 2017).",
      "excerpt_sha256": "81a8bcbb723e65ac04c08954445e93ca6fe8b13a73778a3ad21afb6f1a441294"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -399,7 +403,9 @@
      "excerpt": "The changes shall become effective from May 26, 2017 (close of May 25, 2017).",
      "excerpt_sha256": "2947e30c61a884c152ddf1fff8cec3d981c3d00cd26da389d1be799c7df944f8"
     }
-   ]
+   ],
+   "lead_note": "Excerpt assembled from fragments quoted by the fetch tool; bracketed words are ours.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -466,7 +472,9 @@
      "excerpt": "These changes shall become effective from September 29, 2017 (close of September 28, 2017).",
      "excerpt_sha256": "4d9e86e5eba10c0c6a7bcdb9c4471f8b54a47b94064cd3688776aaee9eb019ad"
     }
-   ]
+   ],
+   "lead_note": "4 out / 3 in: removes Tata Motors DVR, taking the index from 51 securities back to 50.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -527,7 +535,9 @@
      "excerpt": "These changes shall become effective from April 02, 2018 (close of March 28, 2018).",
      "excerpt_sha256": "a834e5c2c67fa4aad094bb457613ad7d23f6a71e149fff569f5d1718b7fcba58"
     }
-   ]
+   ],
+   "lead_note": "Last old-list close is March 28, 2018 (Mar 29-30 2018 were market holidays).",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -564,7 +574,9 @@
      "excerpt": "These changes shall become effective from September 28, 2018 (close of September 27, 2018).",
      "excerpt_sha256": "ad7a2f6fb3b46a8fc91386f2c7e597a2b69aa1814ef25861fedc0264e5414380"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -601,7 +613,9 @@
      "excerpt": "These changes shall become effective from March 29, 2019 (close of March 28, 2019).",
      "excerpt_sha256": "3e5d06984f9c8908467dcfb9c4a82cfad2ab75d93a77704d67cd377251250342"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -638,7 +652,9 @@
      "excerpt": "These changes shall become effective from September 27, 2019 (close of September 26, 2019).",
      "excerpt_sha256": "d5d7255eca9139367c676ecd14d5c9945ff929a57d7a1d1f0b4549723c7d7ddc"
     }
-   ]
+   ],
+   "lead_note": "Bracketed words are ours.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -675,7 +691,10 @@
      "excerpt": "These changes shall become effective from March 27, 2020 (close of March 26, 2020).",
      "excerpt_sha256": "ea3dc3b81aa2adc0284b239ef23f89f6c44585b9208c6013b755c18ccb7e110b"
     }
-   ]
+   ],
+   "lead_note": "SUPERSEDED: effective date brought forward to 2020-03-19 by ind_prs16032020 (next entry). Do not use 2020-03-27 for membership.",
+   "applies": false,
+   "superseded_by": "ind_prs16032020"
   },
   {
    "index_id": "NIFTY50",
@@ -712,7 +731,9 @@
      "excerpt": "The changes shall become effective from March 19, 2020 (close of March 18, 2020).",
      "excerpt_sha256": "b5f664f2c8838f9a90cb587f43bf888a71214e0331ce9d19d41a959194382e92"
     }
-   ]
+   ],
+   "lead_note": "Revises the 2020-02-18 announcement (reconstruction scheme). This is the effective change used for membership.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -749,7 +770,9 @@
      "excerpt": "The changes shall become effective from July 31, 2020 (close of July 30, 2020).",
      "excerpt_sha256": "e252da06b63602979b86f7e1e9e30234a2d0a7f04063385a0e0892193ec61eb6"
     }
-   ]
+   ],
+   "lead_note": "Reason: proposed voluntary delisting of Vedanta. Bracketed words are ours.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -798,7 +821,9 @@
      "excerpt": "These changes shall become effective from September 25, 2020 (close of September 24, 2020).",
      "excerpt_sha256": "4e853b0b9c00014e8875a91e2bc3b1c4744f6bf3b7c068c2606569150f23878c"
     }
-   ]
+   ],
+   "lead_note": "Bracketed words are ours.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -835,7 +860,9 @@
      "excerpt": "These changes shall become effective from March 31, 2021 (close of March 30, 2021).",
      "excerpt_sha256": "e973fb7a71010dc17c65a3171928e6b51fa2522d45fb5fe2cb4d4409f0ba04d8"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -872,7 +899,9 @@
      "excerpt": "These changes shall become effective from March 31, 2022 (close of March 30, 2022).",
      "excerpt_sha256": "5764c8d008298b0fa44b4f38bb2a7fe5801ce8fd40e7fa1295ed40318b5f671a"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -909,7 +938,9 @@
      "excerpt": "These changes shall become effective from September 30, 2022 (close of September 29, 2022).",
      "excerpt_sha256": "6e859854610db2f2c26e922db70138b89c2fd129d0a1f2ad41eec4a6683826af"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -946,7 +977,9 @@
      "excerpt": "These changes shall become effective from July 13, 2023 (close of July 12, 2023).",
      "excerpt_sha256": "994f4381bf75bcb40b9c2b904e74950e8c40ca05afe5599b8bc7cc44731eb259"
     }
-   ]
+   ],
+   "lead_note": "Bracketed words are ours.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -971,7 +1004,10 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": "Temporary inclusion of the spun-off entity (no symbol given in notice; later traded as JIOFIN). Index holds 51 securities until exclusion.",
+   "applies": true,
+   "included_symbol_basis": "not printed in this notice; named JIOFIN by the exclusion notice ind_prs05092023"
   },
   {
    "index_id": "NIFTY50",
@@ -996,7 +1032,9 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": "Earlier deferral notices (exclusion postponed while JIOFIN hit price bands, late Aug 2023) were not retrieved; this is the final notice.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1033,7 +1071,9 @@
      "excerpt": "These changes shall become effective from March 28, 2024 (close of March 27, 2024).",
      "excerpt_sha256": "fd70542a7aa1d301d1aa9d44684960562c05d1ef9254a2bb51dbc1892370c948"
     }
-   ]
+   ],
+   "lead_note": "Bracketed words are ours.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1082,7 +1122,9 @@
      "excerpt": "These changes shall become effective from September 30, 2024 (close of September 27, 2024).",
      "excerpt_sha256": "019ce6bf88eebfb06c7312db44e23b57943bf6c3a1cbed6085307fa2b55b1900"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1107,7 +1149,12 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": "Temporary inclusion; DUMMYITC later traded as ITCHOTELS. Index holds 51 securities until exclusion.",
+   "applies": true,
+   "included_listed_as": {
+    "DUMMYITC": "ITCHOTELS"
+   }
   },
   {
    "index_id": "NIFTY50",
@@ -1132,7 +1179,9 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1181,7 +1230,9 @@
      "excerpt": "These changes shall become effective from March 28, 2025 (close of March 27, 2025).",
      "excerpt_sha256": "d387dc876da28a60c6cd3ba16fcb7de219ed78c864b7712865b0de2890411fa8"
     }
-   ]
+   ],
+   "lead_note": "ZOMATO is now listed as ETERNAL (same ISIN INE758T01015 in current list). Rename notice not retrieved. Bracketed words are ours.",
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1230,7 +1281,9 @@
      "excerpt": "These changes shall become effective from September 30, 2025 (close of September 29, 2025).",
      "excerpt_sha256": "a9db1e0725578861faea336154e9dcfd5e872377eb1f22a7dd667f4103027739"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1255,7 +1308,12 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": "Temporary inclusion; DUMMYTATAM later traded as TMCV (renamed Tata Motors Ltd.). The pre-demerger Tata Motors (TATAMOTORS) stays in and now trades as TMPV (ISIN INE155A01022); symbol change not covered by a retrieved notice.",
+   "applies": true,
+   "included_listed_as": {
+    "DUMMYTATAM": "TMCV"
+   }
   },
   {
    "index_id": "NIFTY50",
@@ -1280,7 +1338,9 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1305,7 +1365,12 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": "Temporary inclusion (Hindustan Unilever ice-cream demerger); later traded as KWIL. Index holds 51 securities until exclusion.",
+   "applies": true,
+   "included_listed_as": {
+    "DUMMYHDLVR": "KWIL"
+   }
   },
   {
    "index_id": "NIFTY50",
@@ -1330,7 +1395,9 @@
      "excerpt": "1 Nifty 50",
      "excerpt_sha256": "1b3f34bd6feee4d1a877f3244b4e8a7a56fc053f5da9986abcfd0f5d78d74736"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   },
   {
    "index_id": "NIFTY50",
@@ -1367,7 +1434,10 @@
      "excerpt": "These changes shall become effective from September 30, 2026 (close of September 29, 2026).",
      "excerpt_sha256": "159737f56a2661aef46b21815203e1087453d911fbc89d268e6c6bffa034cf2f"
     }
-   ]
+   ],
+   "lead_note": null,
+   "applies": true
   }
- ]
+ ],
+ "changes_that_apply": 27
 }
