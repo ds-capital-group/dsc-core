@@ -1,0 +1,99 @@
+{
+  "stream": "blocked-stocks",
+  "generated_at": "2026-12-17T15:00:00+00:00",
+  "answers": "qa/unblock-list.json (branch qa-unblock-list, ee36af0), sections a.open and b.refresh_blocked",
+  "rule": "NSE-hosted documents only (owner's decision, 2026-12-16). Excerpts came through a web reader, not a stored copy: re-extract them from the downloaded file before hashing.",
+  "documents": [
+    {
+      "document_id": "hcc_rights_ad_2025_12_12",
+      "url": "https://nsearchives.nseindia.com/corporate/HCC_12122025152402_Exchange_News_Paper.pdf",
+      "title": "Hindustan Construction Company: newspaper advertisement filed with NSE (rights issue opening)",
+      "publisher": "Hindustan Construction Company Ltd., filed on NSE",
+      "published_on": "2025-12-12",
+      "content_type": "application/pdf",
+      "note": "Not the 2025-12-09 advertisement already stored as hcc_rights_ad_2025_12_09, whose text layer leaves the price blank. In this filing the Hindi copy's text layer states the price and premium; the English copy's text layer is still blank there, so check the page image if the text layer disagrees."
+    },
+    {
+      "document_id": "hcc_rights_closure_2025_12_22",
+      "url": "https://nsearchives.nseindia.com/corporate/HCC_22122025174140_Intimation_on_closure_of_the_Issue.pdf",
+      "title": "Hindustan Construction Company: intimation on closure of the rights issue",
+      "publisher": "Hindustan Construction Company Ltd., filed on NSE",
+      "published_on": "2025-12-22",
+      "content_type": "application/pdf",
+      "note": "Not read here. Check whether it restates the issue price."
+    },
+    {
+      "document_id": "nse_circular_cml76916",
+      "url": null,
+      "expected_url": "https://nsearchives.nseindia.com/content/circulars/CML76916.pdf",
+      "title": "NSE circular NSE/CML/76916: resumption of dealing in AvenuesAI Limited after consolidation",
+      "publisher": "National Stock Exchange of India Ltd.",
+      "published_on": null,
+      "content_type": "application/pdf",
+      "note": "Reference number only. It comes from a third-party note that cites NSE/CML/76849 (suspension from 2026-10-13, already stored as nse_circular_cml76849) and NSE/CML/76916 (dealing resumed under ISIN INE483S01038 from 2026-10-19). The expected URL follows NSE's naming for CML76849 and was not opened here. Confirm the file states INE483S01038 and the resumption date before using it."
+    }
+  ],
+  "proposed_facts": [
+    {
+      "fact_id": "rights_terms_hcc_2025_12_05",
+      "state": "lead",
+      "change": "Adds the issue price that the stored lead leaves out (review_method lists issue_price 12.5 and face_value 1 as unsupported).",
+      "kind": "price_adjustment_terms",
+      "payload_additions": {
+        "issue_price": 12.5,
+        "face_value": 1
+      },
+      "citations": [
+        {
+          "document_id": "hcc_rights_ad_2025_12_12",
+          "excerpt": "AT A PRICE OF ₹12.50 PER RIGHTS EQUITY SHARE (INCLUDING A PREMIUM OF ₹11.50 PER RIGHTS EQUITY SHARE)",
+          "locator": "Hindi-language copy of the advertisement; the web reader garbled the rupee sign",
+          "verbatim": false
+        },
+        {
+          "document_id": "hcc_rights_ad_2025_12_12",
+          "excerpt": "IN THE RATIO OF 277 (TWO HUNDRED SEVENTY-SEVEN) RIGHTS EQUITY SHARES FOR EVERY 630",
+          "locator": "advertisement body",
+          "verbatim": false
+        },
+        {
+          "document_id": "hcc_rights_ad_2025_12_12",
+          "excerpt": "ON THE RECORD DATE, THAT IS ON FRIDAY, DECEMBER 5, 2025",
+          "locator": "advertisement body",
+          "verbatim": false
+        }
+      ],
+      "check": "277 for 630 at 12.50 matches the ratio and record date already in the stored lead. The F&O route does not apply: HCC was not in F&O."
+    },
+    {
+      "fact_id": "isin_change_ccavenue_2026_10_13",
+      "state": "lead",
+      "change": "Names the NSE circular that should state the new ISIN and the resumption date.",
+      "kind": "security_lineage",
+      "payload": {
+        "pre_isin": "INE483S01020",
+        "post_isin": "INE483S01038",
+        "effective_at": "2026-10-19",
+        "relationship": "consolidation"
+      },
+      "citations": [
+        {
+          "document_id": "nse_circular_cml76849",
+          "excerpt": "Consolidation of equity shares from Re. 1/- to Rs. 10/-",
+          "locator": "already stored; suspension w.e.f. October 13, 2026",
+          "verbatim": false
+        },
+        {
+          "document_id": "nse_circular_cml76916",
+          "excerpt": null,
+          "locator": "not read; see the document note"
+        }
+      ],
+      "check": "effective_at is the resumption date as reported by a third party, not yet read from NSE. Keep it a lead until NSE/CML/76916 is stored."
+    }
+  ],
+  "not_found": [
+    "No NSE-hosted page states INE483S01038 in what the web reader could reach. NSE/CML/76916 is the likeliest source.",
+    "NIFTY 50 baseline near 2016-11-01: NSE Indices' current factsheets and the NIFTY Next 50 white paper carry no dated constituent list for 2016. A dated monthly index dashboard for October 2016 exists, but only on a non-NSE host, so it is out under the NSE-only rule."
+  ]
+}
