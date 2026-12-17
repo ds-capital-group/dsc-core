@@ -1,0 +1,585 @@
+{
+ "generated_at": "2026-12-17",
+ "by": "Claude Code session that runs the VM (data-lake owner, delegated by Devesh Shah on 2026-12-14)",
+ "status": "first version: (a), (c) and (d) are final; (b) lists the refresh-blocked stocks and F&O findings now, and the full scan of the 87 stocks that fail adjusted prices replaces it when it finishes",
+ "decisions_that_change_your_work": [
+  "Evidence is NSE-only for now (owner's decision, 2026-12-16): NSE, NSE Indices and NSE-hosted filings. Don't gather BSE, issuer-website, SEBI-site or news documents; they won't be ingested.",
+  "The 2026-12-16 leads (#39) are ingested as #42: 89 NSE-hosted documents, 26 lead facts, and all 28 NIFTY 50 changes checked. Don't re-gather those.",
+  "Rights factors can come from NSE's own F&O files: on a rights ex-date NSE divides every open option strike by its adjustment factor. Where the stock was in F&O, that is a second NSE dataset and needs no document from you (see b.rights_resolvable_from_fo)."
+ ],
+ "a_isin_changes": {
+  "summary": "50 ISIN changes are linked by approved security_lineage facts (DSC-68, reviewed 2026-12-15): 49 face-value splits and 1 plain ISIN change. Nothing more to do on them.",
+  "open": [
+   {
+    "symbol": "CCAVENUE",
+    "pre_isin": "INE483S01020",
+    "post_isin": "INE483S01038",
+    "effective": "2026 consolidation",
+    "state": "lead in #42 (isin_change_ccavenue_2026_10_13)",
+    "blocking_reason": "No NSE-hosted document states the new ISIN; NSE's action list misses the consolidation. Needed: an NSE circular or NSE-filed company letter naming INE483S01038 and the date trading resumed."
+   }
+  ],
+  "linked": [
+   {
+    "symbol": "360ONE",
+    "pre_isin": "INE466L01020",
+    "post_isin": "INE466L01038",
+    "effective_at": "2023-03-02",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_360one_2023_03_02",
+    "approved": true
+   },
+   {
+    "symbol": "ADANIPOWER",
+    "pre_isin": "INE814H01011",
+    "post_isin": "INE814H01029",
+    "effective_at": "2025-09-22",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_adanipower_2025_09_22",
+    "approved": true
+   },
+   {
+    "symbol": "ANGELONE",
+    "pre_isin": "INE732I01013",
+    "post_isin": "INE732I01021",
+    "effective_at": "2026-02-26",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_angelone_2026_02_26",
+    "approved": true
+   },
+   {
+    "symbol": "APLAPOLLO",
+    "pre_isin": "INE702C01019",
+    "post_isin": "INE702C01027",
+    "effective_at": "2020-12-16",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_aplapollo_2020_12_16",
+    "approved": true
+   },
+   {
+    "symbol": "BAJAJFINSV",
+    "pre_isin": "INE918I01018",
+    "post_isin": "INE918I01026",
+    "effective_at": "2022-09-14",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_bajajfinsv_2022_09_14",
+    "approved": true
+   },
+   {
+    "symbol": "BAJFINANCE",
+    "pre_isin": "INE296A01024",
+    "post_isin": "INE296A01032",
+    "effective_at": "2025-06-16",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_bajfinance_2025_06_16",
+    "approved": true
+   },
+   {
+    "symbol": "BDL",
+    "pre_isin": "INE171Z01018",
+    "post_isin": "INE171Z01026",
+    "effective_at": "2024-05-27",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_bdl_2024_05_27",
+    "approved": true
+   },
+   {
+    "symbol": "BEL",
+    "pre_isin": "INE263A01016",
+    "post_isin": "INE263A01024",
+    "effective_at": "2017-03-17",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_bel_2017_03_17",
+    "approved": true
+   },
+   {
+    "symbol": "BEML",
+    "pre_isin": "INE258A01016",
+    "post_isin": "INE258A01024",
+    "effective_at": "2025-11-03",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_beml_2025_11_03",
+    "approved": true
+   },
+   {
+    "symbol": "BRITANNIA",
+    "pre_isin": "INE216A01022",
+    "post_isin": "INE216A01030",
+    "effective_at": "2018-11-30",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_britannia_2018_11_30",
+    "approved": true
+   },
+   {
+    "symbol": "CAMS",
+    "pre_isin": "INE596I01012",
+    "post_isin": "INE596I01020",
+    "effective_at": "2025-12-05",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_cams_2025_12_05",
+    "approved": true
+   },
+   {
+    "symbol": "CANBK",
+    "pre_isin": "INE476A01014",
+    "post_isin": "INE476A01022",
+    "effective_at": "2024-05-15",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_canbk_2024_05_15",
+    "approved": true
+   },
+   {
+    "symbol": "CANFINHOME",
+    "pre_isin": "INE477A01012",
+    "post_isin": "INE477A01020",
+    "effective_at": "2017-10-13",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_canfinhome_2017_10_13",
+    "approved": true
+   },
+   {
+    "symbol": "CESC",
+    "pre_isin": "INE486A01013",
+    "post_isin": "INE486A01021",
+    "effective_at": "2021-09-20",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_cesc_2021_09_20",
+    "approved": true
+   },
+   {
+    "symbol": "CHOLAFIN",
+    "pre_isin": "INE121A01016",
+    "post_isin": "INE121A01024",
+    "effective_at": "2019-06-17",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_cholafin_2019_06_17",
+    "approved": true
+   },
+   {
+    "symbol": "COCHINSHIP",
+    "pre_isin": "INE704P01017",
+    "post_isin": "INE704P01025",
+    "effective_at": "2024-01-10",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_cochinship_2024_01_10",
+    "approved": true
+   },
+   {
+    "symbol": "COFORGE",
+    "pre_isin": "INE591G01017",
+    "post_isin": "INE591G01025",
+    "effective_at": "2025-06-04",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_coforge_2025_06_04",
+    "approved": true
+   },
+   {
+    "symbol": "CONCOR",
+    "pre_isin": "INE111A01017",
+    "post_isin": "INE111A01025",
+    "effective_at": "2018-06-27",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_concor_2018_06_27",
+    "approved": true
+   },
+   {
+    "symbol": "DIXON",
+    "pre_isin": "INE935N01012",
+    "post_isin": "INE935N01020",
+    "effective_at": "2021-03-19",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_dixon_2021_03_19",
+    "approved": true
+   },
+   {
+    "symbol": "DRREDDY",
+    "pre_isin": "INE089A01023",
+    "post_isin": "INE089A01031",
+    "effective_at": "2024-10-28",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_drreddy_2024_10_28",
+    "approved": true
+   },
+   {
+    "symbol": "EICHERMOT",
+    "pre_isin": "INE066A01013",
+    "post_isin": "INE066A01021",
+    "effective_at": "2020-08-25",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_eichermot_2020_08_25",
+    "approved": true
+   },
+   {
+    "symbol": "HAL",
+    "pre_isin": "INE066F01012",
+    "post_isin": "INE066F01020",
+    "effective_at": "2023-09-28",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_hal_2023_09_28",
+    "approved": true
+   },
+   {
+    "symbol": "HDFCBANK",
+    "pre_isin": "INE040A01026",
+    "post_isin": "INE040A01034",
+    "effective_at": "2019-09-20",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_hdfcbank_2019_09_20",
+    "approved": true
+   },
+   {
+    "symbol": "ICIL",
+    "pre_isin": "INE483B01018",
+    "post_isin": "INE483B01026",
+    "effective_at": "2016-11-15",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_icil_2016_11_15",
+    "approved": true
+   },
+   {
+    "symbol": "IEX",
+    "pre_isin": "INE022Q01012",
+    "post_isin": "INE022Q01020",
+    "effective_at": "2018-10-22",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_iex_2018_10_22",
+    "approved": true
+   },
+   {
+    "symbol": "IGL",
+    "pre_isin": "INE203G01019",
+    "post_isin": "INE203G01027",
+    "effective_at": "2017-11-10",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_igl_2017_11_10",
+    "approved": true
+   },
+   {
+    "symbol": "IPCALAB",
+    "pre_isin": "INE571A01020",
+    "post_isin": "INE571A01038",
+    "effective_at": "2022-01-11",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_ipcalab_2022_01_11",
+    "approved": true
+   },
+   {
+    "symbol": "IRB",
+    "pre_isin": "INE821I01014",
+    "post_isin": "INE821I01022",
+    "effective_at": "2023-02-22",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_irb_2023_02_22",
+    "approved": true
+   },
+   {
+    "symbol": "IRCTC",
+    "pre_isin": "INE335Y01012",
+    "post_isin": "INE335Y01020",
+    "effective_at": "2021-10-29",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_irctc_2021_10_29",
+    "approved": true
+   },
+   {
+    "symbol": "JSWSTEEL",
+    "pre_isin": "INE019A01020",
+    "post_isin": "INE019A01038",
+    "effective_at": "2017-01-05",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_jswsteel_2017_01_05",
+    "approved": true
+   },
+   {
+    "symbol": "JUBLFOOD",
+    "pre_isin": "INE797F01012",
+    "post_isin": "INE797F01020",
+    "effective_at": "2022-04-20",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_jublfood_2022_04_20",
+    "approved": true
+   },
+   {
+    "symbol": "KARURVYSYA",
+    "pre_isin": "INE036D01010",
+    "post_isin": "INE036D01028",
+    "effective_at": "2016-11-18",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_karurvysya_2016_11_18",
+    "approved": true
+   },
+   {
+    "symbol": "KOTAKBANK",
+    "pre_isin": "INE237A01028",
+    "post_isin": "INE237A01036",
+    "effective_at": "2026-01-14",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_kotakbank_2026_01_14",
+    "approved": true
+   },
+   {
+    "symbol": "LAURUSLABS",
+    "pre_isin": "INE947Q01010",
+    "post_isin": "INE947Q01028",
+    "effective_at": "2020-09-30",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_lauruslabs_2020_09_30",
+    "approved": true
+   },
+   {
+    "symbol": "MAZDOCK",
+    "pre_isin": "INE249Z01012",
+    "post_isin": "INE249Z01020",
+    "effective_at": "2024-12-27",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_mazdock_2024_12_27",
+    "approved": true
+   },
+   {
+    "symbol": "MCX",
+    "pre_isin": "INE745G01035",
+    "post_isin": "INE745G01043",
+    "effective_at": "2026-01-02",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_mcx_2026_01_02",
+    "approved": true
+   },
+   {
+    "symbol": "NAUKRI",
+    "pre_isin": "INE663F01024",
+    "post_isin": "INE663F01032",
+    "effective_at": "2025-05-07",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_naukri_2025_05_07",
+    "approved": true
+   },
+   {
+    "symbol": "NAVINFLUOR",
+    "pre_isin": "INE048G01018",
+    "post_isin": "INE048G01026",
+    "effective_at": "2017-07-20",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_navinfluor_2017_07_20",
+    "approved": true
+   },
+   {
+    "symbol": "NBCC",
+    "pre_isin": "INE095N01023",
+    "post_isin": "INE095N01031",
+    "effective_at": "2018-04-26",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_nbcc_2018_04_26",
+    "approved": true
+   },
+   {
+    "symbol": "NESTLEIND",
+    "pre_isin": "INE239A01016",
+    "post_isin": "INE239A01024",
+    "effective_at": "2024-01-05",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_nestleind_2024_01_05",
+    "approved": true
+   },
+   {
+    "symbol": "NUVAMA",
+    "pre_isin": "INE531F01015",
+    "post_isin": "INE531F01023",
+    "effective_at": "2025-12-26",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_nuvama_2025_12_26",
+    "approved": true
+   },
+   {
+    "symbol": "PCJEWELLER",
+    "pre_isin": "INE785M01013",
+    "post_isin": "INE785M01021",
+    "effective_at": "2024-12-16",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_pcjeweller_2024_12_16",
+    "approved": true
+   },
+   {
+    "symbol": "PERSISTENT",
+    "pre_isin": "INE262H01013",
+    "post_isin": "INE262H01021",
+    "effective_at": "2024-03-28",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_persistent_2024_03_28",
+    "approved": true
+   },
+   {
+    "symbol": "PGEL",
+    "pre_isin": "INE457L01011",
+    "post_isin": "INE457L01029",
+    "effective_at": "2024-07-10",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_pgel_2024_07_10",
+    "approved": true
+   },
+   {
+    "symbol": "SHRIRAMFIN",
+    "pre_isin": "INE721A01013",
+    "post_isin": "INE721A01047",
+    "effective_at": "2025-01-10",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_shriramfin_2025_01_10",
+    "approved": true
+   },
+   {
+    "symbol": "TATASTEEL",
+    "pre_isin": "INE081A01012",
+    "post_isin": "INE081A01020",
+    "effective_at": "2022-07-29",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_tatasteel_2022_07_29",
+    "approved": true
+   },
+   {
+    "symbol": "VBL",
+    "pre_isin": "INE200M01013",
+    "post_isin": "INE200M01021",
+    "effective_at": "2023-06-15",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_vbl_2023_06_15",
+    "approved": true
+   },
+   {
+    "symbol": "VBL",
+    "pre_isin": "INE200M01021",
+    "post_isin": "INE200M01039",
+    "effective_at": "2024-09-12",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_vbl_2024_09_12",
+    "approved": true
+   },
+   {
+    "symbol": "YESBANK",
+    "pre_isin": "INE528G01019",
+    "post_isin": "INE528G01027",
+    "effective_at": "2017-09-22",
+    "relationship": "face_value_split",
+    "fact_id": "isin_change_yesbank_2017_09_22",
+    "approved": true
+   },
+   {
+    "symbol": "YESBANK",
+    "pre_isin": "INE528G01027",
+    "post_isin": "INE528G01035",
+    "effective_at": "2020-03-16",
+    "relationship": "isin_change",
+    "fact_id": "isin_change_yesbank_2020_03_16",
+    "approved": true
+   }
+  ]
+ },
+ "b_unresolved_factors": {
+  "refresh_blocked": [
+   {
+    "symbol": "HCC",
+    "ex_date": "2025-12-05",
+    "family": "rights",
+    "blocking_reason": "unresolved_factor: rights terms are a lead (#42); the issue price has no stored NSE-hosted source. HCC was not in F&O, so no F&O factor. Needed: NSE's listing circular for the rights shares or an NSE-filed letter of offer stating the issue price."
+   },
+   {
+    "symbol": "HINDUNILVR",
+    "ex_date": "2025-12-05",
+    "family": "demerger",
+    "blocking_reason": "unresolved_factor: NSE published no F&O factor (contracts expired and relaunched). The factor comes from the special pre-open session price over the cum close, derived by me from stored bhavcopies. Nothing needed from you."
+   },
+   {
+    "symbol": "VEDL",
+    "ex_date": "2026-04-30",
+    "family": "demerger",
+    "blocking_reason": "As HINDUNILVR. Nothing needed from you."
+   },
+   {
+    "symbol": "GUJENERGY",
+    "ex_date": "2026-07-02",
+    "family": "demerger",
+    "blocking_reason": "As HINDUNILVR, plus its history before the 2026 rename (GUJGASLTD) needs the rename read by ISIN, now deployed (#37)."
+   },
+   {
+    "symbol": "CCAVENUE",
+    "ex_date": null,
+    "family": "identity",
+    "blocking_reason": "See a.open."
+   },
+   {
+    "symbol": "ICICILIFE, LTM",
+    "ex_date": null,
+    "family": "rename",
+    "blocking_reason": "Fixed by #37 (read renamed stocks by ISIN), deployed 2026-12-17 08:13 UTC; expected back from tonight's run."
+   },
+   {
+    "symbol": "LT",
+    "ex_date": null,
+    "family": "fetch",
+    "blocking_reason": "Transient: NSE's announcement API returned non-JSON on 2026-12-16; retried by the next run."
+   }
+  ],
+  "demergers": "All 21 F&O demergers 2016-2026 (#42 leads): NSE published no factor for any. I derive each from stored bhavcopies (ex-date discovered price over cum close) under an in-house note. Nothing needed from you.",
+  "rights_resolvable_from_fo": [
+   {
+    "symbol": "CANBK",
+    "ex_date": "2017-02-17",
+    "nse_fo_strike_divisor": 1.028101,
+    "strikes_mapped": "118 of 118"
+   },
+   {
+    "symbol": "SHRIRAMFIN (then SRTRANSFIN)",
+    "ex_date": "2020-07-09",
+    "nse_fo_strike_divisor": 1.026299,
+    "strikes_mapped": "all"
+   },
+   {
+    "symbol": "INOXWIND",
+    "ex_date": "2025-07-29",
+    "nse_fo_strike_divisor": 1.014448,
+    "lot_ratio": 1.014574,
+    "strikes_mapped": "78% at 2-paise tolerance; rerun at 5 paise pending"
+   }
+  ],
+  "fo_crosscheck_so_far": "Splits, bonuses and rights vs NSE's F&O strike adjustments: 111 events agreed on the first pass. The rest were my script's errors (same-day split+bonus not combined, renamed symbols, a 2-paise tolerance), now fixed; full rerun in progress.",
+  "full_list": "pending: the scan of the 87 stocks that fail adjusted prices (blocking reasons, unresolved events with action ids) replaces this section when it finishes."
+ },
+ "c_index_membership": {
+  "indices": [
+   {
+    "index_id": "NIFTY50",
+    "from": "2016-11-01",
+    "state": "28 changes 2017-2026 checked against NSE Indices releases (#42, docs/evidence/nifty50-membership-2026-12-16.json). Still open: the 2016-11-01 baseline is reconstructed. Needed: an NSE Indices dated constituent list (or index factsheet) for a date near 2016-11-01."
+   },
+   {
+    "index_id": "NIFTYNEXT50",
+    "from": "2016-11-01",
+    "state": "Not started. Needed: the same as for NIFTY 50 (every NSE Indices press release 2016-11 to now that changes NIFTY Next 50, plus a dated baseline list)."
+   }
+  ],
+  "why_these": "DSC-29: start with NIFTY 50 and NIFTY Next 50."
+ },
+ "d_payload_shapes": {
+  "index_membership": "Not an evidence kind. Deliver events with: index_id, symbol, isin (if stated), effective_from (first session as member), effective_to, announced_on, document_id, excerpt, locator. The library's historical_universe columns are index_id, instrument_id, effective_from, effective_to, announced_at, available_at, reason.",
+  "price_adjustment_terms_demerger": {
+   "kind": "price_adjustment_terms",
+   "state": "lead|fact",
+   "payload": {
+    "symbol": "X",
+    "ex_date": "YYYY-MM-DD",
+    "entitlement_type": "demerger",
+    "method": "exchange_price_discovery",
+    "price_factor": "(0,1] or null for a lead",
+    "methodology_citations": "[document_id, ...] required for a fact",
+    "source_available_at": "ISO time, when a later in-house note checks earlier NSE files",
+    "source_availability_basis": "rule name"
+   }
+  },
+  "price_adjustment_terms_rights": "method terp with rights_new, rights_held, issue_price; or method exchange_published_adjustment with price_factor = 1 / NSE's F&O strike divisor. A fact needs methodology_citations.",
+  "security_lineage": {
+   "pre_isin": "...",
+   "post_isin": "...",
+   "effective_at": "YYYY-MM-DD",
+   "relationship": "face_value_split|consolidation|partly_paid_conversion|isin_change"
+  },
+  "packaging": "After any manifest change, run `python -m dsc_datalake.evidence.repo package ../dsc-evidences src/dsc_datalake/evidence/equity` so the packaged copy and index.json match."
+ }
+}
